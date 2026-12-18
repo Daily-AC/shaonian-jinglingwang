@@ -44,7 +44,6 @@ import {
   HUNT_TEMP_BOX_CAP,
   HUNT_TIERS,
   MAX_PARTY_SIZE,
-  MEICAOLU_WEAKEN_STAMPS,
   rollHunt3Tier,
 } from '../engine/core.ts';
 import {
@@ -1588,7 +1587,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   onPickupToast,
 }) => {
   const [tab, setTab] = useState<ActivityHubTab>(initialTab);
-  const [weakenBoss, setWeakenBoss] = useState(false);
   const [kingRoadBusy, setKingRoadBusy] = useState(false);
   // The previous modal must not start a fight after a new encounter or login.
   const activePanel = useRef(false);
@@ -1810,7 +1808,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   };
 
   // ---- Meicaolu Handlers ----
-  const handleChallengeMeicaolu = () => {
+  const handleChallengeMeicaolu = (weakenBoss: boolean) => {
     audio.playSfx('shutterWipe');
     if (onStartLegendBattle) {
       onStartLegendBattle({
@@ -1836,6 +1834,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
+      const current = h.v3.legendPity.meicaolu;
+      if (!current || current.claimed || current.attempts < 20) return prev;
       const added = addSpriteToSave(h, pet);
       return recordDailyTask(
         {
@@ -1844,7 +1844,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             ...h.v3,
             legendPity: {
               ...h.v3.legendPity,
-              meicaolu: { ...(h.v3.legendPity.meicaolu ?? { attempts: 20, clearedS: false }), claimed: true },
+              meicaolu: { ...current, claimed: true },
             },
           },
         },
@@ -2560,28 +2560,12 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         : <CompactQuotaBlockingPill quota={quota} />}
       onClose={onClose}
       meicaolu={{
-        hero: <SpriteArt speciesId="meicaolu" size={168} />,
-        caption: weakenBoss ? '美草鹿 · Lv.48' : '美草鹿 · Lv.60',
-        progress: Math.min(20, pity.attempts),
-        action: pity.attempts >= 20 && !pity.claimed ? { label: '蓄力领取美草鹿', onClick: handleClaimMeicaoluPity } : {
-          label: weakenBoss ? '挑战（已削弱）' : '挑战美草鹿',
-          onClick: handleChallengeMeicaolu,
-          disabled: weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS,
-        },
-        details: (
-          <>
-            <p>每次挑战累计 1 次幸运蓄力，20 次必领美草鹿。</p>
-            <label className="w3-daily-check">
-              <input type="checkbox" checked={weakenBoss} onChange={(e) => setWeakenBoss(e.target.checked)} />
-              <span>消耗 100 邮票，将挑战等级降至 Lv.48（持有 {hydrated.stamps} 张）</span>
-            </label>
-            {pity.attempts >= 20 && !pity.claimed && (
-              <button type="button" className="w3-daily-inline-button" onClick={handleChallengeMeicaolu}
-                disabled={weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS}>继续挑战</button>
-            )}
-            <p>推荐伙伴 · {MEICAOLU_COUNTERS.map((id) => getSpecies(id).name).join('、')}</p>
-          </>
-        ),
+        progress: Math.max(0, Math.min(20, pity.attempts)),
+        claimed: pity.claimed,
+        stamps: hydrated.stamps,
+        counters: MEICAOLU_COUNTERS.map((id) => getSpecies(id).name).join('、'),
+        challenge: handleChallengeMeicaolu,
+        claim: handleClaimMeicaoluPity,
       }}
       dragon={{
         hero: <SpriteArt speciesId="xiannvlong" size={168} />,

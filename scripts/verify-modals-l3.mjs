@@ -656,8 +656,13 @@ async function main() {
     await enterSeededWorld();
   };
 
-  const enterSeededWorld = async () => {
-    await cdp('Page.navigate', { url: baseUrl });
+  const enterSeededWorld = async (reload = false) => {
+    if (reload) {
+      await cdp('Page.reload', { ignoreCache: true });
+      await waitFor(evalJs, "performance.getEntriesByType('navigation')[0]?.type === 'reload'");
+    } else {
+      await cdp('Page.navigate', { url: baseUrl });
+    }
     await waitFor(evalJs, `document.querySelector('button[aria-label="开始游戏"], .j92-role-card.is-filled, .hud-map-pill')`, 12000);
     // Navigate smoothly into slot 1 world (server is the sole authoritative save source)
     for (let i = 0; i < 6; i++) {
@@ -1090,22 +1095,23 @@ async function main() {
       s.v3.legendPity.meicaolu = { attempts: 0, clearedS: false, claimed: false };
     });
     const before = await evalJs('window.__SNJLW__.getSave().stamps');
+    const alive = await evalJs('window.__SNJLW__.getSave().party.filter(p => p.hp > 0).length');
+    console.log('Legend entry', { alive, before });
     await evalJs("window.__SNJLW__.openModal('activities_hub', 'meicaolu')");
-    await pressLegend(`[...document.querySelectorAll('button')].find(b => b.innerText.includes('玩法说明'))`);
-    await pressLegend(`document.querySelector('.w3-daily-check input')`);
-    await pressLegend(`[...document.querySelectorAll('button')].find(b => b.innerText.includes('挑战（已削弱）'))`);
+    await pressLegend(`[...document.querySelectorAll('button')].find(b => b.innerText === '邮票削弱')`);
+    await pressLegend(`[...document.querySelectorAll('button')].find(b => b.innerText === '花 100 邮票挑战')`);
     await waitFor(evalJs, "window.__SNJLW__.stats().inBattle || window.__SNJLW__.stats().activeModal?.kind === 'heal_machine'");
     const result = await evalJs(`(() => {
       const { inBattle, activeModal } = window.__SNJLW__.stats();
       return { inBattle, modal: activeModal?.kind, after: window.__SNJLW__.getSave().stamps };
     })()`);
+    console.log('Legend destination', result);
     await sleep(1500);
-    await cdp('Page.navigate', { url: 'about:blank' });
-    await enterSeededWorld();
+    await enterSeededWorld(true);
     const reloaded = await evalJs('window.__SNJLW__.getSave().stamps');
     const expected = canFight ? 0 : 100;
     assertCheck('guard_legend_stamps_' + (canFight ? 'battle' : 'heal'),
-      before === 100 && result.after === expected && reloaded === expected &&
+      alive === Number(canFight) && before === 100 && result.after === expected && reloaded === expected &&
       (canFight ? result.inBattle : !result.inBattle && result.modal === 'heal_machine'),
       { before, ...result, reloaded });
     console.log('Legend stamps', { before, ...result, reloaded });

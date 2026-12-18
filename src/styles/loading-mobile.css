@@ -83,6 +83,8 @@
   }
 }
 
+body:has([data-scene]) .mob-gh-portrait-wrap { display: none; }
+
 .mob-gh-portrait-wrap {
   display: flex;
   flex-direction: column;

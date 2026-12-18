@@ -1,16 +1,5 @@
-.ring-lobby, .ring-match, .ring-builder { gap: 10px; }
-.ring-match { padding: 0 8px 4px; }
-.ring-scenery { flex: 1; position: relative; border-radius: 18px; overflow: hidden; min-height: 0; }
-.ring-scenery img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: 50% 52%; }
-.ring-scenery b { position: absolute; bottom: 12px; left: 16px; border: 2px solid #edbe74; background: #69350ddd; color: #fff5ce; border-radius: 99px; padding: 5px 15px; }
+.ring-lobby, .ring-builder { gap: 10px; }
 .ring-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
-.ring-match .ring-grid { padding: 6px; }
-.ring-match .ring-grid b { font-size: 21px; }
-.ring-party { display: flex; gap: 12px; min-height: 42px; align-items: center; }
-.ring-match > small { text-align: center; }
-.ring-room { padding: 10px 20px; }
-.ring-room > div { gap: 2px; }
-.ring-room input { width: 170px; font-size: 16px; }
 .ring-slots { display: grid; grid-template-columns: repeat(6,1fr); gap: 12px; padding: 5px; }
 .ring-slots button { align-items: center; flex-direction: row; font-size: 16px; padding: 5px; }
 .ring-workbench { flex: 1; min-height: 0; }

@@ -242,7 +242,6 @@ import { readClientBuildId } from './utils/buildId.ts';
 import { LazyModalLoadingOverlay } from './components/InlineSpinner.tsx';
 import {
   parseRewardToastText,
-  type RewardCelebrationEntry,
   type RewardCelebrationPayload,
 } from './engine/rewardParser.ts';
 
@@ -2692,7 +2691,7 @@ export default function App() {
     serverMailReadInFlightRef.current.add(mail.id);
     try {
       const res = await markServerMailRead(mail.id);
-      setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
+      setServerMails((prev) => prev.map((m) => (m.id === res.mail.id && !m.claimedAt ? res.mail : m)));
     } catch {
       // Ignore transient mark-read failure; will retry on next view
     } finally {
@@ -2701,22 +2700,22 @@ export default function App() {
   }, []);
 
   const handleClaimServerMail = useCallback(
-    async (mail: ServerPlayerMail): Promise<boolean> => {
+    async (mail: ServerPlayerMail): Promise<ClaimServerMailResponse['granted'] | null> => {
       if (!authUserRef.current) {
         showToast('请先登录账号后再领取官方回信谢礼哦！', 2600);
-        return false;
+        return null;
       }
       if (sessionLockRef.current || connectionLostRef.current) {
-        return false;
+        return null;
       }
       if (saveSync.hasConflict()) {
         showToast('请先点击上方「加载最新进度」后再领取邮件哦！', 2800);
-        return false;
+        return null;
       }
       try {
         const res = await runCredit((index) => claimServerMail(mail.id, index));
         if (!res) {
-          return false;
+          return null;
         }
         setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
         if (res.newlyClaimed) {
@@ -2731,55 +2730,20 @@ export default function App() {
               void saveSync.flushSave(saveRef.current);
             }
           }
-          audio.playSfx('badge');
           if (vouchers > 0) {
             void quotaHook.refresh();
           }
-          const rewardEntries: RewardCelebrationEntry[] = [];
-          if (pearls > 0) {
-            rewardEntries.push({
-              kind: 'pearls',
-              label: '珍珠',
-              amount: pearls,
-              rarity: pearls >= 5000 ? 'rare' : 'normal',
-            });
-          }
-          if (stamps > 0) {
-            rewardEntries.push({
-              kind: 'stamps',
-              label: '比尔邮票',
-              amount: stamps,
-              rarity: stamps >= 5 ? 'rare' : 'normal',
-            });
-          }
-          if (vouchers > 0) {
-            rewardEntries.push({
-              kind: 'vouchers',
-              label: '活动重置券',
-              amount: vouchers,
-              rarity: 'rare',
-            });
-          }
-          if (rewardEntries.length > 0) {
-            enqueueRewardCelebration({
-              title: mail.kind === 'feedback_thanks' ? '感谢回信谢礼！' : '收到邮件贺礼！',
-              subtitle: mail.title,
-              entries: rewardEntries,
-              ctaLabel: '开心收下！',
-            });
-          } else {
-            showToast('已领取邮件贺礼！', 3200);
-          }
-          return true;
+          // The open letter celebrates once, or sums confirmed grants for the batch.
+          return res.granted;
         }
         showToast('这份谢礼已经领取过啦！', 2200);
-        return false;
+        return null;
       } catch (err) {
         showToast(isApiError(err) ? err.message : '领取谢礼失败，请稍后再试', 2800);
-        return false;
+        return null;
       }
     },
-    [enqueueRewardCelebration, quotaHook, runCredit, saveSync, showToast, updateSave],
+    [quotaHook, runCredit, saveSync, showToast, updateSave],
   );
   const [storyFeatureMod, setStoryFeatureMod] = useState<
     typeof import('./features/story/index.ts') | null
@@ -8027,7 +7991,6 @@ export default function App() {
                 <MailBoxModal
                   save={save}
                   onUpdateSave={updateSave}
-                  onPickupToast={showPickupToast}
                   onToast={showToast}
                   serverMails={serverMails}
                   onReadServerMail={handleReadServerMail}
@@ -8269,7 +8232,8 @@ export default function App() {
                   save={save}
                   currentUserId={authUser?.id ?? null}
                   controller={
-                    !authUser || mpSnap.status === 'connected' ? pvpController : undefined
+                    !authUser || mpSnap.status === 'connected' || pvpController.getState().snapshot?.phase === 'active'
+                      ? pvpController : undefined
                   }
                   autoConnectStandalone={Boolean(authUser) && mpSnap.status !== 'connected'}
                   initialMode={activeModal.initialMode}

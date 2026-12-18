@@ -1,0 +1,198 @@
+.desk-letter {
+  position: absolute;
+  width: 49%;
+  height: 46%;
+  top: 14%;
+  left: 21%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  rotate: -4.4deg;
+  text-align: center;
+  color: #522707;
+  user-select: text;
+}
+.desk-letter h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font: 900 42px/1.35 var(--sc-serif);
+  color: #7b3210;
+  letter-spacing: 2px;
+  overflow-wrap: anywhere;
+}
+.desk-letter h2::before, .desk-letter h2::after {
+  content: "";
+  height: 18px;
+  flex: 1;
+  background: url('/assets/v2/battle/hud_star_gold.png') right center/16px no-repeat,
+    linear-gradient(90deg, transparent, #bf762f) left center/calc(100% - 19px) 1px no-repeat;
+}
+.desk-letter h2::after { transform: scaleX(-1); }
+.desk-letter[data-long="true"] h2 { font-size: 28px; max-height: 2.7em; overflow: auto; }
+.desk-letter p {
+  margin: auto 0;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bd713a transparent;
+  font: 600 24px/1.75 "PingFang SC", sans-serif;
+}
+.desk-letter footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #774018;
+  font: 900 25px/1.4 var(--sc-serif);
+  overflow-wrap: anywhere;
+}
+.desk-letter footer small { font: 600 17px sans-serif; }
+[data-scene="mailbox"]:has(.desk-letter):not(:has(.desk-tray)) .sc-art-mailDesk { width: 133%; height: 159%; left: -11%; }
+[data-scene="mailbox"]:not(:has(.desk-tray)) .desk-letter { width: 63%; height: 69%; top: 21%; left: 19%; }
+[data-scene="mailbox"] .desk-stack {
+  position: absolute;
+  left: 1.3%;
+  top: 45.7%;
+  width: 103px;
+  height: 105px;
+  padding-top: 55px;
+  color: #fffbe2;
+  text-shadow: 0 3px #31170a;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #372213;
+  filter: var(--sc-shadow);
+}
+.desk-stack img { position: absolute; width: 78%; top: 1%; rotate: -13deg; }
+.desk-stack img:nth-child(2) { top: 5%; rotate: -3deg; }
+.desk-stack img:nth-child(3) { top: 9%; rotate: 7deg; }
+.desk-stack b {
+  position: absolute;
+  right: 3%;
+  top: 4%;
+  background: #db2a20;
+  color: #fff;
+  border-radius: 2em;
+  border: 2px solid #fff4be;
+  min-width: 24px;
+  padding: 0 4px;
+  font: 900 15px/21px sans-serif;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+.desk-tray { position: absolute; inset: 64.9% 0 0; }
+.desk-rewards {
+  position: absolute;
+  display: flex;
+  align-items: start;
+  justify-content: space-evenly;
+  width: 52%;
+  left: 15.5%;
+  top: 5%;
+}
+.desk-prize {
+  min-width: 140px;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  color: #fffce4;
+  font: 900 27px/1.17 "Arial Black", "PingFang SC", sans-serif;
+  -webkit-text-stroke: 5px #54200e;
+  paint-order: stroke fill;
+  text-shadow: 0 3px #582009;
+}
+.desk-prize > div { position: relative; width: 96px; height: 96px; }
+.desk-prize > div::before, .desk-prize > div::after {
+  content: "";
+  position: absolute;
+  inset: -35% -80%;
+  background: radial-gradient(closest-side,#fffdee,#fff4adb8,transparent);
+  z-index: -1;
+}
+.desk-prize > div::after {
+  inset: 77% -10% -5%;
+  background: #69290686;
+  filter: blur(5px);
+  border-radius: 50%;
+}
+.desk-prize img { width: 100%; height: 100%; object-fit: contain; filter: var(--sc-shadow); rotate: -7deg; }
+.desk-prize img:not(:only-of-type) { position: absolute; width: 58%; height: 58%; filter: drop-shadow(1px 3px 2px #662f1377); }
+.desk-prize img:nth-of-type(1):not(:only-of-type) { left: -7%; top: 47%; }
+.desk-prize img:nth-of-type(2) { right: -7%; top: 47%; }
+.desk-prize img:nth-of-type(3) { left: 21%; top: 29%; }
+.desk-prize img:nth-of-type(4) { left: -10%; top: 14%; }
+.desk-prize img:nth-of-type(5) { right: -9%; top: 14%; }
+.desk-prize img:nth-of-type(6) { left: 18%; top: -3%; width: 66%; height: 66%; }
+.desk-prize svg[aria-hidden] { left: -10%; top: 25%; }
+.desk-prize svg[aria-hidden]:last-child { left: 95%; top: 9%; }
+.desk-prize span { margin-top: 3px; }
+.desk-prize small { font: 800 16px/1.4 "PingFang SC",sans-serif; -webkit-text-stroke: 3px #682908; }
+.desk-tray [data-plate="gift"] { left: 69.375%; top: 21%; width: 330px; height: 93px; font-size: 34px; }
+.desk-seal, .desk-unknown {
+  position: absolute;
+  left: 71%;
+  top: 22%;
+  rotate: -9deg;
+  padding: 7px 19px;
+  border: 7px double #9f2c0d;
+  border-radius: 14px;
+  background: #ffebb8eb;
+  color: #a1250a;
+  font: 900 43px/1.2 var(--sc-serif);
+  box-shadow: 0 5px 13px #5e28168f;
+}
+.desk-unknown { font-size: 20px; rotate: 0deg; }
+.desk-list { overflow: auto; padding: 8px; overscroll-behavior: contain; }
+.desk-list button {
+  width: 100%;
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  padding: 15px;
+  border-bottom: 1px solid #cd914d;
+  overflow-wrap: anywhere;
+}
+.desk-list button[aria-pressed="true"] { background: #ffd983; border-radius: 10px; }
+.desk-list small, .desk-receipt { font-size: 16px; color: #75390a; }
+@media (prefers-reduced-motion: no-preference) {
+  .desk-rewards { animation: sc-arrive .18s ease-out; }
+  .desk-seal { animation: desk-press .18s ease-out; }
+  @keyframes desk-press { from { scale: 1.24; opacity: .3; } }
+}
+@media (orientation: portrait) {
+  /* Keep the wax seal and carved base separate from the stretchable middle of the paper. */
+  [data-scene="mailbox"]::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto auto -11%;
+    width: 132%;
+    height: 100%;
+    z-index: -1;
+    border-image: url('/assets/v3-scenes/mailDesk.webp') 189 0 258 fill / 29vw 0 28dvh;
+  }
+  [data-scene="mailbox"]:not(:has(.desk-tray))::before { height: 132%; }
+  [data-scene="mailbox"] .sc-art-mailDesk { display: none; }
+  [data-scene="mailbox"] .desk-stack { top: 1%; left: auto; right: 0; scale: .74; transform-origin: top right; }
+  .desk-letter, [data-scene="mailbox"]:not(:has(.desk-tray)) .desk-letter { width: 66%; left: 18%; rotate: -6deg; gap: 10px; }
+  .desk-letter { top: 17%; height: 47%; }
+  [data-scene="mailbox"]:not(:has(.desk-tray)) .desk-letter { top: 19%; height: 66%; }
+  .desk-letter h2 { font-size: 5.3vw; gap: 0; }
+  .desk-letter[data-long="true"] h2 { font-size: 4.5vw; }
+  .desk-letter p { text-wrap: pretty; font-size: min(4.08vw,2.2dvh); line-height: 1.6; }
+  .desk-letter footer { flex-wrap: wrap; justify-content: end; font-size: 4vw; gap: 4px 10px; }
+  .desk-letter footer small { font-size: 3vw; }
+  .desk-tray { top: 72%; }
+  .desk-rewards { width: 84%; left: 7%; top: 3%; }
+  .desk-prize { min-width: 0; font-size: min(5vw,2.4dvh); -webkit-text-stroke-width: 3px; }
+  .desk-prize > div { width: min(17vw,8dvh); height: min(17vw,8dvh); }
+  .desk-prize span { text-align: center; }
+  .desk-prize small { display: block; font-size: 3.2vw; }
+  .desk-tray [data-plate="gift"], .desk-seal, .desk-unknown { left: 50%; translate: -50%; top: 60%; white-space: nowrap; }
+  .desk-tray [data-plate="gift"] { width: min(69vw, 38dvh); height: auto; aspect-ratio: 3.55; font-size: min(6.5vw,3.7dvh); }
+  .desk-seal { font-size: 28px; }
+  .desk-unknown { font-size: 15px; }
+}
