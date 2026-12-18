@@ -44,6 +44,7 @@ import {
   HUNT_TEMP_BOX_CAP,
   HUNT_TIERS,
   MAX_PARTY_SIZE,
+  MEICAOLU_WEAKEN_STAMPS,
   rollHunt3Tier,
 } from '../engine/core.ts';
 import {
@@ -1570,7 +1571,6 @@ const MEICAOLU_COUNTERS = [
 
 const FLIP_ORB_REWARDS = [1500, 2000, 2500, 3000, 3500, 4200, 5000, 6000, 8000] as const;
 const DRAGON_ORB_COST = 1500;
-const MEICAOLU_WEAKEN_STAMPS = 100;
 
 export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   save,
@@ -1811,16 +1811,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   // ---- Meicaolu Handlers ----
   const handleChallengeMeicaolu = () => {
-    if (weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS) {
-      onToast(`邮票不足！能力削弱需要 ${MEICAOLU_WEAKEN_STAMPS} 张邮票。`);
-      return;
-    }
-    if (weakenBoss) {
-      onUpdateSave((prev) => ({
-        ...prev,
-        stamps: Math.max(0, prev.stamps - MEICAOLU_WEAKEN_STAMPS),
-      }));
-    }
     audio.playSfx('shutterWipe');
     if (onStartLegendBattle) {
       onStartLegendBattle({

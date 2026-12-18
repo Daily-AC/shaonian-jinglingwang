@@ -53,6 +53,7 @@ export const MAX_IV = 31;
 export const MAX_EV_SINGLE = 255;
 export const MAX_EV_TOTAL = 510;
 export const EV_STAT_DIVISOR = 5;
+export const MEICAOLU_WEAKEN_STAMPS = 100;
 export const MAX_PARTY_SIZE = 6;
 export const HUNT_TEMP_BOX_CAP = 16;
 export const SUMMON_EXPAND_COST_PEARLS = 200;

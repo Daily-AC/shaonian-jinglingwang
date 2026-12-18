@@ -103,6 +103,7 @@ import {
   healParty,
   isSpriteShiny,
   MAX_PARTY_SIZE,
+  MEICAOLU_WEAKEN_STAMPS,
   shouldAutoHealAfterBattle,
 } from './engine/core.ts';
 import { resolveBillBlessingStages } from './engine/battleSetup.ts';
@@ -3358,7 +3359,7 @@ export default function App() {
   const handleStartLegendBattle = useCallback(
     (opts: { speciesId: string; level: number; weakened: boolean; weather: WeatherType }) => {
       const cur = saveRef.current;
-      if (!cur) return;
+      if (!cur || sessionLockRef.current || connectionLostRef.current) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('队伍体力耗尽啦，先打开治疗仪休息一下再来挑战传说精灵！');
         setActiveModal({ kind: 'heal_machine' });
@@ -3394,6 +3395,14 @@ export default function App() {
           ? `【${sp.name}】的力量已被邮票祝福削弱！12 回合内且阵亡 ≤ 4 只即可斩获 S 级评价！`
           : `【${sp.name}】散发着耀眼的传说光辉！禁用道具，冲击 S 级评价迎回伙伴！`,
       };
+      // Only charge a prepared encounter, after the heal redirect and using the live balance.
+      if (opts.weakened) {
+        if (cur.stamps < MEICAOLU_WEAKEN_STAMPS) {
+          showToast(`邮票不足！削弱需要 ${MEICAOLU_WEAKEN_STAMPS} 张邮票。`);
+          return;
+        }
+        updateSave((prev) => ({ ...prev, stamps: prev.stamps - MEICAOLU_WEAKEN_STAMPS }));
+      }
       setActiveModal(null);
       setDialogue(null);
       setBattle({
@@ -3402,7 +3411,7 @@ export default function App() {
         v3Activity: { kind: 'legend', speciesId: opts.speciesId, weakened: opts.weakened },
       });
     },
-    [showToast],
+    [showToast, updateSave],
   );
 
   const handleStartWeatherBattle = useCallback(
