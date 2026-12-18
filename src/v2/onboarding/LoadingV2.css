@@ -238,6 +238,8 @@
 
 /* Directly beneath the 9-ball energy row */
 .v2-ld-status-zone {
+  /* Programmatic focus target, never an interactive control. */
+  outline: none;
   position: absolute;
   top: 448px;
   left: 80px;
@@ -278,7 +280,7 @@
 /* Hand-painted ActionPlateButton row for complete / error recovery */
 .v2-ld-actions {
   position: absolute;
-  top: 534px;
+  top: 572px;
   left: 0;
   right: 0;
   display: flex;

@@ -41,7 +41,7 @@
 
 .v2-pt-shell--awaken {
   width: min(980px, calc(100% - 20px));
-  height: min(566px, calc(100% - 28px));
+  height: min(516px, calc(100% - 28px));
 }
 
 /* Breakout Curved Scroll Header (`sunny_arrival_ribbon.png`, exact 3.40:1 ratio) */
@@ -2751,4 +2751,13 @@
   font-weight: 900;
   color: #3e1f0d;
   white-space: nowrap;
+}
+
+.v2-pt-chip.v2-pt-awaken-entry {
+  position: absolute;
+  right: 60px;
+  top: 4px;
+  height: 36px;
+  min-width: 112px;
+  z-index: 8;
 }

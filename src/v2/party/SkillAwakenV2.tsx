@@ -19,7 +19,7 @@ import {
   getUnlockedSkillsAtLevel,
   isSpriteShiny,
 } from '../../engine/core.ts';
-import { assetUrl } from '../../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import {
   ActionPlateButton,
@@ -126,7 +126,9 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
     audio.playSfx('pageFlip');
   }, []);
 
-  useV2FocusTrap(rootRef, true);
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  useV2FocusTrap(rootRef, pendingRemoveSlot === null);
+  useV2FocusTrap(confirmRef, pendingRemoveSlot !== null);
   useV2EscapeHatch(
     'v2-skill-awaken-esc',
     true,
@@ -183,6 +185,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
     const nextPps = { ...sprite.skillPps };
     const sk = getSkill(targetSid);
     if (nextIds.length < 4 && !nextIds[activeSlot]) {
+      setActiveSlot(nextIds.length);
       nextIds.push(targetSid);
     } else {
       nextIds[Math.min(activeSlot, nextIds.length - 1)] = targetSid;
@@ -222,11 +225,14 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
       aria-modal="true"
       aria-label={`${petName} 技能替换`}
       data-v2-screen="skill_awaken"
+      onErrorCapture={(event) => {
+        if (event.target instanceof HTMLImageElement) applyLocalAssetFallback(event.target);
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="v2-pt-shell v2-pt-shell--awaken">
+      <div className="v2-pt-shell v2-pt-shell--awaken" data-modal="skill-awaken">
         {/* Breakout Curved Scroll Ribbon Header */}
         <div className="v2-pt-ribbon-header" aria-hidden="true">
           <img
@@ -369,6 +375,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
                 return (
                   <div key={sid} className="v2-pt-awaken-pool-item">
                     {renderSkillPlateCard(sk, {
+                      ppLeft: sprite.skillPps[sid],
                       selected: selectedPoolId === sid,
                       equippedTag: isEq,
                       onClick: () => {
@@ -405,6 +412,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
       {/* Painted Remove Confirmation Modal */}
       {pendingRemoveSlot !== null && sprite.skillIds[pendingRemoveSlot] && (
         <div
+          ref={confirmRef}
           className="v2-pt-confirm-backdrop"
           role="alertdialog"
           aria-modal="true"

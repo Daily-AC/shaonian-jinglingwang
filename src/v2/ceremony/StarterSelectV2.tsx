@@ -36,13 +36,16 @@ import {
   STARTER_PEDESTAL_ANCHORS,
   type StarterCeremonyPixiController,
 } from './starterCeremonyPixi.ts';
+import { attachEntryEffects } from '../onboarding/entryEffects.ts';
 import './CeremonyV2.css';
 
 export interface StarterSelectV2Props {
   trainerName?: string;
   initialStarter?: StarterId;
-  onConfirmStarter: (starterId: StarterId) => Promise<void>;
-  onBackToPrologue: () => void;
+  serverName: string;
+  submitting: boolean;
+  onConfirmStarter: (starterId: StarterId) => void;
+  onBackToPrologue: (id: StarterId) => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
 }
 
@@ -157,6 +160,8 @@ const PedestalStarterSprite: React.FC<PedestalStarterSpriteProps> = ({
         aria-hidden="true"
         className={`v2-cer-starter-sprite${selected ? ' v2-cer-starter-sprite--selected' : ''}${celebrating ? ' v2-cer-starter-sprite--pact' : ''}`}
         style={{
+          animationIterationCount: 1,
+          animationDuration: celebrating ? '0.65s' : '0.7s',
           left: placement.topLeftX,
           top: placement.topLeftY,
           width: placement.drawWidth,
@@ -169,7 +174,9 @@ const PedestalStarterSprite: React.FC<PedestalStarterSpriteProps> = ({
 };
 
 export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
-  trainerName = '星焰少年',
+  trainerName,
+  serverName,
+  submitting,
   initialStarter = 'huoxintu',
   onConfirmStarter,
   onBackToPrologue,
@@ -177,10 +184,13 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<StarterId>(initialStarter);
   const [previewStageIdx, setPreviewStageIdx] = useState<StageIndex>(0);
-  const [confirming, setConfirming] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+  const confirming = submitting || celebrating;
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
 
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
+  const latestStarter = useRef(selectedId);
+  latestStarter.current = selectedId;
   const pixiCtrlRef = useRef<StarterCeremonyPixiController | null>(null);
   const confirmLockRef = useRef(false);
 
@@ -195,32 +205,20 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
     }
   }, []);
 
-  useV2EscapeHatch('v2-starter-back', !confirming, onBackToPrologue, 44);
+  useV2EscapeHatch('v2-starter-back', true, () => {
+    if (!confirming && !confirmLockRef.current) onBackToPrologue(selectedId);
+  }, 44);
 
   // Mount PixiJS elemental aura & pact celebration layer
   useEffect(() => {
     const host = pixiHostRef.current;
     if (!host) return undefined;
-    let cancelled = false;
-
-    void mountStarterCeremonyPixi({
-      host,
-      initialStarter: selectedId,
-      quality: getV2QualityState(),
-      onBackendReady: (backend) => onStageReady?.({ backend }),
-    }).then((ctrl) => {
-      if (cancelled) {
-        ctrl.destroy();
-        return;
-      }
+    return attachEntryEffects(host, mountStarterCeremonyPixi({
+      host, initialStarter: selectedId, quality: getV2QualityState(),
+    }), (ctrl) => {
       pixiCtrlRef.current = ctrl;
-    });
-
-    return () => {
-      cancelled = true;
-      pixiCtrlRef.current?.destroy();
-      pixiCtrlRef.current = null;
-    };
+      if (selectedId !== latestStarter.current) ctrl?.setActiveStarter(latestStarter.current);
+    }, onStageReady);
   }, []);
 
   useEffect(() => {
@@ -234,7 +232,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 
   const handleSelectStarter = useCallback(
     (id: StarterId) => {
-      if (confirmLockRef.current) return;
+      if (submitting || confirmLockRef.current) return;
       try {
         audio.playSfx('click');
       } catch {
@@ -249,12 +247,12 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
         pixiCtrlRef.current?.pulseEvoSwitch(id);
       }
     },
-    [selectedId, previewStageIdx],
+    [selectedId, previewStageIdx, submitting],
   );
 
   const handlePreviewEvo = useCallback(
     (stageIdx: StageIndex) => {
-      if (confirmLockRef.current) return;
+      if (submitting || confirmLockRef.current) return;
       try {
         audio.playSfx('click');
       } catch {
@@ -263,13 +261,13 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
       setPreviewStageIdx(stageIdx);
       pixiCtrlRef.current?.pulseEvoSwitch(selectedId);
     },
-    [selectedId],
+    [selectedId, submitting],
   );
 
   const handleConfirmPact = useCallback(async () => {
-    if (confirmLockRef.current) return;
+    if (submitting || confirmLockRef.current) return;
     confirmLockRef.current = true;
-    setConfirming(true);
+    setCelebrating(true);
     setPreviewStageIdx(0);
 
     try {
@@ -280,17 +278,14 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 
     try {
       const ctrl = pixiCtrlRef.current;
-      if (ctrl) {
-        await ctrl.playPactCelebration(selectedId);
-      } else {
-        await new Promise((r) => window.setTimeout(r, 320));
-      }
-      await onConfirmStarter(selectedId);
+      await ctrl?.playPactCelebration(selectedId);
+      // App holds the second lock until the server accepts the save or reports failure.
+      if (pixiHostRef.current?.isConnected) onConfirmStarter(selectedId);
     } finally {
       confirmLockRef.current = false;
-      setConfirming(false);
+      setCelebrating(false);
     }
-  }, [selectedId, onConfirmStarter]);
+  }, [selectedId, onConfirmStarter, submitting]);
 
   return (
     <div
@@ -317,15 +312,16 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
       <header className="v2-cer-starter-header">
         <div className="v2-cer-header-side v2-cer-header-side--left">
           <SunnyBackButton
-            label="回看序幕"
+            label="返回登记"
+            disabled={confirming}
             onClick={() => {
-              if (confirmLockRef.current) return;
+              if (submitting || confirmLockRef.current) return;
               try {
                 audio.playSfx('click');
               } catch {
                 // ignore
               }
-              onBackToPrologue();
+              onBackToPrologue(selectedId);
             }}
             dataTestId="v2-starter-back"
           />
@@ -338,7 +334,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
         </div>
 
         <div className="v2-cer-header-side v2-cer-header-side--right">
-          <SunnyPillBadge>{trainerName} · 源深镇</SunnyPillBadge>
+          <SunnyPillBadge className="v2-ob-pact-name">{trainerName} · {serverName}</SunnyPillBadge>
         </div>
       </header>
 
@@ -484,7 +480,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
           </div>
           <p className="v2-cer-mood-text" data-testid="v2-starter-mood">
             {confirming
-              ? `契约缔结！${baseSpecies.name} 欢呼着跃到你身边，准备出发！`
+              ? `正在和${baseSpecies.name}结伴，请稍候…`
               : previewStageIdx > 0
                 ? `进化形态预览：${previewSpecies.name}（${activeEvoEntry.stageTag}）· 初始将以 ${baseSpecies.name} 启程`
                 : `「${activeLine.mood}」`}
@@ -493,7 +489,8 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 
         <div className="v2-cer-pact-orb-wrap">
           <SunnyOrbButton
-            label={confirming ? '结伴!' : '结伴'}
+            label={confirming ? '结伴' : '确定'}
+            aria-label={confirming ? '正在结伴' : `确定选择${baseSpecies.name}`}
             subLabel={baseSpecies.name}
             size="pact"
             disabled={confirming}

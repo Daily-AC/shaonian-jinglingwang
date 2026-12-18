@@ -5,7 +5,7 @@
  *   - 3 freestanding hand-painted stone-and-gold circular pedestals directly on the hall floor
  *   - Full-body trainer (`hero_boy` / `hero_girl`) + lead partner sprite optically grounded
  *     via `spriteAnchors.json` with PixiJS descending volumetric spotlight shaft
- *   - Inline hand-painted Create Trainer stage modal (live gender preview + 3-Slice nickname input)
+ *   - Separate hand-painted trainer registration (live gender preview + 3-Slice nickname input)
  *   - Safe 2-step Delete confirmation plaque (`tooltip_plaque.png`) with focus trap & ESC cancel
  */
 
@@ -13,9 +13,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SaveSlotSummary, SaveSlotsTuple } from '../../../shared/protocol.ts';
 import { getSpriteAssetPath } from '../../data/sprites.ts';
 import { MAPS } from '../../data/world.ts';
-import { deleteSaveSlot, isApiError } from '../../engine/api.ts';
+import { isApiError } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
-import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
+import { assetUrl } from '../../utils/assetUrl.ts';
 import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2ActionLock, useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
@@ -31,7 +31,6 @@ import {
 import type { OnboardingHallPixiController } from './onboardingHallPixi.ts';
 
 export interface NewTrainerDraft {
-  slotIndex: 0 | 1 | 2;
   playerName: string;
   gender: 'M' | 'F';
 }
@@ -39,16 +38,16 @@ export interface NewTrainerDraft {
 export interface CharSelectV2Props {
   accountLabel: string;
   slots: SaveSlotsTuple;
-  /** Whether real server delete API should be called */
-  authenticated?: boolean;
-  /** Optional loading or error state for 5-state completeness */
-  loadingSlots?: boolean;
-  loadError?: string | null;
-  onRetryLoad?: () => void;
-  onEnterSlot: (slot: SaveSlotSummary) => void;
-  onCreateTrainer: (draft: NewTrainerDraft) => void;
-  onDeleteSlotLocal?: (slotIndex: 0 | 1 | 2) => void;
-  onSwitchAccount: () => void;
+  quwanId: string;
+  authenticated: boolean;
+  loadingSlots: boolean;
+  preferredSlot: 0 | 1 | 2 | null;
+  resolveCostume: (gender: 'boy' | 'girl', costumeId: string) => string;
+  onEnterSlot: (slot: SaveSlotSummary) => Promise<void>;
+  onCreateNew: (idx: 0 | 1 | 2) => void;
+  onDeleteSlot: (slot: SaveSlotSummary) => Promise<void> | void;
+  onSwitchAccount: () => Promise<void>;
+  onBack: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
 }
 
@@ -72,51 +71,39 @@ const STARTER_INVITE_RING = [
   { id: 'youyalu', name: '幼芽鹿', path: './assets/sprites/youyalu.png' },
 ] as const;
 
-export function buildDemoCharSlots(): SaveSlotsTuple {
-  return [
-    {
-      slotIndex: 0,
-      version: 12,
-      playerName: '星焰少年',
-      serverName: '0001 源深镇',
-      mapId: 'yuanshen',
-      starterId: 'huoxintu',
-      pearls: 4280,
-      badgeCount: 4,
-      updatedAt: '2026-12-11T08:00:00Z',
-      gender: 'M',
-      partyPreview: [
-        { uid: 'demo-huobaotu-1', speciesId: 'huobaotu', level: 38, isShiny: true },
-        { uid: 'demo-kelebing-2', speciesId: 'kelebing', level: 35, isShiny: false },
-        { uid: 'demo-shandian-3', speciesId: 'shandianliequan', level: 34, isShiny: false },
-        { uid: 'demo-shuiyue-4', speciesId: 'shuiyuehu', level: 33, isShiny: false },
-      ],
-    },
-    {
-      slotIndex: 1,
-      version: 4,
-      playerName: '青芽少女',
-      serverName: '0004 赛番市',
-      mapId: 'lanxing',
-      starterId: 'youyalu',
-      pearls: 960,
-      badgeCount: 1,
-      updatedAt: '2026-12-10T18:30:00Z',
-      gender: 'F',
-      partyPreview: [
-        { uid: 'demo-youyalu-1', speciesId: 'youyalu', level: 14, isShiny: false },
-        { uid: 'demo-boboxiong-2', speciesId: 'boboxiong', level: 12, isShiny: false },
-      ],
-    },
-    null,
-  ];
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback to hidden textarea when clipboard API is unavailable
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function getPartnerSpriteInfo(slot: SaveSlotSummary): { path: string; level: number } {
-  const lead = slot.partyPreview?.[0];
+  const lead = slot.partyPreview?.find(p => p.uid === slot.followUid) ?? slot.partyPreview?.[0];
   if (lead) {
     return {
-      path: getSpriteAssetPath(lead.speciesId, Boolean(lead.isShiny)),
+      path: getSpriteAssetPath(lead.displaySpeciesId ?? lead.speciesId, Boolean(lead.isShiny)),
       level: Math.max(1, lead.level),
     };
   }
@@ -169,123 +156,32 @@ const OpticalStandingActor: React.FC<OpticalStandingActorProps> = ({
           width: placement.drawWidth,
           height: placement.drawHeight,
         }}
-        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
       />
     </>
   );
 };
 
-export const CharSelectV2: React.FC<CharSelectV2Props> = ({
-  accountLabel,
-  slots,
-  authenticated = false,
-  loadingSlots = false,
-  loadError = null,
-  onRetryLoad,
-  onEnterSlot,
-  onCreateTrainer,
-  onDeleteSlotLocal,
-  onSwitchAccount,
-  onStageReady,
-}) => {
-  const hallCtrlRef = useRef<OnboardingHallPixiController | null>(null);
-  const firstOccupied = slots.findIndex((s) => s !== null);
-  const [selectedIdx, setSelectedIdx] = useState<0 | 1 | 2>(() =>
-    firstOccupied >= 0 ? (firstOccupied as 0 | 1 | 2) : 0,
-  );
-
-  // Create Trainer inline modal state
-  const [creatingSlot, setCreatingSlot] = useState<0 | 1 | 2 | null>(null);
-  const [createGender, setCreateGender] = useState<'M' | 'F'>('M');
-  const [createName, setCreateName] = useState('');
+export const TrainerRegistration: React.FC<{
+  draft: NewTrainerDraft;
+  onRegister: (draft: NewTrainerDraft) => void;
+  onBack: () => void;
+}> = ({ draft, onRegister, onBack }) => {
+  const [createGender, setCreateGender] = useState(draft.gender);
+  const [createName, setCreateName] = useState(draft.playerName);
   const [createError, setCreateError] = useState<string | null>(null);
   const createModalRef = useRef<HTMLDivElement | null>(null);
+  useV2FocusTrap(createModalRef, true);
+  useV2EscapeHatch('v2-register-back', true, onBack, 58);
 
-  // Safe Delete 2-step confirmation state
-  const [deletingSlot, setDeletingSlot] = useState<SaveSlotSummary | null>(null);
-  const { busy: deleteBusy, runLocked: deleteOnce } = useV2ActionLock();
-  const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
-  const deleteModalRef = useRef<HTMLDivElement | null>(null);
-
-  // If selected slot becomes empty after deletion, keep selection stable (or move cleanly)
-  useEffect(() => {
-    if (selectedIdx < 0 || selectedIdx > 2) setSelectedIdx(0);
-  }, [selectedIdx]);
-
-  useV2FocusTrap(createModalRef, creatingSlot !== null);
-  useV2FocusTrap(deleteModalRef, deletingSlot !== null);
-
-  useV2EscapeHatch(
-    'v2-char-modal-esc',
-    creatingSlot !== null || deletingSlot !== null,
-    () => {
-      if (deleteBusy) return;
-      setCreatingSlot(null);
-      setDeletingSlot(null);
-    },
-    58,
-  );
-  useV2EscapeHatch(
-    'v2-char-back-esc',
-    creatingSlot === null && deletingSlot === null,
-    onSwitchAccount,
-    40,
-  );
-
-  const selectedSlot = slots[selectedIdx];
-
-  const handleFocusPedestal = useCallback((idx: 0 | 1 | 2) => {
-    setSelectedIdx((prev) => {
-      if (prev !== idx) hallCtrlRef.current?.sparkleAtPedestal(idx);
-      return idx;
-    });
-  }, []);
-
-  const openCreateForSlot = useCallback((idx: 0 | 1 | 2) => {
-    try {
-      audio.playSfx('click');
-    } catch {
-      // ignore
-    }
-    setSelectedIdx(idx);
-    setCreateGender('M');
-    setCreateName('');
-    setCreateError(null);
-    setCreatingSlot(idx);
-  }, []);
-
-  // The loading screen replaces both the pedestals and their entry button.
-  const handleEnterDirect = useCallback(
-    (slot: SaveSlotSummary) => {
-      try {
-        audio.playSfx('badge');
-      } catch {
-        // ignore
-      }
-      onEnterSlot(slot);
-    },
-    [onEnterSlot],
-  );
-
-  const handleConfirmCreate = useCallback((slotIndex: 0 | 1 | 2) => {
-    const trimmed = createName.trim();
-    if (trimmed.length < 2 || trimmed.length > 10) {
-      setCreateError('训练师昵称需为 2~10 个字。');
+  const handleConfirmCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const playerName = createName.replace(/\s+/g, ' ').trim();
+    if (!playerName || Array.from(playerName).length > 12) {
+      setCreateError('训练师昵称需为 1~12 个字。');
       return;
     }
-    try {
-      audio.playSfx('badge');
-    } catch {
-      // ignore
-    }
-    const draft: NewTrainerDraft = {
-      slotIndex,
-      playerName: trimmed,
-      gender: createGender,
-    };
-    setCreatingSlot(null);
-    onCreateTrainer(draft);
-  }, [createName, createGender, onCreateTrainer]);
+    onRegister({ playerName, gender: createGender });
+  };
 
   const handleRandomName = useCallback(() => {
     const pool = createGender === 'M' ? RANDOM_NAMES_M : RANDOM_NAMES_F;
@@ -294,167 +190,240 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     setCreateError(null);
   }, [createGender]);
 
-  const handleConfirmDelete = (slot: SaveSlotSummary) =>
-    deleteOnce(async () => {
-      setDeleteError(null);
-      try {
-        if (authenticated) await deleteSaveSlot(slot.slotIndex, slot);
-        onDeleteSlotLocal?.(slot.slotIndex);
-        setDeletingSlot(null);
-      } catch (err) {
-        setDeleteError({
-          message: isApiError(err) ? err.message : '删除角色失败，请稍后重试。',
-          refresh: isApiError(err) && [401, 412, 428].includes(err.status),
-        });
-      }
-    });
-
-  const allEmpty = slots.every((s) => s === null);
-  const modalOpen = creatingSlot !== null || deletingSlot !== null;
-
-  const modalOverlays = (
-    <>
-      {/* Inline Sunny Winged Create Trainer Sanctuary Overlay (mounted above header so scrim dims everything!) */}
-      {creatingSlot !== null && (
+  return (
+    <OnboardingHallShell screenId="trainer_register" heading="创建训练师" hideCenterHeading>
+      <div
+        className="v2-ob-modal-backdrop"
+        onClick={onBack}
+      >
         <div
-          className="v2-ob-modal-backdrop"
-          onClick={() => setCreatingSlot(null)}
+          ref={createModalRef}
+          className="v2-ob-create-sanctuary"
+          role="dialog"
+          aria-modal="true"
+          aria-label="创建新训练师"
+          data-testid="v2-char-create-modal"
+          onClick={(e) => e.stopPropagation()}
         >
-          <div
-            ref={createModalRef}
-            className="v2-ob-create-sanctuary"
-            role="dialog"
-            aria-modal="true"
-            aria-label="创建新训练师"
-            data-testid="v2-char-create-modal"
-            onClick={(e) => e.stopPropagation()}
+          <SunnyAuthCardFrame />
+          <button
+            type="button"
+            className="v2-ob-modal-close-btn"
+            aria-label="关闭新建训练师弹窗"
+            onClick={onBack}
+            data-testid="v2-char-create-close"
           >
-            <SunnyAuthCardFrame />
-            <button
-              type="button"
-              className="v2-ob-modal-close-btn"
-              aria-label="关闭新建训练师弹窗"
-              onClick={() => setCreatingSlot(null)}
-              data-testid="v2-char-create-close"
-            >
-              <img
-                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
-                alt=""
-                className="v2-ob-modal-close-img"
-                aria-hidden="true"
-              />
-            </button>
-            <div className="v2-ob-create-inner">
-              <h2 className="v2-ob-modal-title">新建训练师 · 槽位 {creatingSlot + 1}</h2>
+            <img
+              src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+              alt=""
+              className="v2-ob-modal-close-img"
+              aria-hidden="true"
+            />
+          </button>
+          <div className="v2-ob-create-inner">
+            <h2 className="v2-ob-modal-title">新建训练师</h2>
 
-              <div className="v2-ob-create-preview">
-                <div className="v2-ob-create-stand">
+            <div className="v2-ob-create-preview">
+              <div className="v2-ob-create-stand">
+                <img
+                  src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')}
+                  alt=""
+                  className="v2-ob-create-pedestal"
+                  aria-hidden="true"
+                />
+                <OpticalStandingActor
+                  path={createGender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET}
+                  groundX={114}
+                  groundY={136}
+                  visibleHeight={138}
+                />
+              </div>
+              <div className="v2-ob-gender-row" role="radiogroup" aria-label="训练师形象">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={createGender === 'M'}
+                  className={`v2-ob-gender-pill${createGender === 'M' ? ' is-active' : ''}`}
+                  onClick={() => setCreateGender('M')}
+                  data-testid="v2-char-gender-m"
+                >
                   <img
-                    src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')}
+                    src={assetUrl(
+                      createGender === 'M'
+                        ? './assets/v2/story/story_choice_fire.png'
+                        : './assets/v2/story/story_choice_sky.png',
+                    )}
                     alt=""
-                    className="v2-ob-create-pedestal"
+                    className="v2-ob-gender-pill-bg"
                     aria-hidden="true"
                   />
-                  <OpticalStandingActor
-                    path={createGender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET}
-                    groundX={114}
-                    groundY={136}
-                    visibleHeight={138}
+                  <span className="v2-ob-gender-pill-label">热血少年</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={createGender === 'F'}
+                  className={`v2-ob-gender-pill${createGender === 'F' ? ' is-active' : ''}`}
+                  onClick={() => setCreateGender('F')}
+                  data-testid="v2-char-gender-f"
+                >
+                  <img
+                    src={assetUrl(
+                      createGender === 'F'
+                        ? './assets/v2/story/story_choice_fire.png'
+                        : './assets/v2/story/story_choice_sky.png',
+                    )}
+                    alt=""
+                    className="v2-ob-gender-pill-bg"
+                    aria-hidden="true"
                   />
-                </div>
-                <div className="v2-ob-gender-row" role="radiogroup" aria-label="训练师形象">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={createGender === 'M'}
-                    className={`v2-ob-gender-pill${createGender === 'M' ? ' is-active' : ''}`}
-                    onClick={() => setCreateGender('M')}
-                    data-testid="v2-char-gender-m"
-                  >
-                    <img
-                      src={assetUrl(
-                        createGender === 'M'
-                          ? './assets/v2/story/story_choice_fire.png'
-                          : './assets/v2/story/story_choice_sky.png',
-                      )}
-                      alt=""
-                      className="v2-ob-gender-pill-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-ob-gender-pill-label">热血少年</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={createGender === 'F'}
-                    className={`v2-ob-gender-pill${createGender === 'F' ? ' is-active' : ''}`}
-                    onClick={() => setCreateGender('F')}
-                    data-testid="v2-char-gender-f"
-                  >
-                    <img
-                      src={assetUrl(
-                        createGender === 'F'
-                          ? './assets/v2/story/story_choice_fire.png'
-                          : './assets/v2/story/story_choice_sky.png',
-                      )}
-                      alt=""
-                      className="v2-ob-gender-pill-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-ob-gender-pill-label">元气少女</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="v2-ob-create-form">
-                <SculptedInput
-                  id="v2-create-trainer-name"
-                  label="训练师昵称"
-                  helperText="2~10 个字"
-                  labelSurface="card"
-                  value={createName}
-                  onChange={(v) => {
-                    setCreateName(v);
-                    setCreateError(null);
-                  }}
-                  placeholder="输入响亮的冒险昵称"
-                  maxLength={10}
-                  error={Boolean(createError)}
-                  trailingAction={
-                    <button
-                      type="button"
-                      className="v2-ob-eye-btn"
-                      onClick={handleRandomName}
-                    >
-                      随机
-                    </button>
-                  }
-                  dataTestId="v2-char-create-name"
-                />
-
-                <div className="v2-ob-feedback-slot">
-                  {createError && <p className="v2-ob-error-line">⚠ {createError}</p>}
-                </div>
+                  <span className="v2-ob-gender-pill-label">元气少女</span>
+                </button>
               </div>
             </div>
 
-            <div className="v2-ob-sanctuary-orb-dock v2-ob-sanctuary-orb-dock--modal">
-              <SunnyOrbButton
-                label="创建"
-                onClick={() => handleConfirmCreate(creatingSlot)}
-                dataTestId="v2-char-create-confirm"
+            <form id="v2-trainer-form" className="v2-ob-create-form" onSubmit={handleConfirmCreate}>
+              <SculptedInput
+                id="v2-create-trainer-name"
+                label="训练师昵称"
+                helperText="1~12 个字"
+                labelSurface="card"
+                value={createName}
+                onChange={(v) => {
+                  setCreateName(v);
+                  setCreateError(null);
+                }}
+                placeholder="输入响亮的冒险昵称"
+                maxLength={12}
+                error={Boolean(createError)}
+                trailingAction={
+                  <button
+                    type="button"
+                    className="v2-ob-eye-btn"
+                    onClick={handleRandomName}
+                  >
+                    随机
+                  </button>
+                }
+                dataTestId="v2-char-create-name"
               />
-            </div>
+
+              <div className="v2-ob-feedback-slot">
+                {createError && <p className="v2-ob-error-line">{createError}</p>}
+              </div>
+            </form>
+          </div>
+
+          <div className="v2-ob-sanctuary-orb-dock v2-ob-sanctuary-orb-dock--modal">
+            <SunnyOrbButton
+              label="下一步"
+              form="v2-trainer-form"
+              dataTestId="v2-char-create-confirm"
+            />
           </div>
         </div>
-      )}
+      </div>
+    </OnboardingHallShell>
+  );
+};
 
+export const CharSelectV2: React.FC<CharSelectV2Props> = ({
+  accountLabel,
+  quwanId,
+  slots,
+  preferredSlot,
+  resolveCostume,
+  authenticated,
+  loadingSlots,
+  onEnterSlot,
+  onCreateNew,
+  onDeleteSlot,
+  onSwitchAccount,
+  onBack,
+  onStageReady,
+}) => {
+  const hallCtrlRef = useRef<OnboardingHallPixiController | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<0 | 1 | 2>(() =>
+    preferredSlot !== null && slots[preferredSlot] ? preferredSlot : slots.find(Boolean)?.slotIndex ?? 0,
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const [deletingSlot, setDeletingSlot] = useState<SaveSlotSummary | null>(null);
+  const { busy, runLocked } = useV2ActionLock();
+  const [deleteFinished, setDeleteFinished] = useState(false);
+  const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
+  const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  const selectedSlot = slots[selectedIdx];
+  const modalOpen = deletingSlot !== null;
+  useV2FocusTrap(deleteModalRef, modalOpen);
+  useV2EscapeHatch('v2-char-back-esc', true, () => {
+    if (busy) return;
+    if (modalOpen) setDeletingSlot(null);
+    else if (loadError) setLoadError(null);
+    else onBack();
+  }, 58);
+
+  const handleFocusPedestal = (idx: 0 | 1 | 2) => {
+    if (idx !== selectedIdx && !busy && !modalOpen) {
+      hallCtrlRef.current?.sparkleAtPedestal(idx);
+      setSelectedIdx(idx);
+    }
+  };
+
+  const handleEnterDirect = (slot: SaveSlotSummary) => runLocked(async () => {
+    if (!authenticated || slots[slot.slotIndex] !== slot) return;
+    setLoadError(null);
+    try {
+      await onEnterSlot(slot);
+    } catch (err) {
+      setLoadError(isApiError(err) ? err.message : '读取角色失败，请重试');
+    }
+  });
+
+  // App may resolve without removing a slot if a write binding was invalidated.
+  useEffect(() => {
+    if (!deleteFinished || !deletingSlot) return;
+    setDeleteFinished(false);
+    if (slots[deletingSlot.slotIndex]) {
+      setDeleteError({ message: '角色资料有变化，请刷新后重新确认。', refresh: true });
+    } else {
+      setDeletingSlot(null);
+    }
+  }, [deleteFinished, deletingSlot, slots]);
+
+  const handleConfirmDelete = (slot: SaveSlotSummary) => runLocked(async () => {
+    if (!authenticated || slots[slot.slotIndex] !== slot) {
+      setDeleteError({ message: '角色资料有变化，请刷新后重新确认。', refresh: true });
+      return;
+    }
+    setDeleteError(null);
+    try {
+      // Only App may remove the exact summary after a version-checked cloud deletion.
+      await onDeleteSlot(slot);
+      setDeleteFinished(true);
+    } catch (err) {
+      setDeleteError({
+        message: isApiError(err) ? err.message : '删除角色失败，请稍后重试。',
+        refresh: isApiError(err) && [401, 409, 412, 428].includes(err.status),
+      });
+    }
+  });
+
+  const allEmpty = slots.every((s) => s === null);
+  const modalOverlays = (
+    <>
       {/* Safe 2-Step Sunny Winged Delete Confirmation */}
       {deletingSlot && (
         <div
           className="v2-ob-modal-backdrop"
           onClick={() => {
-            if (!deleteBusy) setDeletingSlot(null);
+            if (!busy) setDeletingSlot(null);
           }}
         >
           <div
@@ -471,7 +440,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
               type="button"
               className="v2-ob-modal-close-btn v2-ob-modal-close-btn--delete"
               aria-label="关闭删除确认"
-              disabled={deleteBusy}
+              disabled={busy}
               onClick={() => setDeletingSlot(null)}
             >
               <img
@@ -494,15 +463,15 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                   tone="sapphire"
                   size="sm"
                   label="保留角色"
-                  disabled={deleteBusy}
+                  disabled={busy}
                   onClick={() => setDeletingSlot(null)}
                   dataAttrs={{ 'data-testid': 'v2-char-delete-cancel' }}
                 />
                 <ActionPlateButton
                   tone={deleteError?.refresh ? 'gold' : 'crimson'}
                   size="sm"
-                  label={deleteError?.refresh ? '刷新页面' : deleteBusy ? '删除中…' : '确认删除'}
-                  disabled={deleteBusy}
+                  label={deleteError?.refresh ? '刷新页面' : busy ? '删除中…' : '确认删除'}
+                  disabled={busy}
                   onClick={() => {
                     // Other tabs may have switched accounts. Recheck both the
                     // account and roster instead of retrying a stale deletion.
@@ -523,26 +492,30 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     <OnboardingHallShell
       screenId="char_select"
       heading="选择训练师"
-      spotlightSlot={creatingSlot ?? selectedIdx}
+      spotlightSlot={selectedIdx}
       hallControllerRef={hallCtrlRef}
       onStageReady={onStageReady}
       overlay={modalOverlays}
       leftAction={
         <SunnyBackButton
           label="切换账号"
-          onClick={() => {
-            try {
-              audio.playSfx('click');
-            } catch {
-              // ignore
-            }
-            onSwitchAccount();
-          }}
+          disabled={busy || modalOpen}
+          onClick={() => void runLocked(onSwitchAccount)}
           dataTestId="v2-char-switch-account"
         />
       }
       rightAction={
-        <SunnyPillBadge dataTestId="v2-char-account-tag">{accountLabel}</SunnyPillBadge>
+        <button
+          type="button"
+          className="v2-ob-copy-id"
+          aria-label="复制趣丸号"
+          disabled={busy || modalOpen}
+          onClick={async () => setCopied(await copyTextToClipboard(quwanId))}
+        >
+          <SunnyPillBadge dataTestId="v2-char-account-tag">
+            {copied ? '趣丸号已复制' : `${accountLabel} · ${quwanId}`}
+          </SunnyPillBadge>
+        </button>
       }
     >
       <div className="v2-ob-char-stage">
@@ -550,13 +523,13 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
           <div className="v2-ob-state-center" data-testid="v2-char-error">
             <p className="v2-ob-state-title">{loadError}</p>
             <div className="v2-ob-state-actions">
-              {onRetryLoad && (
-                <ActionPlateButton tone="gold" label="重新读取角色" onClick={onRetryLoad} />
+              {selectedSlot && (
+                <ActionPlateButton tone="gold" label="重新读取角色" onClick={() => void handleEnterDirect(selectedSlot)} />
               )}
-              <ActionPlateButton tone="bronze" label="返回登录" onClick={onSwitchAccount} />
+              <ActionPlateButton tone="bronze" label="返回选角" onClick={() => setLoadError(null)} />
             </div>
           </div>
-        ) : loadingSlots ? (
+        ) : loadingSlots || (busy && !modalOpen) ? (
           <div className="v2-ob-state-center" data-testid="v2-char-loading">
             <img
               src={assetUrl('./assets/v2/loading/ball_lit.png')}
@@ -599,11 +572,10 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                             aria-hidden="true"
                           />
                           <img
-                            src={assetUrl(getSpriteAssetPath(mon.speciesId, Boolean(mon.isShiny)))}
+                            src={assetUrl(getSpriteAssetPath(mon.displaySpeciesId ?? mon.speciesId, Boolean(mon.isShiny)))}
                             alt=""
                             className="v2-ob-pet-ring-sprite"
                             aria-hidden="true"
-                            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
                           />
                           <span className="v2-ob-pet-lv">Lv.{mon.level}</span>
                         </span>
@@ -652,7 +624,9 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 const slot = slots[idx];
                 const isSelected = selectedIdx === idx;
                 const trainerPath =
-                  slot?.gender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET;
+                  slot?.equippedCostumeId
+                    ? resolveCostume(slot.gender === 'F' ? 'girl' : 'boy', slot.equippedCostumeId)
+                    : slot?.gender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET;
                 const partner = slot ? getPartnerSpriteInfo(slot) : null;
                 const mapName = slot ? (MAP_NAME_BY_ID[slot.mapId] ?? '源深镇') : '';
 
@@ -661,21 +635,15 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                     key={idx}
                     className={`v2-ob-pedestal-col${isSelected ? ' is-selected' : ''}${slot ? ' is-occupied' : ' is-empty'}`}
                     data-testid={`v2-char-slot-${idx}`}
-                    onMouseEnter={() => handleFocusPedestal(idx)}
                   >
                     <button
                       type="button"
                       role="option"
                       aria-selected={isSelected}
-                      className="v2-ob-pedestal-trigger"
+                      className={`v2-ob-pedestal-trigger j92-role-card csel-gh-slot${slot ? ' is-filled' : ''}`}
+                      disabled={modalOpen || busy}
                       onFocus={() => handleFocusPedestal(idx)}
-                      onClick={() => {
-                        if (!slot) {
-                          openCreateForSlot(idx);
-                        } else {
-                          handleEnterDirect(slot);
-                        }
-                      }}
+                      onClick={() => slot ? handleFocusPedestal(idx) : onCreateNew(idx)}
                     >
                       <div
                         className="v2-ob-pedestal-actors"
@@ -756,10 +724,10 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                     <ActionPlateButton
                       tone="gold"
                       size="md"
-                      label={`以「${selectedSlot.playerName}」出发`}
+                      label="进入冒险"
                       className="v2-ob-char-primary-cta"
                       onClick={() => handleEnterDirect(selectedSlot)}
-                      dataAttrs={{ 'data-testid': 'v2-char-enter-cta' }}
+                      dataAttrs={{ 'data-testid': 'v2-char-enter-cta', 'aria-label': '进入冒险' }}
                     />
                     <ActionPlateButton
                       tone="crimson"
@@ -782,9 +750,9 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                   <ActionPlateButton
                     tone="gold"
                     size="md"
-                    label="创建新训练师"
+                    label="创建新角色"
                     className="v2-ob-char-primary-cta"
-                    onClick={() => openCreateForSlot(selectedIdx)}
+                    onClick={() => onCreateNew(selectedIdx)}
                     dataAttrs={{ 'data-testid': 'v2-char-create-cta' }}
                   />
                 )}

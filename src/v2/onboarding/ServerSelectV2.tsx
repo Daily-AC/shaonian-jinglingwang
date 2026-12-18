@@ -7,7 +7,7 @@
  *   - Iconic crimson-gold triangle Pokéball (`ball_lit.png`) optically seated at exact
  *     left circular socket center (10.86% / 49.1%) + friend/quiet channel crests
  *   - Live online population stars pulled from `/api/channels/stats` with graceful fallback
- *   - One-click `快速进入` & double-click direct entry straight into 2.2 Loading Screen
+ *   - One-click `快速进入` & direct entry straight into 2.2 Loading Screen
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -26,11 +26,14 @@ import {
 } from './OnboardingChrome.tsx';
 
 export interface ServerSelectV2Props {
+  rowClassName: string;
+  quickLabel: string;
+  'aria-label': string;
   /** Trainer name shown subtly as current pilot */
   trainerName?: string;
   /** Trainer gender for accurate headshot medallion */
   playerGender?: 'boy' | 'girl';
-  /** Pre-selected server code (e.g. '0004' or player's last server) */
+  /** Last channel for an existing trainer, first channel for a new one. */
   initialServerCode?: string;
   onSelectAndEnter: (server: ServerDef) => void;
   onBackToCharSelect: () => void;
@@ -38,17 +41,20 @@ export interface ServerSelectV2Props {
 }
 
 function starsFromOnlineCount(onlineCount: number, fallbackStars: number): number {
-  if (!Number.isFinite(onlineCount) || onlineCount <= 0) return fallbackStars;
+  if (!Number.isFinite(onlineCount)) return fallbackStars;
   if (onlineCount >= 60) return 4;
   if (onlineCount >= 24) return 3;
   if (onlineCount >= 6) return 2;
-  return Math.max(1, fallbackStars);
+  return 1;
 }
 
 export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
   trainerName,
-  playerGender = 'boy',
-  initialServerCode = '0004',
+  playerGender,
+  rowClassName,
+  quickLabel,
+  'aria-label': enterLabel,
+  initialServerCode,
   onSelectAndEnter,
   onBackToCharSelect,
   onStageReady,
@@ -61,7 +67,10 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
   );
   const [totalOnline, setTotalOnline] = useState<number | null>(null);
 
-  useV2EscapeHatch('v2-server-esc', true, onBackToCharSelect, 42);
+  const [jumpCode, setJumpCode] = useState('');
+  const [jumpError, setJumpError] = useState(false);
+  const [entering, setEntering] = useState(false);
+  useV2EscapeHatch('v2-server-esc', !entering, onBackToCharSelect, 42);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +94,9 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
 
   const handleEnter = useCallback(
     (srv: ServerDef) => {
+      if (entering) return;
+      setEntering(true);
+      setQuickServer(srv);
       try {
         audio.playSfx('badge');
       } catch {
@@ -92,8 +104,15 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
       }
       onSelectAndEnter(srv);
     },
-    [onSelectAndEnter],
+    [entering, onSelectAndEnter],
   );
+
+  const quickEnter = () => {
+    const code = jumpCode.trim();
+    const server = code ? SERVERS.find(s => s.code === code.padStart(4, '0')) : quickServer;
+    if (server) handleEnter(server);
+    else setJumpError(true);
+  };
 
   return (
     <OnboardingHallShell
@@ -103,6 +122,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
       leftAction={
         <SunnyBackButton
           label="返回选角"
+          disabled={entering}
           onClick={() => {
             try {
               audio.playSfx('click');
@@ -116,8 +136,10 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
       }
       rightAction={
         <SunnyChevronAction
-          label="快速进入"
-          onClick={() => handleEnter(quickServer)}
+          label={quickLabel}
+          aria-label={enterLabel}
+          disabled={entering}
+          onClick={quickEnter}
           dataTestId="v2-server-quick-enter"
         />
       }
@@ -133,29 +155,29 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
           />
           <div className="v2-ob-server-ribbon-inner">
             <div className="v2-ob-server-pilot-left">
-              <span className="v2-ob-pilot-badge" aria-hidden="true">
-                <img
-                  src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
-                  alt=""
-                  className="v2-ob-pet-ring-bg"
-                />
-                <span className="v2-ob-pilot-avatar-mask">
+              {playerGender && (
+                <span className="v2-ob-pilot-badge" aria-hidden="true">
                   <img
-                    src={assetUrl(
-                      playerGender === 'girl'
-                        ? './assets/v2/onboarding/trainer_girl_v2.png'
-                        : './assets/v2/onboarding/trainer_boy_v2.png',
-                    )}
+                    src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
                     alt=""
-                    className="v2-ob-pilot-avatar"
+                    className="v2-ob-pet-ring-bg"
                   />
+                  <span className="v2-ob-pilot-avatar-mask">
+                    <img
+                      src={assetUrl(
+                        playerGender === 'girl'
+                          ? './assets/v2/onboarding/trainer_girl_v2.png'
+                          : './assets/v2/onboarding/trainer_boy_v2.png',
+                      )}
+                      alt=""
+                      className="v2-ob-pilot-avatar"
+                    />
+                  </span>
                 </span>
-              </span>
+              )}
               <span className="v2-ob-server-pilot">
-                训练师 <strong>{trainerName || '星焰少年'}</strong>
-                {totalOnline !== null && totalOnline > 0
-                  ? ` · 全岛 ${totalOnline} 人在线`
-                  : ' · 趣丸岛全频道开放'}
+                <strong>{trainerName ?? '趣丸岛'}</strong>
+                {totalOnline !== null ? ` · 全岛 ${totalOnline} 人在线` : ' · 选择冒险频道'}
               </span>
             </div>
           </div>
@@ -175,10 +197,10 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                 type="button"
                 role="option"
                 aria-selected={isHighlighted}
-                className={`v2-ob-server-bar${isHighlighted ? ' is-selected' : ''}`}
+                disabled={entering}
+                className={`${rowClassName} v2-ob-server-bar${isHighlighted ? ' is-selected' : ''}`}
                 data-testid={`v2-server-${srv.code}`}
-                onMouseEnter={() => setQuickServer(srv)}
-                onFocus={() => setQuickServer(srv)}
+                onFocus={() => { setQuickServer(srv); setJumpCode(''); setJumpError(false); }}
                 onClick={() => handleEnter(srv)}
               >
                 <img
@@ -218,7 +240,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                 <span className="v2-ob-server-label">
                   <span className="v2-ob-server-code">{srv.code}</span>
                   <span className="v2-ob-server-name">{srv.name}</span>
-                  {srv.tag && <span className="v2-ob-server-tag">{srv.tag}</span>}
+                  <span className="v2-ob-server-tag">{live ? `${live.onlineCount} 人` : srv.tag}</span>
                 </span>
 
                 <span
@@ -239,6 +261,22 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
             );
           })}
         </div>
+
+        <form className="v2-ob-jump" onSubmit={(e) => { e.preventDefault(); quickEnter(); }}>
+          <label htmlFor="v2-jump-code">{jumpError ? '请输入 1 到 8' : '服号'}</label>
+          <input
+            id="v2-jump-code"
+            type="tel"
+            inputMode="numeric"
+            aria-label="服号"
+            maxLength={4}
+            value={jumpCode}
+            placeholder={quickServer.code}
+            disabled={entering}
+            onChange={(e) => { setJumpCode(e.target.value); setJumpError(false); }}
+          />
+          <button type="submit" disabled={entering}>跳转</button>
+        </form>
 
         {/* Cheering Mascot Companions flanking the bottom sunlit plaza */}
         <img

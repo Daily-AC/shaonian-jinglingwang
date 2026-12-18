@@ -184,8 +184,15 @@ export async function mountOnboardingHallPixi(
   seedMotes();
   drawSpotlight();
 
+  // Draw the entrance and each burst, then leave a still frame while the player reads.
+  let idleAt = performance.now() + 1300;
+  const wake = () => {
+    idleAt = performance.now() + 1300;
+    app.start();
+  };
   const onTick = (ticker: { deltaMS: number }): void => {
     if (destroyed) return;
+    if (performance.now() >= idleAt) app.stop();
     const dt = Math.min(0.05, ticker.deltaMS / 1000);
     elapsed += dt;
 
@@ -239,6 +246,7 @@ export async function mountOnboardingHallPixi(
     backend: stageHandle.backend,
     setSpotlightSlot: (slotIndex) => {
       if (destroyed) return;
+      wake();
       activeSlot = slotIndex;
       if (slotIndex === null) {
         const state = { a: beamAlpha };
@@ -288,6 +296,7 @@ export async function mountOnboardingHallPixi(
         next.tier !== quality.tier || next.reducedMotionActive !== quality.reducedMotionActive;
       quality = next;
       if (changed) {
+        wake();
         seedMotes();
         drawSpotlight();
       }

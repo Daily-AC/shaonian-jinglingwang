@@ -22,12 +22,13 @@ import {
   mountOnboardingHallPixi,
   type OnboardingHallPixiController,
 } from './onboardingHallPixi.ts';
+import { attachEntryEffects } from './entryEffects.ts';
 import './OnboardingV2.css';
 
 export const HALL_BG_PATH = './assets/v2/onboarding/sunny_plaza_bg.jpg';
 
 export interface OnboardingHallShellProps {
-  screenId: 'login' | 'register' | 'char_select' | 'server_select';
+  screenId: 'login' | 'register' | 'char_select' | 'server_select' | 'trainer_register';
   heading: string;
   /** Hide the top-center floating title when the screen renders its own hero logo + arched card crest */
   hideCenterHeading?: boolean;
@@ -54,6 +55,8 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
   children,
 }) => {
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
+  const latestSlot = useRef(spotlightSlot);
+  latestSlot.current = spotlightSlot;
   const localCtrlRef = useRef<OnboardingHallPixiController | null>(null);
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
 
@@ -63,27 +66,13 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
     const host = pixiHostRef.current;
     if (!host) return undefined;
 
-    let cancelled = false;
-    void mountOnboardingHallPixi({
-      host,
-      quality: getV2QualityState(),
-      spotlightSlot,
-      onBackendReady: (backend) => onStageReady?.({ backend }),
-    }).then((ctrl) => {
-      if (cancelled) {
-        ctrl.destroy();
-        return;
-      }
+    return attachEntryEffects(host, mountOnboardingHallPixi({
+      host, quality: getV2QualityState(), spotlightSlot,
+    }), (ctrl) => {
       localCtrlRef.current = ctrl;
       if (hallControllerRef) hallControllerRef.current = ctrl;
-    });
-
-    return () => {
-      cancelled = true;
-      localCtrlRef.current?.destroy();
-      localCtrlRef.current = null;
-      if (hallControllerRef) hallControllerRef.current = null;
-    };
+      if (latestSlot.current !== spotlightSlot) ctrl?.setSpotlightSlot(latestSlot.current);
+    }, onStageReady);
   }, []);
 
   useEffect(() => {
@@ -98,6 +87,9 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
     <div
       className={`v2-ob-root v2-ob-root--${screenId}${quality.reducedMotionActive ? ' v2-ob-reduced' : ''}`}
       data-v2-screen={screenId}
+      onErrorCapture={(e) => {
+        if (e.target instanceof HTMLImageElement) applyLocalAssetFallback(e.target);
+      }}
       role="region"
       aria-label={heading}
     >
@@ -106,7 +98,6 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
         alt=""
         className="v2-ob-bg"
         aria-hidden="true"
-        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
       />
       <div className="v2-ob-sky-veil" aria-hidden="true" />
       <div ref={pixiHostRef} className="v2-ob-pixi-host" aria-hidden="true" />
@@ -158,6 +149,7 @@ export const SunnyAuthCardFrame: React.FC = () => (
 
 export interface SunnyBackButtonProps {
   label: string;
+  disabled?: boolean;
   onClick: () => void;
   dataTestId?: string;
 }
@@ -165,10 +157,12 @@ export interface SunnyBackButtonProps {
 /** Circular sky-cream back-arrow medallion + floating outlined label (zero rectangular box). */
 export const SunnyBackButton: React.FC<SunnyBackButtonProps> = ({
   label,
+  disabled,
   onClick,
   dataTestId,
 }) => (
   <button
+    disabled={disabled}
     type="button"
     className="v2-ob-circle-nav"
     onClick={onClick}
@@ -186,6 +180,8 @@ export const SunnyBackButton: React.FC<SunnyBackButtonProps> = ({
 
 export interface SunnyChevronActionProps {
   label: string;
+  disabled?: boolean;
+  'aria-label'?: string;
   onClick: () => void;
   dataTestId?: string;
 }
@@ -193,10 +189,14 @@ export interface SunnyChevronActionProps {
 /** Iconic 2013 glossy emerald double-chevron launch button (zero rectangular box). */
 export const SunnyChevronAction: React.FC<SunnyChevronActionProps> = ({
   label,
+  disabled,
+  'aria-label': ariaLabel,
   onClick,
   dataTestId,
 }) => (
   <button
+    aria-label={ariaLabel ?? label}
+    disabled={disabled}
     type="button"
     className="v2-ob-chevron-nav"
     onClick={onClick}
@@ -214,24 +214,30 @@ export const SunnyChevronAction: React.FC<SunnyChevronActionProps> = ({
 
 export interface SunnyOrbButtonProps {
   label: string;
+  'aria-label'?: string;
   subLabel?: string;
+  form?: string;
   size?: 'md' | 'sm' | 'pact';
   disabled?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
   dataTestId?: string;
 }
 
 /** Big circular radiant golden-sun primary CTA orb honoring 2013 original Login orb. */
 export const SunnyOrbButton: React.FC<SunnyOrbButtonProps> = ({
   label,
+  'aria-label': ariaLabel,
   subLabel,
+  form,
   size = 'md',
   disabled = false,
   onClick,
   dataTestId,
 }) => (
   <button
-    type="button"
+    aria-label={ariaLabel ?? label}
+    type={form ? 'submit' : 'button'}
+    form={form}
     className={`v2-ob-orb-cta${size === 'sm' ? ' v2-ob-orb-cta--sm' : size === 'pact' ? ' v2-ob-orb-cta--pact' : ''}`}
     disabled={disabled}
     onClick={onClick}
@@ -277,6 +283,7 @@ export const SunnyPillBadge: React.FC<SunnyPillBadgeProps> = ({
 
 export interface SculptedInputProps {
   id: string;
+  name?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -300,6 +307,7 @@ export interface SculptedInputProps {
  */
 export const SculptedInput: React.FC<SculptedInputProps> = ({
   id,
+  name,
   label,
   value,
   onChange,
@@ -348,6 +356,7 @@ export const SculptedInput: React.FC<SculptedInputProps> = ({
         <input
           ref={inputRef}
           id={id}
+          name={name}
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}

@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuthResponse } from '../../../shared/protocol.ts';
+import { validateUsername, validateQuwanId, validatePassword, type AuthResponse } from '../../../shared/protocol.ts';
 import { isApiError, loginAccount, registerAccount } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
@@ -34,29 +34,10 @@ export interface AuthHallV2Props {
   /** Optional simulated error string for review / QA preview */
   initialError?: string | null;
   onSwitchMode: (next: AuthHallMode) => void;
-  onAuthSuccess: (auth: AuthResponse) => void;
-  onGuestContinue: () => void;
+  onAuthSuccess: (auth: AuthResponse, remember: boolean) => void;
+  onGuestContinue?: () => void;
   onBackToSplash: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
-}
-
-const REMEMBERED_ACCOUNT_KEY = 'snjlw_v2_remembered_account';
-
-function readRememberedAccount(): string {
-  try {
-    return window.localStorage.getItem(REMEMBERED_ACCOUNT_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function writeRememberedAccount(val: string | null): void {
-  try {
-    if (!val) window.localStorage.removeItem(REMEMBERED_ACCOUNT_KEY);
-    else window.localStorage.setItem(REMEMBERED_ACCOUNT_KEY, val);
-  } catch {
-    // ignore storage restrictions
-  }
 }
 
 function mapAuthError(err: unknown, mode: AuthHallMode): string {
@@ -74,7 +55,7 @@ function mapAuthError(err: unknown, mode: AuthHallMode): string {
           ? `尝试次数过多，请 ${err.retryAfterSec} 秒后再试。`
           : '尝试次数过多，请稍后再试。';
       case 'NETWORK_ERROR':
-        return '暂时连不上服务器，可稍后重试或先体验游客冒险。';
+        return '暂时连不上服务器，请稍后重试。';
       default:
         return err.message || (mode === 'login' ? '登录失败，请稍后重试。' : '注册失败，请稍后重试。');
     }
@@ -103,25 +84,21 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError);
   const accountInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Hydrate remembered account once on login mount if draft is empty
-  useEffect(() => {
-    if (mode === 'login' && !draftUsername) {
-      const saved = readRememberedAccount();
-      if (saved) onDraftUsernameChange(saved);
-    }
-  }, [mode, draftUsername, onDraftUsernameChange]);
+  const submitLock = useRef(false);
 
   // Reset transient error & confirm field when toggling mode (keep username draft!)
   useEffect(() => {
     setErrorMsg(initialError);
     setConfirmPassword('');
+    setPreferredQuwanId('');
+    setPassword('');
     setShowCustomQid(false);
     setShowPassword(false);
   }, [mode, initialError]);
 
   useV2EscapeHatch(
     'v2-auth-esc',
-    true,
+    !submitting,
     () => {
       if (mode === 'register') onSwitchMode('login');
       else onBackToSplash();
@@ -132,68 +109,46 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (submitting) return;
-
+      if (submitLock.current) return;
       const trimmedAccount = draftUsername.trim();
-      if (trimmedAccount.length < 2) {
-        setErrorMsg(mode === 'login' ? '请输入你的账号或趣丸号。' : '账号长度需在 2 至 20 个字符之间。');
+      const username = validateUsername(trimmedAccount);
+      if (!trimmedAccount || (mode === 'register' && !username.ok)) {
+        setErrorMsg(mode === 'register' && !username.ok ? username.error : '请输入你的账号或趣丸号。');
         accountInputRef.current?.focus();
         return;
       }
-      if (password.length < 6) {
-        setErrorMsg('密码至少需要 6 位字符。');
+      const pass = validatePassword(password);
+      if (!pass.ok) {
+        setErrorMsg(pass.error);
         return;
       }
       if (mode === 'register' && password !== confirmPassword) {
         setErrorMsg('两次输入的密码不一致，请核对。');
         return;
       }
-      const trimmedQid = preferredQuwanId.trim();
-      if (mode === 'register' && trimmedQid && !/^\d{5,9}$/.test(trimmedQid)) {
-        setErrorMsg('自选趣丸号需为 5~9 位纯数字，或留空自动分配。');
+      const trimmedQid = showCustomQid ? preferredQuwanId.trim() : '';
+      if (trimmedQid && !validateQuwanId(trimmedQid).ok) {
+        setErrorMsg('趣丸号为 8 位数字，首位不能是 0。');
         return;
       }
-
-      try {
-        audio.playSfx('click');
-      } catch {
-        // ignore muted audio
-      }
-
+      submitLock.current = true;
       setSubmitting(true);
       setErrorMsg(null);
       try {
-        if (mode === 'login') {
-          const res = await loginAccount({ identifier: trimmedAccount, password });
-          writeRememberedAccount(rememberAccount ? trimmedAccount : null);
-          try {
-            audio.playSfx('badge');
-          } catch {
-            // ignore
-          }
-          onAuthSuccess(res);
-        } else {
-          const res = await registerAccount({
-            username: trimmedAccount,
-            password,
-            preferredQuwanId: trimmedQid || undefined,
-          });
-          writeRememberedAccount(trimmedAccount);
-          try {
-            audio.playSfx('badge');
-          } catch {
-            // ignore
-          }
-          onAuthSuccess(res);
-        }
+        const res = mode === 'login'
+          ? await loginAccount({ identifier: trimmedAccount, password })
+          : await registerAccount({ username: trimmedAccount, password, preferredQuwanId: trimmedQid || undefined });
+        onAuthSuccess(res, mode === 'register' || rememberAccount);
+        audio.playSfx(mode === 'login' ? 'coin' : 'badge');
       } catch (err) {
         setErrorMsg(mapAuthError(err, mode));
       } finally {
+        submitLock.current = false;
         setSubmitting(false);
       }
     },
     [
-      submitting,
+      showCustomQid,
       draftUsername,
       password,
       confirmPassword,
@@ -224,6 +179,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
       onStageReady={onStageReady}
       leftAction={
         <SunnyBackButton
+          disabled={submitting}
           label={mode === 'login' ? '返回封面' : '返回登录'}
           onClick={() => {
             try {
@@ -240,7 +196,8 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
       rightAction={
         mode === 'login' ? (
           <SunnyChevronAction
-            label="注册新号"
+            label="注册账号"
+            disabled={submitting}
             onClick={() => {
               try {
                 audio.playSfx('click');
@@ -302,7 +259,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
               className="v2-ob-hero-banner-bg"
             />
             <span className="v2-ob-hero-banner-text">
-              {mode === 'login' ? '热血启程 · 精灵伙伴待命中' : '免费领趣丸号 · 三主宠相伴'}
+              {mode === 'login' ? '热血启程 · 精灵伙伴待命中' : '免费领趣丸号 · 挑选初始伙伴'}
             </span>
           </div>
         </section>
@@ -314,6 +271,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
           <SunnyAuthCardFrame />
 
           <form
+            id="v2-auth-form"
             className={`v2-ob-auth-form v2-ob-auth-form--${mode}${showCustomQid ? ' v2-ob-auth-form--qid-open' : ''}`}
             onSubmit={handleSubmit}
             noValidate
@@ -327,7 +285,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
               <p className="v2-ob-auth-kicker">
                 {mode === 'login'
                   ? '输入趣丸号或账号，续写精灵传说'
-                  : '云端同步保存全部 3 个训练师槽位'}
+                  : '一个账号可创建 3 位训练师'}
               </p>
             </div>
 
@@ -335,7 +293,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
               <SculptedInput
                 id={`v2-auth-account-${mode}`}
                 label={mode === 'login' ? '账号 / 趣丸号' : '训练师账号'}
-                helperText={mode === 'register' ? '2~20 位中英文或数字' : undefined}
+                helperText={mode === 'register' ? '3~24 个字符' : undefined}
                 labelSurface="card"
                 value={draftUsername}
                 onChange={onDraftUsernameChange}
@@ -343,8 +301,9 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                 autoComplete="username"
                 maxLength={24}
                 disabled={submitting}
-                error={Boolean(errorMsg && draftUsername.trim().length < 2)}
+                error={Boolean(errorMsg && !validateUsername(draftUsername).ok)}
                 inputRef={accountInputRef}
+                name="username"
                 dataTestId="v2-auth-username"
               />
 
@@ -358,10 +317,11 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                 onChange={setPassword}
                 placeholder="输入密码（至少 6 位）"
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                maxLength={64}
+                maxLength={128}
                 disabled={submitting}
                 error={Boolean(errorMsg && password.length < 6)}
                 trailingAction={passwordToggle}
+                name="password"
                 dataTestId="v2-auth-password"
               />
 
@@ -375,9 +335,10 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                   onChange={setConfirmPassword}
                   placeholder="再次输入密码"
                   autoComplete="new-password"
-                  maxLength={64}
+                  maxLength={128}
                   disabled={submitting}
                   error={Boolean(confirmPassword && confirmPassword !== password)}
+                  name="confirmPassword"
                   dataTestId="v2-auth-confirm"
                 />
               )}
@@ -386,12 +347,12 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                 <SculptedInput
                   id="v2-auth-qid"
                   label="自选趣丸号（选填）"
-                  helperText="5~9 位数字"
+                  helperText="8 位数字"
                   labelSurface="card"
                   value={preferredQuwanId}
-                  onChange={(v) => setPreferredQuwanId(v.replace(/\D/g, '').slice(0, 9))}
+                  onChange={(v) => setPreferredQuwanId(v.replace(/\D/g, '').slice(0, 8))}
                   placeholder="留空自动分配靓号"
-                  maxLength={9}
+                  maxLength={8}
                   disabled={submitting}
                   dataTestId="v2-auth-qid"
                 />
@@ -411,24 +372,17 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                   <span>记住账号</span>
                 </label>
 
-                <button
-                  type="button"
-                  className="v2-ob-pill-link"
-                  onClick={() => {
-                    try {
-                      audio.playSfx('click');
-                    } catch {
-                      // ignore
-                    }
-                    onGuestContinue();
-                  }}
-                  disabled={submitting}
-                  data-testid="v2-auth-guest"
-                >
-                  <SunnyPillBadge className="v2-ob-pill-link-badge">
-                    免登录看选角 →
-                  </SunnyPillBadge>
-                </button>
+                {onGuestContinue && (
+                  <button
+                    type="button"
+                    className="v2-ob-pill-link"
+                    onClick={onGuestContinue}
+                    disabled={submitting}
+                    data-testid="v2-auth-guest"
+                  >
+                    <SunnyPillBadge className="v2-ob-pill-link-badge">免登录看选角</SunnyPillBadge>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="v2-ob-auth-options v2-ob-auth-options--center">
@@ -449,7 +403,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
             <div className="v2-ob-feedback-slot" aria-live="assertive">
               {errorMsg && (
                 <p className="v2-ob-error-line" data-testid="v2-auth-error">
-                  <span aria-hidden="true">⚠</span> {errorMsg}
+                  {errorMsg}
                 </p>
               )}
             </div>
@@ -468,10 +422,8 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                     : '注册'
               }
               disabled={submitting}
-              onClick={() => {
-                const form = accountInputRef.current?.form;
-                form?.requestSubmit();
-              }}
+              aria-label={mode === 'login' ? '登录账号' : '确认注册'}
+              form="v2-auth-form"
               dataTestId="v2-auth-submit"
             />
           </div>

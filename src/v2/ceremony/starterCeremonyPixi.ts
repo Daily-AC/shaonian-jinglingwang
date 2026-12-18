@@ -223,8 +223,15 @@ export async function mountStarterCeremonyPixi(
 
   seedAmbient();
 
+  // Draw the entrance and each burst, then leave a still frame while the player reads.
+  let idleAt = performance.now() + 1300;
+  const wake = () => {
+    idleAt = performance.now() + 1300;
+    app.start();
+  };
   const onTick = (ticker: { deltaMS: number }): void => {
     if (destroyed) return;
+    if (performance.now() >= idleAt) app.stop();
     const dt = Math.min(0.05, ticker.deltaMS / 1000);
     elapsed += dt;
 
@@ -275,6 +282,7 @@ export async function mountStarterCeremonyPixi(
     backend: stageHandle.backend,
     setActiveStarter: (starterId) => {
       if (destroyed) return;
+      wake();
       activeStarter = starterId;
       const target = STARTER_PEDESTAL_ANCHORS[starterId];
       floorCorona.tint = target.tintA;
@@ -297,14 +305,14 @@ export async function mountStarterCeremonyPixi(
     },
     pulseEvoSwitch: (starterId) => {
       if (destroyed) return;
+      wake();
       spawnBurst(starterId, quality.tier === 'high' ? 14 : 6, 135);
     },
     playPactCelebration: (starterId) => {
       if (destroyed || quality.reducedMotionActive || quality.tier === 'low') {
-        return new Promise((resolve) => {
-          window.setTimeout(resolve, 260);
-        });
+        return Promise.resolve();
       }
+      wake();
       const target = STARTER_PEDESTAL_ANCHORS[starterId];
       spawnBurst(starterId, quality.tier === 'high' ? 28 : 14, 210);
 
@@ -317,6 +325,7 @@ export async function mountStarterCeremonyPixi(
 
       return new Promise((resolve) => {
         const tl = gsap.timeline({
+          onInterrupt: () => resolve(),
           onComplete: () => {
             pactRing.alpha = 0;
             resolve();
@@ -350,6 +359,7 @@ export async function mountStarterCeremonyPixi(
         next.tier !== quality.tier || next.reducedMotionActive !== quality.reducedMotionActive;
       quality = next;
       if (changed) {
+        wake();
         floorCorona.alpha = next.tier === 'low' ? 0 : 0.42;
         floorSeal.alpha = next.tier === 'low' ? 0 : 0.68;
         seedAmbient();
