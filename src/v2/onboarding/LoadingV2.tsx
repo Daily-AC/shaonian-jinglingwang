@@ -9,16 +9,11 @@
  *   - Complete 5-state resilience (loading / instant-cache / complete / error-retry / reduced-motion)
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  preloadAssets,
-  type AssetPreloadSnapshot,
-  type PreloadPackKind,
-} from '../../engine/assetPreloader.ts';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
-import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
+import { useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
 import {
   getV2QualityState,
@@ -31,34 +26,21 @@ import {
   type LoadingPixiController,
   type LoadingStageStatus,
 } from './loadingPixi.ts';
+import { attachEntryEffects } from './entryEffects.ts';
 import './LoadingV2.css';
 
-export type LoadingV2PresetState = 'loading' | 'mid' | 'complete' | 'error' | 'live';
-
 export interface LoadingV2Props {
-  /** Preview preset or live preloader mode */
-  presetState?: LoadingV2PresetState;
-  /** Initial progress percent when `presetState === 'mid'` */
-  initialProgress?: number;
-  /** Asset pack to preload when `presetState === 'live'` */
-  pack?: PreloadPackKind;
-  /** Destination backdrop art (`boot` splash art or target map vista) */
-  backdropPath?: string;
-  /** Custom primary status copy while loading */
-  statusHeading?: string;
-  /** Optional scene-specific async prewarm task (reuses 9-ball progress bar for cold map loads) */
-  customLoader?: (onProgress: (percent: number, detail: string) => void) => Promise<void>;
-  /** Automatically invoke `onComplete` after the 100% golden domino wave */
-  autoProceedOnComplete?: boolean;
-  /** Proceed into next game scene */
-  onComplete: () => void;
-  /** Escape hatch (ESC or skip preload on error) */
-  onExit: () => void;
+  percent: number;
+  heading: string;
+  subtitle?: string;
+  metaText: string;
+  onRetry?: () => void;
+  onContinueAnyway?: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
 }
 
 const ADVENTURE_TIPS: readonly string[] = [
-  '草克水、水克火、火克草——推进蓝星镇主线还会获赠克制属性的第二只主宠。',
+  '草克水、水克火、火克草。记住属性克制，挑战道馆更轻松！',
   '脚底闪耀彩虹光环的是稀有异色精灵，先压低体力再用高级球更易收服。',
   '15 号公路露天温泉可让随行精灵舒缓恢复，同时持续收获成长经验。',
   '电系技能命中地面系只会造成 1 点伤害，善用属性联防可逆转馆主战。',
@@ -66,83 +48,25 @@ const ADVENTURE_TIPS: readonly string[] = [
   '周末前往生态区巡游，邂逅稀有异色五品精灵的概率会大幅提升。',
 ];
 
-const DEMO_STAGE_LABELS: ReadonlyArray<{ minPct: number; text: string }> = [
-  { minPct: 0, text: '正在唤醒精灵世界……' },
-  { minPct: 24, text: '正在加载精灵图鉴与技能光效……' },
-  { minPct: 55, text: '正在铺设源深镇航线与大地图……' },
-  { minPct: 82, text: '正在同步随行伙伴与音频舞台……' },
-];
-
-const TIP_ROTATE_MS = 4600;
-const DEMO_DURATION_MS = 5400;
-
-function demoLabelForPercent(pct: number, fallbackTitle?: string): string {
-  if (fallbackTitle) return fallbackTitle;
-  let label = DEMO_STAGE_LABELS[0].text;
-  for (const step of DEMO_STAGE_LABELS) {
-    if (pct >= step.minPct) label = step.text;
-  }
-  return label;
-}
-
+// App owns the preloader, including retries, cancellation and the completion transition.
 export const LoadingV2: React.FC<LoadingV2Props> = ({
-  presetState = 'loading',
-  initialProgress = 64,
-  pack = 'boot',
-  backdropPath = './assets/maps/splash_cover.jpg',
-  statusHeading,
-  customLoader,
-  autoProceedOnComplete = true,
-  onComplete,
-  onExit,
-  onStageReady,
+  percent, heading, subtitle, metaText, onRetry, onContinueAnyway, onStageReady,
 }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useV2FocusTrap(rootRef, true);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<LoadingPixiController | null>(null);
-  const customLoaderRef = useRef(customLoader);
-  customLoaderRef.current = customLoader;
-  const hasCustomLoader = Boolean(customLoader);
-  const runAbortRef = useRef<AbortController | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const autoProceedTimerRef = useRef<number | null>(null);
-
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
-  const [runKey, setRunKey] = useState(0);
-
-  const initialComputedPct = useMemo(() => {
-    if (presetState === 'complete') return 100;
-    if (presetState === 'mid') return Math.max(5, Math.min(95, initialProgress));
-    if (presetState === 'error') return 56;
-    return 0;
-  }, [presetState, initialProgress]);
-
-  const initialComputedStatus: LoadingStageStatus = useMemo(() => {
-    if (presetState === 'complete') return 'complete';
-    if (presetState === 'error') return 'error';
-    return 'loading';
-  }, [presetState]);
-
-  const [percent, setPercent] = useState<number>(initialComputedPct);
-  const [status, setStatus] = useState<LoadingStageStatus>(initialComputedStatus);
-  const [statusLabel, setStatusLabel] = useState<string>(() => {
-    if (presetState === 'complete') return '精灵世界已准备就绪！';
-    if (presetState === 'error') return '连接有点卡壳，再试一次吧！';
-    return demoLabelForPercent(initialComputedPct, statusHeading);
-  });
-  const [metaText, setMetaText] = useState<string>('');
+  const status: LoadingStageStatus = onRetry || onContinueAnyway
+    ? 'error' : percent >= 100 ? 'complete' : 'loading';
+  const latest = useRef({ percent, status });
+  latest.current = { percent, status };
   const [tipIndex, setTipIndex] = useState(0);
   const [starCount, setStarCount] = useState(0);
   const [pixiContentReady, setPixiContentReady] = useState(false);
-  const [isExiting, setIsExiting] = useState(false);
   const [cheerToast, setCheerToast] = useState<string | null>(null);
   const cheerTimerRef = useRef<number | null>(null);
-  const exitFadeTimerRef = useRef<number | null>(null);
-
   useEffect(() => subscribeV2Quality(setQuality), []);
-
-  // ESC escape hatch always stays responsive
-  useV2EscapeHatch('v2-loading-esc', true, onExit, 40);
-
   // Sync quality updates to PixiJS controller
   useEffect(() => {
     controllerRef.current?.setQuality(quality);
@@ -153,7 +77,6 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     const host = pixiHostRef.current;
     if (!host) return undefined;
 
-    let cancelled = false;
     const handleInteract = (ev: LoadingInteractEvent): void => {
       try {
         audio.playSfx(ev.kind === 'companion' ? 'badge' : 'click');
@@ -168,29 +91,21 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       }
     };
 
-    void mountLoadingPixiStage({
+    const dispose = attachEntryEffects(host, mountLoadingPixiStage({
       host,
-      initialPercent: initialComputedPct,
-      initialStatus: initialComputedStatus,
+      initialPercent: latest.current.percent,
+      initialStatus: latest.current.status,
       quality: getV2QualityState(),
       onInteract: handleInteract,
-      onBackendReady: (b) => onStageReady?.({ backend: b }),
-      onContentReady: () => {
-        if (!cancelled) setPixiContentReady(true);
-      },
-    }).then((ctrl) => {
-      if (cancelled) {
-        ctrl.destroy();
-        return;
-      }
+    }), (ctrl) => {
       controllerRef.current = ctrl;
-    });
+      setPixiContentReady(Boolean(ctrl && ctrl.backend !== 'canvas_fallback'));
+      ctrl?.setProgress(latest.current.percent, latest.current.status);
+    }, onStageReady);
 
     return () => {
-      cancelled = true;
       if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
-      controllerRef.current?.destroy();
-      controllerRef.current = null;
+      dispose();
     };
   }, []);
 
@@ -198,253 +113,6 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   useEffect(() => {
     controllerRef.current?.setProgress(percent, status);
   }, [percent, status]);
-
-  // Rotate floating borderless adventure tips cleanly
-  useEffect(() => {
-    if (status === 'error') return undefined;
-    const id = window.setInterval(() => {
-      setTipIndex((i) => (i + 1) % ADVENTURE_TIPS.length);
-    }, TIP_ROTATE_MS);
-    return () => window.clearInterval(id);
-  }, [status]);
-
-  // All three progress drivers share one transition. A live request can
-  // finish just before its route unmounts, while the fade is still pending.
-  const cancelTransition = useCallback(() => {
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    if (exitFadeTimerRef.current !== null) window.clearTimeout(exitFadeTimerRef.current);
-    if (autoProceedTimerRef.current !== null) window.clearTimeout(autoProceedTimerRef.current);
-    rafRef.current = exitFadeTimerRef.current = autoProceedTimerRef.current = null;
-  }, []);
-
-  // Helper to finalize loading cleanly — auto-enters directly after golden wave unless statically pinned
-  const markComplete = useCallback(
-    (finalMeta: string) => {
-      setPercent(100);
-      setStatus('complete');
-      setStatusLabel('精灵世界已准备就绪！');
-      setMetaText(finalMeta);
-      if (autoProceedOnComplete) {
-        cancelTransition();
-        const holdMs = quality.reducedMotionActive ? 220 : 540;
-        const fadeMs = quality.reducedMotionActive ? 60 : 220;
-        exitFadeTimerRef.current = window.setTimeout(() => {
-          setIsExiting(true);
-        }, holdMs);
-        autoProceedTimerRef.current = window.setTimeout(() => {
-          onComplete();
-        }, holdMs + fadeMs);
-      }
-    },
-    [autoProceedOnComplete, cancelTransition, onComplete, quality.reducedMotionActive],
-  );
-
-  // Main progress driver: live `preloadAssets` OR smooth interactive demo / pinned review state
-  useEffect(() => {
-    cancelTransition();
-    setIsExiting(false);
-    runAbortRef.current?.abort();
-
-    const effectivePreset: LoadingV2PresetState =
-      runKey > 0 && (presetState === 'error' || presetState === 'complete' || presetState === 'mid')
-        ? 'loading'
-        : presetState;
-
-    if (effectivePreset === 'mid') {
-      const p = Math.max(5, Math.min(95, initialProgress));
-      setPercent(p);
-      setStatus('loading');
-      setStatusLabel(demoLabelForPercent(p, statusHeading));
-      setMetaText('火心兔正在为你点亮趣丸岛航标……');
-      return undefined;
-    }
-
-    if (effectivePreset === 'complete') {
-      setPercent(100);
-      setStatus('complete');
-      setStatusLabel('精灵世界已准备就绪！');
-      setMetaText('趣丸岛已经就位，准备出发！');
-      return undefined;
-    }
-
-    if (effectivePreset === 'error') {
-      setPercent(56);
-      setStatus('error');
-      setStatusLabel('连接有点卡壳，再试一次吧！');
-      setMetaText('可点击重新加载，或先跳过预加载直接登岛');
-      return undefined;
-    }
-
-    if (effectivePreset === 'live' && hasCustomLoader && customLoaderRef.current) {
-      let aborted = false;
-      const startedAt = performance.now();
-      setPercent(8);
-      setStatus('loading');
-      setStatusLabel(statusHeading ?? '正在载入场景资源……');
-      setMetaText('正在加载贴图与骨骼资源……');
-
-      void customLoaderRef.current((rawPct, detail) => {
-        if (aborted) return;
-        setPercent(Math.max(8, Math.min(98, Math.round(rawPct))));
-        if (detail) setMetaText(detail);
-      })
-        .then(() => {
-          if (aborted) return;
-          const elapsed = performance.now() - startedAt;
-          if (elapsed < 340 && !quality.reducedMotionActive) {
-            const sweepStart = performance.now();
-            const sweep = (now: number): void => {
-              if (aborted) return;
-              const t = Math.min(1, (now - sweepStart) / 360);
-              const eased = 1 - (1 - t) * (1 - t);
-              setPercent(Math.round(24 + eased * 76));
-              if (t < 1) {
-                rafRef.current = requestAnimationFrame(sweep);
-              } else {
-                markComplete('场景资源加载完成');
-              }
-            };
-            rafRef.current = requestAnimationFrame(sweep);
-          } else {
-            markComplete('场景资源加载完成');
-          }
-        })
-        .catch(() => {
-          if (aborted) return;
-          setStatus('error');
-          setStatusLabel('场景资源加载受阻，可点击重试或直接进入');
-        });
-
-      return () => {
-        aborted = true;
-        cancelTransition();
-      };
-    }
-
-    if (effectivePreset === 'live') {
-      const ac = new AbortController();
-      runAbortRef.current = ac;
-      const startedAt = performance.now();
-      setPercent(4);
-      setStatus('loading');
-      setStatusLabel(statusHeading ?? '正在检测本地资源缓存……');
-      setMetaText('');
-
-      void preloadAssets({
-        pack,
-        title: statusHeading,
-        signal: ac.signal,
-        onProgress: (snap: AssetPreloadSnapshot) => {
-          if (ac.signal.aborted) return;
-          const pct = Math.max(4, Math.min(99, Math.round(snap.percent)));
-          setPercent(pct);
-          setStatusLabel(snap.title || demoLabelForPercent(pct, statusHeading));
-          setMetaText(
-            snap.totalFiles > 0 ? `正在整理岛屿画卷（${snap.doneFiles}/${snap.totalFiles}）` : '',
-          );
-        },
-      })
-        .then((finalSnap) => {
-          if (ac.signal.aborted) return;
-          if (finalSnap.failedFiles > 0 && finalSnap.failedFiles >= Math.max(3, finalSnap.totalFiles * 0.25)) {
-            setPercent(Math.max(12, Math.min(94, Math.round(finalSnap.percent))));
-            setStatus('error');
-            setStatusLabel('连接有点卡壳，再试一次吧！');
-            setMetaText('可点击重新加载，或先跳过预加载直接登岛');
-            return;
-          }
-
-          // Instant cache-hit grace sweep (0.48s) so 9 balls visibly ignite instead of flashing
-          const elapsed = performance.now() - startedAt;
-          if (elapsed < 420 && !quality.reducedMotionActive) {
-            const sweepStart = performance.now();
-            const sweep = (now: number): void => {
-              const t = Math.min(1, (now - sweepStart) / 480);
-              const eased = 1 - (1 - t) * (1 - t);
-              const p = Math.round(12 + eased * 88);
-              setPercent(p);
-              if (t < 1) {
-                rafRef.current = requestAnimationFrame(sweep);
-              } else {
-                markComplete('趣丸岛已经就位，准备出发！');
-              }
-            };
-            rafRef.current = requestAnimationFrame(sweep);
-          } else {
-            markComplete('趣丸岛已经就位，准备出发！');
-          }
-        })
-        .catch(() => {
-          if (ac.signal.aborted) return;
-          setStatus('error');
-          setStatusLabel('连接有点卡壳，再试一次吧！');
-          setMetaText('可点击重新加载，或先跳过预加载直接登岛');
-        });
-
-      return () => {
-        ac.abort();
-        cancelTransition();
-      };
-    }
-
-    // Smooth interactive demo sweep (`loading` default preview)
-    controllerRef.current?.reset();
-    const startTs = performance.now();
-    setPercent(0);
-    setStatus('loading');
-    setStatusLabel(demoLabelForPercent(0, statusHeading));
-    setMetaText('');
-
-    const tickDemo = (now: number): void => {
-      const rawT = Math.min(1, (now - startTs) / DEMO_DURATION_MS);
-      // Natural game loader curve: quick start, realistic brief mid-settle, crisp finish
-      const eased =
-        rawT < 0.72
-          ? (rawT / 0.72) * 0.78
-          : 0.78 + ((rawT - 0.72) / 0.28) * 0.22;
-      const pct = Math.min(100, Math.round(eased * 100));
-      setPercent(pct);
-      setStatusLabel(demoLabelForPercent(pct, statusHeading));
-      setMetaText(pct < 100 ? '火心兔正在为你点亮趣丸岛航标……' : '趣丸岛已经就位，准备出发！');
-
-      if (rawT < 1) {
-        rafRef.current = requestAnimationFrame(tickDemo);
-      } else {
-        markComplete('趣丸岛已经就位，准备出发！');
-      }
-    };
-
-    rafRef.current = requestAnimationFrame(tickDemo);
-    return cancelTransition;
-  }, [cancelTransition, presetState, initialProgress, pack, statusHeading, hasCustomLoader, runKey, markComplete, quality.reducedMotionActive]);
-
-  // Keyboard support: Space hops companion while loading, or confirms when 100% ready
-  useEffect(() => {
-    const onKeyDown = (ev: KeyboardEvent): void => {
-      if (ev.key === ' ' || ev.key === 'Enter') {
-        if (status === 'complete') {
-          ev.preventDefault();
-          cancelTransition();
-          onComplete();
-        } else if (status === 'loading' && ev.key === ' ') {
-          ev.preventDefault();
-          controllerRef.current?.triggerCompanionCheer();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [status, onComplete, cancelTransition]);
-
-  const handleReplayOrRetry = useCallback(() => {
-    try {
-      audio.playSfx('click');
-    } catch {
-      // ignore muted audio
-    }
-    setStarCount(0);
-    setRunKey((k) => k + 1);
-  }, []);
 
   const handleCycleTip = useCallback(() => {
     try {
@@ -462,7 +130,11 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
 
   return (
     <div
-      className={`v2-ld-root v2-ld-root--${status}${isExiting ? ' is-exiting' : ''}${quality.reducedMotionActive ? ' is-reduced-motion' : ''}`}
+      ref={rootRef}
+      onErrorCapture={(e) => {
+        if (e.target instanceof HTMLImageElement) applyLocalAssetFallback(e.target);
+      }}
+      className={`v2-ld-root v2-ld-root--${status}${quality.reducedMotionActive ? ' is-reduced-motion' : ''}`}
       data-v2-screen="loading"
       data-v2-loading-status={status}
       data-v2-loading-percent={displayPercent}
@@ -471,11 +143,10 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     >
       {/* Sunny daylight full-bleed key-art backdrop with bright warm mist veil */}
       <img
-        src={assetUrl(backdropPath)}
+        src={assetUrl('./assets/maps/splash_cover.jpg')}
         alt=""
         className="v2-ld-backdrop"
         aria-hidden="true"
-        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
       />
       <div className="v2-ld-scrim" aria-hidden="true" />
 
@@ -563,48 +234,31 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           </div>
         )}
 
-        <div className="v2-ld-status-zone">
+        <div className="v2-ld-status-zone" tabIndex={-1} data-v2-autofocus="true">
           <p
             className={`v2-ld-status-title${status === 'complete' ? ' is-complete' : ''}${status === 'error' ? ' is-error' : ''}`}
             data-testid="v2-loading-status"
           >
-            {statusLabel}
+            {heading}
           </p>
+          {subtitle && <p className="v2-ld-status-meta">{subtitle}</p>}
           {metaText && <p className="v2-ld-status-meta">{metaText}</p>}
         </div>
 
-        {/* Recovery or completion hand-painted CTAs */}
         {status === 'error' && (
           <div className="v2-ld-actions" data-testid="v2-loading-error-actions">
-            <ActionPlateButton
+            {onRetry && <ActionPlateButton
               tone="gold"
-              label="重新加载"
-              onClick={handleReplayOrRetry}
+              label="重试未完成"
+              onClick={onRetry}
               dataAttrs={{ 'data-testid': 'v2-loading-retry' }}
-            />
-            <ActionPlateButton
+            />}
+            {onContinueAnyway && <ActionPlateButton
               tone="bronze"
-              label="先直接进入"
-              onClick={onComplete}
+              label="先进入游戏"
+              onClick={onContinueAnyway}
               dataAttrs={{ 'data-testid': 'v2-loading-skip' }}
-            />
-          </div>
-        )}
-
-        {status === 'complete' && !autoProceedOnComplete && (
-          <div className="v2-ld-actions" data-testid="v2-loading-complete-actions">
-            <ActionPlateButton
-              tone="sapphire"
-              label="进入源深镇"
-              onClick={onComplete}
-              dataAttrs={{ 'data-testid': 'v2-loading-enter' }}
-            />
-            <ActionPlateButton
-              tone="bronze"
-              label="再看一遍充能"
-              onClick={handleReplayOrRetry}
-              dataAttrs={{ 'data-testid': 'v2-loading-replay' }}
-            />
+            />}
           </div>
         )}
 

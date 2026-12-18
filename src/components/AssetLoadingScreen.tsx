@@ -8,6 +8,8 @@ import {
   type PwaInstallState,
 } from '../utils/pwaInstall.ts';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
+import { useV2EscapeHatch } from '../v2/runtime/interactionGuards.ts';
+import { lazyEntry } from './entryV2.ts';
 import '../styles/flash-2013-onboarding.css';
 
 export interface AssetLoadingScreenProps {
@@ -27,8 +29,6 @@ export interface AssetLoadingScreenProps {
   onContinueAnyway?: () => void;
   isMultiplayerGate?: boolean;
 }
-
-const DEFAULT_SUBTITLE = '首次进入会缓存岛屿与精灵资源，下次秒进不卡顿哦！';
 
 const LOADING_ADVENTURE_TIPS: readonly string[] = [
   '小贴士：电系技能攻击地面系精灵只会造成 1 点伤害哦！',
@@ -301,114 +301,37 @@ export const QuwanLoadingStage: React.FC<QuwanLoadingStageProps> = ({
   );
 };
 
-export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({
-  title,
-  subtitle,
-  percent,
-  doneFiles,
-  totalFiles,
-  cachedHits,
-  downloadedBytes,
-  totalBytes,
-  speedBps,
-  mirrorLabel,
-  originOnly,
-  failedCount,
-  onRetry,
-  onContinueAnyway,
-  isMultiplayerGate = false,
-}) => {
-  const safeTotalFiles =
-    typeof totalFiles === 'number' && Number.isFinite(totalFiles) && totalFiles > 0
-      ? Math.round(totalFiles)
-      : 0;
-  const safeDoneFiles =
-    typeof doneFiles === 'number' && Number.isFinite(doneFiles) && doneFiles >= 0
-      ? Math.min(safeTotalFiles || Math.round(doneFiles), Math.round(doneFiles))
-      : 0;
-  const safeCachedHits =
-    typeof cachedHits === 'number' && Number.isFinite(cachedHits) && cachedHits > 0
-      ? Math.round(cachedHits)
-      : 0;
-  const safeFailedCount =
-    typeof failedCount === 'number' && Number.isFinite(failedCount) && failedCount > 0
-      ? Math.round(failedCount)
-      : 0;
+const LoadingV2 = lazyEntry(
+  () => import('../v2/onboarding/LoadingV2.tsx'), m => m.LoadingV2, '正在准备冒险小岛',
+);
 
-  const hasTelemetry = safeTotalFiles > 0;
-  const hasBytes =
-    typeof totalBytes === 'number' && Number.isFinite(totalBytes) && totalBytes > 0;
-  const allCached = safeDoneFiles > 0 && safeCachedHits >= safeDoneFiles;
-  const speedText = formatSpeed(speedBps);
-  const routeName = originOnly ? '直连源' : (mirrorLabel?.trim() || '');
-  const showRoutePill = Boolean(routeName || speedText);
-  const showFailureActions =
-    safeFailedCount > 0 && Boolean(onRetry || onContinueAnyway);
+export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({
+  title, subtitle, percent, doneFiles = 0, totalFiles = 0, cachedHits = 0,
+  downloadedBytes = 0, totalBytes = 0, speedBps, mirrorLabel, originOnly,
+  failedCount = 0, onRetry, onContinueAnyway, isMultiplayerGate,
+}) => {
+  // Block the underlying page even while the on-demand renderer is being fetched.
+  useV2EscapeHatch('v2-preload', true, () => {}, 110);
+  const details = [
+    isMultiplayerGate && '多人广场',
+    totalFiles > 0 && `文件 ${doneFiles}/${totalFiles} · 缓存 ${cachedHits}`,
+    totalBytes > 0 && formatByteProgress(downloadedBytes, totalBytes),
+    originOnly ? '直连源' : mirrorLabel,
+    formatSpeed(speedBps),
+    failedCount > 0 && `${failedCount} 项失败`,
+  ].filter(Boolean).join(' · ');
 
   return (
-    <QuwanLoadingStage
-      title={title}
-      subtitle={subtitle ?? DEFAULT_SUBTITLE}
-      badgeLabel={isMultiplayerGate ? '多人广场资源预下载' : '正在准备冒险小岛'}
-      percent={percent}
-      zIndex={95}
-      telemetry={
-        hasTelemetry ? (
-          <div className="f13w-telemetry-row">
-            {hasBytes && (
-              <span className="f13w-telemetry-pill tabular">
-                {formatByteProgress(downloadedBytes ?? 0, totalBytes!)}
-              </span>
-            )}
-            <span
-              className={`f13w-telemetry-pill tabular${allCached ? ' f13w-telemetry-pill--ok' : ''}`}
-            >
-              {allCached
-                ? `秒速命中缓存 ${safeDoneFiles} / ${safeTotalFiles}`
-                : `已存本地 ${safeDoneFiles} / ${safeTotalFiles}`}
-            </span>
-            {showRoutePill && (
-              <span className="f13w-telemetry-pill tabular">
-                {`线路：${routeName || '直连源'}${speedText ? ` · ${speedText}` : ''}`}
-              </span>
-            )}
-          </div>
-        ) : undefined
-      }
-      recovery={
-        showFailureActions ? (
-          <div className="f13w-recovery-card">
-            <div className="f13w-recovery-msg">
-              <HandPaintedIcon name="warningSign" size={18} />
-              <span>
-                有 {safeFailedCount} 个小文件没下完，可以点重试或先进入游戏哦
-              </span>
-            </div>
-            <div className="f13w-recovery-actions">
-              {onRetry && (
-                <button
-                  type="button"
-                  className="ld-gh-btn ld-gh-btn--gold"
-                  onClick={onRetry}
-                >
-                  <HandPaintedIcon name="refresh" size={17} color="#1E0B03" />
-                  <span>重试未完成 ({safeFailedCount})</span>
-                </button>
-              )}
-              {onContinueAnyway && (
-                <button
-                  type="button"
-                  className="ld-gh-btn ld-gh-btn--wood"
-                  onClick={onContinueAnyway}
-                >
-                  <span>先进入游戏</span>
-                </button>
-              )}
-            </div>
-          </div>
-        ) : undefined
-      }
-    />
+    <div style={{ position: 'absolute', inset: 0, zIndex: 95 }}>
+      <LoadingV2
+        percent={percent}
+        heading={title}
+        subtitle={subtitle}
+        metaText={details}
+        onRetry={onRetry}
+        onContinueAnyway={onContinueAnyway}
+      />
+    </div>
   );
 };
 

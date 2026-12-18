@@ -68,8 +68,14 @@ import {
   V2_STAT_META,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
+import { lazyComponent } from '../../utils/lazyComponent.tsx';
 import { SpriteStorageV2 } from './SpriteStorageV2.tsx';
 import './PartyV2.css';
+
+const SkillAwakenV2 = lazyComponent(
+  () => import('./SkillAwakenV2.tsx'), m => m.SkillAwakenV2,
+  { prefetchMode: 'ondemand', label: '正在打开技能替换' },
+);
 
 export type PartyV2Tab = 'info' | 'stats' | 'skills' | 'items';
 
@@ -454,6 +460,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const [tab, setTab] = useState<PartyV2Tab>(
     initialView === 'skill_awaken' ? 'skills' : initialTab,
   );
+  const [awakenUid, setAwakenUid] = useState<string | null>(null);
   const [showStorage, setShowStorage] = useState(initialView === 'storage');
   const [showSixStar, setShowSixStar] = useState(false);
   const [hoverSixStar, setHoverSixStar] = useState(false);
@@ -493,12 +500,15 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     setQtyText('1');
   }, [selected?.uid]);
 
-  useV2FocusTrap(rootRef, !showStorage);
+  const showAwaken = selected?.uid === awakenUid;
+  useV2FocusTrap(rootRef, !showStorage && !showAwaken);
   useV2EscapeHatch(
     'v2-party-esc',
     !showStorage,
     () => {
-      if (showSixStar) {
+      if (showAwaken) {
+        setAwakenUid(null);
+      } else if (showSixStar) {
         setShowSixStar(false);
       } else {
         onClose();
@@ -845,7 +855,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 
   return (
     <>
-      {!showStorage && (
+      {!showStorage && !showAwaken && (
         <div
           ref={rootRef}
           className="v2-pt-backdrop"
@@ -859,6 +869,25 @@ export const PartyV2: React.FC<PartyV2Props> = ({
           }}
         >
           <div className="v2-pt-shell v2-pt-shell--party" data-modal="party">
+            {tab === 'skills' && (
+              <button
+                type="button"
+                className="v2-pt-chip v2-pt-awaken-entry"
+                onClick={() => setAwakenUid(selected.uid)}
+              >
+                <span className="v2-pt-chip-art" aria-hidden="true">
+                  {(['l', 'm', 'r'] as const).map((part) => (
+                    <img
+                      key={part}
+                      src={assetUrl(`./assets/v2/onboarding/sunny_pill_${part}.png`)}
+                      alt=""
+                      className={part === 'm' ? 'v2-pt-chip-mid' : 'v2-pt-chip-cap'}
+                    />
+                  ))}
+                </span>
+                <span className="v2-pt-chip-txt">技能替换</span>
+              </button>
+            )}
             {/* Breakout Curved Scroll Header */}
             <div className="v2-pt-ribbon-header" aria-hidden="true">
               <img
@@ -2044,6 +2073,30 @@ export const PartyV2: React.FC<PartyV2Props> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showAwaken && (
+        <SkillAwakenV2
+          sprite={selected}
+          initialSlot={selectedSkillSlot}
+          onToast={onToast}
+          onClose={() => setAwakenUid(null)}
+          onApplySkills={(ids, pps) => onUpdateSave((prev) => {
+            const pet = prev.party.find(p => p.uid === awakenUid);
+            if (!pet || ids.length < 1 || ids.length > 4 || new Set(ids).size !== ids.length) return prev;
+            const learned = new Set([...pet.learnedSkillIds, ...pet.skillIds]);
+            const available = new Set([...learned, ...getUnlockedSkillsAtLevel(pet.speciesId, pet.level)]);
+            if (ids.some(id => !available.has(id) || getSkill(id).id !== id)) return prev;
+            const skillPps = { ...pet.skillPps };
+            for (const id of ids) {
+              learned.add(id);
+              // A stale modal must never restore PP consumed since it opened.
+              skillPps[id] ??= Math.min(pps[id] ?? getSkill(id).pp, getSkill(id).pp);
+            }
+            const updated = { ...pet, skillIds: [...ids], learnedSkillIds: [...learned], skillPps };
+            return { ...prev, party: prev.party.map(p => p === pet ? updated : p) };
+          })}
+        />
       )}
 
       {/* Sub-Overlay: Sprite Storage Vault (`SpriteStorageV2`) */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChannelStatsResponse, ServerChannelStat } from '../../shared/protocol.ts';
+import type { NewTrainerDraft } from '../v2/onboarding/CharSelectV2.tsx';
+import { lazyEntry, readPortrait, rememberPortrait } from './entryV2.ts';
 import type { StatKey, Stats } from '../data/types.ts';
 import {
   type StarterId,
@@ -7,17 +8,10 @@ import {
   getSpriteAssetPath,
   getSpriteShinyFilter,
 } from '../data/sprites.ts';
-import { TYPE_META } from '../data/typeChart.ts';
 import { SERVERS } from '../data/world.ts';
-import { fetchChannelStats } from '../engine/api.ts';
 import { audio } from '../engine/audio.ts';
 import { assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
 import { QuwanLoadingStage } from './AssetLoadingScreen.tsx';
-import { GhibliFrame, UiIcon } from './FlashChrome.tsx';
-import { HandPaintedIcon, SpriteBallIcon, StarTierBadge } from './Icons.tsx';
-import { InlineSpinner } from './InlineSpinner.tsx';
-import { J92PokeOrb } from '../ui/j92/index.tsx';
-import '../styles/server-select-ghibli.css';
 import '../styles/flash-2013-onboarding.css';
 export { LoginScreen, type LoginScreenProps } from './LoginScreen.tsx';
 export { SplashScreen, type SplashScreenProps } from './splash/SplashScreenPsd.tsx';
@@ -34,44 +28,6 @@ const LOADING_TIPS: readonly string[] = [
   '小贴士：同速度精灵对战时，会左右交替先手出招！',
 ];
 
-const RANDOM_TRAINER_NAMES: readonly string[] = [
-  '星火少年',
-  '风铃小鹿',
-  '碧海阿哲',
-  '云朵小羽',
-  '晴空小乐',
-  '暖阳团子',
-  '极光小辰',
-  '甜橙芽芽',
-];
-
-const STARTER_COPY: Record<
-  StarterId,
-  { role: string; mood: string; accent: string; bgTop: string; bgBot: string }
-> = {
-  youyalu: {
-    role: '速度最快 · 灵动续航',
-    mood: '头顶嫩叶轻轻晃动，好奇地歪头看着你！',
-    accent: '#4CD948',
-    bgTop: '#315C28',
-    bgBot: '#1B3516',
-  },
-  huoxintu: {
-    role: '高攻热血 · 一往无前',
-    mood: '尾巴冒着小火星，朝你元气地挥了挥爪子！',
-    accent: '#FF7E36',
-    bgTop: '#6A2715',
-    bgBot: '#381209',
-  },
-  boboxiong: {
-    role: '沉稳耐打 · 后发制人',
-    mood: '抱着圆滚滚的小肚子，温柔地向你鞠了一躬！',
-    accent: '#48B8FF',
-    bgTop: '#1D476E',
-    bgBot: '#0F2740',
-  },
-};
-
 const DELTA_LABELS: ReadonlyArray<{ key: StatKey; label: string }> = [
   { key: 'hp', label: '体力' },
   { key: 'atk', label: '攻击' },
@@ -80,18 +36,6 @@ const DELTA_LABELS: ReadonlyArray<{ key: StatKey; label: string }> = [
   { key: 'spdef', label: '特防' },
   { key: 'spd', label: '速度' },
 ];
-
-const YellowStar: React.FC<{ filled: boolean; size?: number }> = ({ filled, size = 14 }) => (
-  <svg width={size} height={size} viewBox="0 0 18 18" aria-hidden="true" style={{ flexShrink: 0 }}>
-    <polygon
-      points="9,1.3 11.4,6.2 16.8,7 12.9,10.8 13.8,16.2 9,13.6 4.2,16.2 5.1,10.8 1.2,7 6.6,6.2"
-      fill={filled ? '#FFE14D' : '#3C1D13'}
-      stroke="#1B0904"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
 
 const SparkleStar: React.FC<{ size: number; color?: string; style?: React.CSSProperties }> = ({
   size,
@@ -105,17 +49,6 @@ const SparkleStar: React.FC<{ size: number; color?: string; style?: React.CSSPro
       stroke="#1B0904"
       strokeWidth="1.2"
     />
-  </svg>
-);
-
-const DiceIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden="true">
-    <rect x="2.5" y="2.5" width="17" height="17" rx="3.5" fill="#FFFDF4" stroke="#1B0904" strokeWidth="2.2" />
-    <circle cx="7.2" cy="7.2" r="1.7" fill="#D43B15" />
-    <circle cx="14.8" cy="7.2" r="1.7" fill="#1B0904" />
-    <circle cx="11" cy="11" r="1.7" fill="#D43B15" />
-    <circle cx="7.2" cy="14.8" r="1.7" fill="#1B0904" />
-    <circle cx="14.8" cy="14.8" r="1.7" fill="#D43B15" />
   </svg>
 );
 
@@ -408,348 +341,34 @@ export interface ServerSelectScreenProps {
   onBack: () => void;
 }
 
-function getServerCongestion(onlineCount: number): {
-  stars: 1 | 2 | 3 | 4 | 5;
-  label: string;
-} {
-  if (onlineCount >= 31) return { stars: 5, label: '爆满' };
-  if (onlineCount >= 16) return { stars: 4, label: '火爆' };
-  if (onlineCount >= 6) return { stars: 3, label: '热闹' };
-  if (onlineCount >= 1) return { stars: 2, label: '舒适' };
-  return { stars: 1, label: '顺畅' };
-}
+const ServerSelectV2 = lazyEntry(
+  () => import('../v2/onboarding/ServerSelectV2.tsx'), m => m.ServerSelectV2, '正在读取服务器',
+);
 
 export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
-  selectedServer,
-  onConfirm,
-  onBack,
+  selectedServer, onConfirm, onBack,
 }) => {
-  const initialFull = useMemo(() => {
-    const found = SERVERS.find(
-      (s) => selectedServer.includes(s.code) || selectedServer.includes(s.name),
-    );
-    const chosen = found ?? SERVERS[0];
-    return `${chosen.code} ${chosen.name}`;
-  }, [selectedServer]);
-
-  const [picked, setPicked] = useState(initialFull);
-  const [enteringCode, setEnteringCode] = useState<string | null>(null);
-  const [jumpCode, setJumpCode] = useState('');
-  const [jumpError, setJumpError] = useState<string | null>(null);
-  const [channelStats, setChannelStats] = useState<ChannelStatsResponse | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    fetchChannelStats()
-      .then((res) => {
-        if (alive && res?.ok && Array.isArray(res.channels)) {
-          setChannelStats(res);
-        }
-      })
-      .catch(() => {
-        // Offline / static preview fallback: keep clean default display without throwing
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const statsByCode = useMemo(() => {
-    const map = new Map<string, ServerChannelStat>();
-    if (channelStats) {
-      for (const ch of channelStats.channels) {
-        map.set(ch.code, ch);
-      }
-    }
-    return map;
-  }, [channelStats]);
-
-  const totalOnline = channelStats?.totalOnline ?? 0;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
-      const target = e.target as HTMLElement | null;
-      if (target && target.tagName === 'INPUT' && (target as HTMLInputElement).value.trim().length > 0) {
-        return;
-      }
-      e.preventDefault();
-      audio.playSfx('click');
-      onBack();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onBack]);
-
-  const enterServerNow = (fullName: string, code?: string) => {
-    setPicked(fullName);
-    setJumpError(null);
-    if (code) setEnteringCode(code);
-    audio.playSfx('click');
-    onConfirm(fullName);
-  };
-
-  const handleQuickJump = () => {
-    const raw = jumpCode.trim();
-    if (!raw) {
-      enterServerNow(picked);
-      return;
-    }
-    const isNumeric = /^\d+$/.test(raw);
-    const parsed = isNumeric ? Number(raw) : NaN;
-    const target =
-      Number.isInteger(parsed) && parsed > 0
-        ? SERVERS.find((s) => Number(s.code) === parsed)
-        : undefined;
-    if (target) {
-      const full = `${target.code} ${target.name}`;
-      enterServerNow(full, target.code);
-    } else {
-      audio.playSfx('errorBuzz');
-      setJumpError(`没找到该服号，请输入 1~${SERVERS.length} 号服务器哦！`);
-    }
-  };
+  const [portrait] = useState(readPortrait);
+  useEffect(() => rememberPortrait(), []);
+  const server = SERVERS.find(s =>
+    selectedServer === s.code || selectedServer === s.name || selectedServer.startsWith(s.code + ' '),
+  ) ?? SERVERS[0];
 
   return (
-    <div className="j92-shell srv-gh-stage">
-      {/* 2013 Royal Crimson-Mahogany Server Chamber Backdrop */}
-      <img
-        src={assetUrl('./assets/ui/v2_2013/login_hall_bg.4958899b.jpg')}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="srv-gh-bg-img"
+    <div className="j92-shell srv-gh-stage" style={{ border: 0 }}>
+      <ServerSelectV2
+        rowClassName="j92-srv-row"
+        quickLabel="快速进入"
+        aria-label="进入服务器"
+        initialServerCode={server.code}
+        trainerName={portrait?.trainerName}
+        playerGender={portrait?.playerGender}
+        onSelectAndEnter={(srv) => onConfirm(srv.code + ' ' + srv.name)}
+        onBackToCharSelect={onBack}
       />
-      <div className="srv-gh-bg-sunlight" aria-hidden="true" />
-      <div className="srv-gh-bg-vignette" aria-hidden="true" />
-
-      {/* Winged Copper-Gold Header Beam (7k7k_v1_01b_t010s_server_select.jpg) */}
-      <header className="srv-gh-header">
-        <div className="srv-gh-header-left">
-          <button
-            type="button"
-            className="srv-gh-back-btn"
-            onClick={() => {
-              audio.playSfx('click');
-              onBack();
-            }}
-          >
-            <UiIcon name="goal" size={17} />
-            <span>返回登录</span>
-          </button>
-          <span className="srv-gh-online-pill tabular">
-            <span
-              aria-hidden="true"
-              className={`srv-gh-online-dot${totalOnline > 0 ? ' is-active' : ''}`}
-            />
-            {totalOnline > 0 ? `全岛在线 ${totalOnline} 位训练师` : '趣丸群岛航线 · 全线畅通'}
-          </span>
-        </div>
-
-        <div className="srv-gh-crown">选择服务器</div>
-
-        <div className="srv-gh-header-right">
-          <span className="srv-gh-chevrons" aria-hidden="true">
-            <svg width={26} height={20} viewBox="0 0 28 22">
-              <polygon
-                points="2,2 10,2 17,11 10,20 2,20 9,11"
-                fill="#4ADE80"
-                stroke="#103604"
-                strokeWidth="1.9"
-                strokeLinejoin="round"
-              />
-              <polygon
-                points="12,2 20,2 27,11 20,20 12,20 19,11"
-                fill="#A7F3D0"
-                stroke="#103604"
-                strokeWidth="1.9"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <button
-            type="button"
-            className="srv-gh-quick-btn"
-            onClick={() => enterServerNow('0001 源深镇', '0001')}
-          >
-            快速进入
-          </button>
-        </div>
-      </header>
-
-      {/* Sunlit Harbor Archipelago Parchment Ledger */}
-      <main className="srv-gh-main">
-        <section className="srv-gh-board" aria-label="趣丸岛服务器列表">
-          <span className="srv-gh-rivet srv-gh-rivet--tl" aria-hidden="true" />
-          <span className="srv-gh-rivet srv-gh-rivet--tr" aria-hidden="true" />
-          <span className="srv-gh-rivet srv-gh-rivet--bl" aria-hidden="true" />
-          <span className="srv-gh-rivet srv-gh-rivet--br" aria-hidden="true" />
-
-          <div className="srv-gh-parchment">
-            <div className="srv-gh-subbar">
-              <div className="srv-gh-subbar-title">
-                <span className="srv-gh-subbar-badge">趣丸群岛航线</span>
-                <span>点选任意服务器，即刻乘风启程！</span>
-              </div>
-              <span className="srv-gh-subbar-tip">共 {SERVERS.length} 条阳光频道 · 自由互通畅玩</span>
-            </div>
-
-            {/* 2 Columns x 4 Rows Sunlit Harbor Server Cards (1-click direct entry) */}
-            <div className="srv-gh-grid">
-              {SERVERS.map((srv) => {
-                const fullName = `${srv.code} ${srv.name}`;
-                const isPicked = picked === fullName;
-                const isEntering = enteringCode === srv.code;
-                const liveStat = statsByCode.get(srv.code);
-                const onlineCount = liveStat ? liveStat.onlineCount : 0;
-                const friendOnlineCount = liveStat ? liveStat.friendOnlineCount : 0;
-                const hasFriend = friendOnlineCount > 0 || srv.kind === 'friend';
-                const congestion = getServerCongestion(onlineCount);
-                const displayStars =
-                  liveStat && onlineCount > 0 ? congestion.stars : srv.stars;
-                const tagKind =
-                  srv.tag === '经典一服'
-                    ? 'classic'
-                    : srv.tag === '推荐'
-                      ? 'rec'
-                      : srv.tag === '好友在线' || friendOnlineCount > 0
-                        ? 'friend'
-                        : null;
-                const tagLabel =
-                  friendOnlineCount > 0
-                    ? `好友在线 (${friendOnlineCount})`
-                    : srv.tag ?? null;
-
-                return (
-                  <button
-                    key={srv.code}
-                    type="button"
-                    className={`j92-srv-row srv-gh-card${isPicked ? ' is-selected' : ''}${isEntering ? ' is-busy' : ''}`}
-                    aria-pressed={isPicked}
-                    onClick={() => enterServerNow(fullName, srv.code)}
-                  >
-                    <span className="srv-gh-orb-socket">
-                      <J92PokeOrb size={38} variant={hasFriend ? 'friend' : 'normal'} />
-                    </span>
-
-                    <span className="srv-gh-card-body">
-                      <span className="srv-gh-card-top">
-                        <span className="srv-gh-code tabular">{srv.code}</span>
-                        <span className="srv-gh-name">{srv.name}</span>
-                        {tagLabel && tagKind && (
-                          <span className={`srv-gh-tag srv-gh-tag--${tagKind} tabular`}>
-                            {tagLabel}
-                          </span>
-                        )}
-                      </span>
-
-                      <span
-                        className="srv-gh-card-meta"
-                        title={`${congestion.label} · 当前 ${onlineCount} 人在线`}
-                      >
-                        <span
-                          className="srv-gh-stars"
-                          aria-label={`${displayStars}星热度，当前${onlineCount}人在线`}
-                        >
-                          {[0, 1, 2, 3, 4].map((i) => (
-                            <YellowStar key={i} filled={i < displayStars} />
-                          ))}
-                        </span>
-
-                        <span className="srv-gh-status-pill tabular">
-                          <span
-                            aria-hidden="true"
-                            className={`srv-gh-status-dot${onlineCount === 0 ? ' srv-gh-status-dot--quiet' : ''}`}
-                          />
-                          {onlineCount > 0 ? `${onlineCount} 人在线` : congestion.label}
-                        </span>
-                      </span>
-                    </span>
-
-                    <span className="srv-gh-enter-chip" aria-hidden="true">
-                      <span>进入</span>
-                      <svg width="9" height="10" viewBox="0 0 9 10">
-                        <polygon points="1,1 8,5 1,9" fill="currentColor" />
-                      </svg>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Bottom Utility Dock: Last Picked / Page Indicator / Server Number Jump + GO! */}
-            <div className="srv-gh-dock">
-              <div style={{ minWidth: 0 }}>
-                <span className="srv-gh-picked-chip tabular">
-                  <J92PokeOrb size={17} variant="normal" />
-                  <span>当前默认 · {picked}</span>
-                </span>
-              </div>
-
-              <span className="srv-gh-page-pill tabular">1 / 1</span>
-
-              <div className="srv-gh-jump-group">
-                {jumpError && (
-                  <div role="alert" className="srv-gh-jump-error">
-                    {jumpError}
-                  </div>
-                )}
-                <span className="srv-gh-jump-label">服号直达</span>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={jumpCode}
-                  onChange={(e) => {
-                    setJumpCode(e.target.value);
-                    if (jumpError) setJumpError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      if (e.nativeEvent.isComposing) return;
-                      e.preventDefault();
-                      handleQuickJump();
-                    }
-                  }}
-                  placeholder="服号 1~8"
-                  aria-label="输入服务器编号"
-                  aria-invalid={Boolean(jumpError)}
-                  className={`srv-gh-jump-input tabular${jumpError ? ' is-error' : ''}`}
-                />
-                <button
-                  type="button"
-                  className="srv-gh-go-btn"
-                  onClick={handleQuickJump}
-                  aria-label="进入服务器"
-                >
-                  GO!
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      {/* Carved Cedar Legend Footer */}
-      <footer className="srv-gh-footer">
-        <span className="srv-gh-legend-item">
-          <J92PokeOrb size={22} variant="normal" />
-          普通服务器
-        </span>
-        <span className="srv-gh-legend-item">
-          <J92PokeOrb size={22} variant="friend" />
-          好友所在服
-        </span>
-        <span className="srv-gh-legend-item">
-          <YellowStar filled size={18} />
-          当前在线人数
-        </span>
-      </footer>
     </div>
   );
 };
-
-// ==================== 6. LoadingBarOverlay (Unified 2013 Quwan 9-Ball Stage) ====================
 
 export interface LoadingBarOverlayProps {
   /** 受控进度 0~100；省略时自动在 ~900ms 内平滑滑行至 100% */
@@ -804,33 +423,6 @@ export const LoadingBarOverlay: React.FC<LoadingBarOverlayProps> = ({
 
 // ==================== 7. StarterSelectScreen (Step A 登记表 + Step B 三选一) ====================
 
-// Align each starter directly on its matching elemental marble pedestal in starter_pedestal_bg
-const STARTER_PEDESTALS: ReadonlyArray<{
-  id: StarterId;
-  leftPct: number;
-  auraCss: string;
-  evoChain: readonly string[];
-}> = [
-  {
-    id: 'huoxintu',
-    leftPct: 23.2,
-    auraCss: 'radial-gradient(circle, rgba(255, 138, 52, 0.52) 0%, rgba(255, 76, 36, 0.14) 55%, transparent 74%)',
-    evoChain: ['huoxintu', 'huoweitu', 'huobaotu'],
-  },
-  {
-    id: 'boboxiong',
-    leftPct: 50.0,
-    auraCss: 'radial-gradient(circle, rgba(72, 198, 255, 0.52) 0%, rgba(28, 128, 232, 0.14) 55%, transparent 74%)',
-    evoChain: ['boboxiong', 'bonaxiong', 'liebowang'],
-  },
-  {
-    id: 'youyalu',
-    leftPct: 76.8,
-    auraCss: 'radial-gradient(circle, rgba(96, 232, 86, 0.52) 0%, rgba(36, 168, 42, 0.14) 55%, transparent 74%)',
-    evoChain: ['youyalu', 'nenyelu', 'huaguanlu'],
-  },
-];
-
 export interface StarterSelectScreenProps {
   serverName: string;
   quwanId: string;
@@ -840,614 +432,48 @@ export interface StarterSelectScreenProps {
   onBack: () => void;
 }
 
+const TrainerRegistration = lazyEntry(
+  () => import('../v2/onboarding/CharSelectV2.tsx'), m => m.TrainerRegistration, '正在打开登记册',
+);
+const StarterSelectV2 = lazyEntry(
+  () => import('../v2/ceremony/StarterSelectV2.tsx'), m => m.StarterSelectV2, '正在迎接初始伙伴',
+);
+
 export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
-  serverName,
-  quwanId,
-  initialStep = 'register',
-  submitting = false,
-  onConfirm,
-  onBack,
+  serverName, initialStep = 'register', submitting = false, onConfirm, onBack,
 }) => {
-  const [step, setStep] = useState<'register' | 'starter'>(initialStep);
-  const [gender, setGender] = useState<'M' | 'F'>('M');
-  const [name, setName] = useState<string>(RANDOM_TRAINER_NAMES[0]);
-  const [stamped, setStamped] = useState(false);
-  const [activePedestal, setActivePedestal] = useState(STARTER_PEDESTALS[0]);
-  const starterId = activePedestal.id;
-  const [hoveredStarter, setHoveredStarter] = useState<StarterId | null>(null);
-  const stampTimerRef = useRef<number | null>(null);
+  const [step, setStep] = useState(initialStep);
+  const [draft, setDraft] = useState<NewTrainerDraft>({
+    playerName: initialStep === 'starter' ? '星火少年' : '', gender: 'M',
+  });
+  const [starter, setStarter] = useState<StarterId>('huoxintu');
 
-  useEffect(() => {
-    setStep(initialStep);
-  }, [initialStep]);
-
-  useEffect(() => {
-    return () => {
-      if (stampTimerRef.current !== null) window.clearTimeout(stampTimerRef.current);
-    };
-  }, []);
-
-  const rollRandomName = () => {
-    audio.playSfx('click');
-    const pool = RANDOM_TRAINER_NAMES.filter((n) => n !== name);
-    // The fixed name list always leaves at least seven alternatives.
-    setName(pool[Math.floor(Math.random() * pool.length)]);
-  };
-
-  const handleSignAndProceed = () => {
-    if (stamped) return;
-    const trimmed = name.trim() || RANDOM_TRAINER_NAMES[0];
-    setName(trimmed);
-    setStamped(true);
-    audio.playSfx('badge');
-    stampTimerRef.current = window.setTimeout(() => {
-      setStamped(false);
-      setStep('starter');
-    }, 440);
-  };
-
-  const activeStarterSpec = getSpecies(starterId);
-
-  const activeCopy = STARTER_COPY[starterId];
-  const activeBars = [
-    { label: '体力', val: activeStarterSpec.baseStats.hp, color: '#5AE848' },
-    { label: '攻击', val: activeStarterSpec.baseStats.atk, color: '#FF9436' },
-    { label: '速度', val: activeStarterSpec.baseStats.spd, color: '#38D9F5' },
-  ];
-
-  if (step === 'starter') {
+  if (step === 'register') {
     return (
-      <div className="f13w-starter-root">
-        <img
-          src={assetUrl('./assets/ui/v2_2013/starter_pedestal_bg.b1d5409d.jpg')}
-          alt="精灵培育殿堂"
-          draggable={false}
-          className="f13w-starter-bg"
-        />
-        <div className="f13w-starter-scrim" aria-hidden="true" />
-
-        {/* Top Bar */}
-        <header className="f13w-starter-top">
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <button
-              type="button"
-              className="f13w-auth-plaque-btn"
-              onClick={() => {
-                audio.playSfx('click');
-                setStep('register');
-              }}
-              style={{ padding: '5px 15px', fontSize: 13 }}
-            >
-              修改登记表
-            </button>
-          </div>
-
-          <div className="f13w-starter-banner">选择你的第一位精灵伙伴</div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <span
-              style={{
-                padding: '5px 14px',
-                fontSize: 12.5,
-                fontWeight: 900,
-                color: '#FFE9A3',
-                background: 'rgba(34, 11, 4, 0.85)',
-                border: '2px solid #F4C44E',
-                borderRadius: 999,
-                whiteSpace: 'nowrap',
-                boxShadow: '0 3px 8px rgba(10,2,0,0.45)',
-              }}
-            >
-              {name} · {gender === 'F' ? '女训练师' : '男训练师'}
-            </span>
-          </div>
-        </header>
-
-        {/* Center Observatory Stage: 3 Living Starters Standing Directly on Their Painted Elemental Pedestals */}
-        <div className="f13w-starter-arena" aria-label="三系初始精灵圣台">
-          {STARTER_PEDESTALS.map((ped) => {
-            const spec = getSpecies(ped.id);
-            const elMeta = TYPE_META[spec.types[0]];
-            const isSelected = starterId === ped.id;
-            const isHovered = hoveredStarter === ped.id;
-            return (
-              <button
-                key={ped.id}
-                type="button"
-                className={`f13w-pedestal-btn${isSelected ? ' is-selected' : ''}`}
-                style={{ left: `${ped.leftPct}%` }}
-                aria-pressed={isSelected}
-                onMouseEnter={() => setHoveredStarter(ped.id)}
-                onMouseLeave={() => setHoveredStarter(null)}
-                onClick={() => {
-                  audio.playSfx('click');
-                  setActivePedestal(ped);
-                }}
-              >
-                <span className="f13w-pedestal-crest">
-                  <span
-                    style={{
-                      padding: '1.5px 8px',
-                      borderRadius: 999,
-                      fontSize: 11.5,
-                      fontWeight: 900,
-                      color: '#FFFFFF',
-                      background: elMeta.bg,
-                      border: '1.5px solid #1E0702',
-                    }}
-                  >
-                    {elMeta.fullName}
-                  </span>
-                  <span>{spec.name}</span>
-                  {isSelected && <HandPaintedIcon name="star" size={14} color="#FFE46B" />}
-                </span>
-
-                <div
-                  className="f13w-pedestal-aura"
-                  aria-hidden="true"
-                  style={{ background: ped.auraCss }}
-                />
-
-                {(isSelected || isHovered) && (
-                  <>
-                    <SparkleStar
-                      size={20}
-                      style={{
-                        position: 'absolute',
-                        top: 56,
-                        left: 34,
-                        zIndex: 3,
-                        animation: 'gentleFloat 1.1s ease-in-out infinite',
-                      }}
-                    />
-                    <SparkleStar
-                      size={16}
-                      color="#FFFDF0"
-                      style={{
-                        position: 'absolute',
-                        top: 74,
-                        right: 32,
-                        zIndex: 3,
-                        animation: 'gentleFloat 1.4s ease-in-out infinite',
-                      }}
-                    />
-                  </>
-                )}
-
-                <div className="f13w-pedestal-shadow" aria-hidden="true" />
-                <div className="f13w-pedestal-sprite-wrap">
-                  <SafeSpriteThumb
-                    speciesId={ped.id}
-                    alt={spec.name}
-                    size={isSelected ? 174 : 156}
-                    className="sprite-idle"
-                    style={{
-                      filter: isSelected
-                        ? 'drop-shadow(0 8px 14px rgba(16, 5, 1, 0.52)) brightness(1.06)'
-                        : 'drop-shadow(0 6px 10px rgba(16, 5, 1, 0.44))',
-                    }}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Bottom Dark-Crimson Detail & 3-Stage Evolution Preview Dock */}
-        <footer className="f13w-starter-dock">
-          {/* Col 1: Identity & Mood */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#FFE48A' }}>
-                #{String(activeStarterSpec.dexId).padStart(3, '0')}
-              </span>
-              <span style={{ fontSize: 19, fontWeight: 900, color: '#FFFDF2' }}>
-                {activeStarterSpec.name}
-              </span>
-              <StarTierBadge metal="gold" stars={1} label="黄金1星" />
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE866' }}>
-              {activeCopy.role}
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#F5DFB6', lineHeight: 1.35 }}>
-              {activeCopy.mood}
-            </div>
-          </div>
-
-          {/* Col 2: Compact Elemental Stat Bars */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {activeBars.map((b) => {
-              const w = Math.max(24, Math.min(100, Math.round((b.val / 100) * 100)));
-              return (
-                <div
-                  key={b.label}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '32px 1fr 28px',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <span style={{ fontSize: 12, fontWeight: 800, color: '#FFF2CC' }}>{b.label}</span>
-                  <div
-                    style={{
-                      height: 10,
-                      borderRadius: 999,
-                      background: '#160703',
-                      border: '1.5px solid #1E0702',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: `${w}%`,
-                        height: '100%',
-                        background: b.color,
-                        borderRadius: 999,
-                        transition: 'width 200ms ease',
-                      }}
-                    />
-                  </div>
-                  <span
-                    className="tabular"
-                    style={{ fontSize: 12, fontWeight: 900, color: '#FFE89E', textAlign: 'right' }}
-                  >
-                    {b.val}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Col 3: 3-Stage Evolution Preview Ribbon */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 900, color: '#F6CF78', letterSpacing: '0.04em' }}>
-              三阶成长进化路线
-            </span>
-            <div className="f13w-starter-evo-row">
-              {activePedestal.evoChain.map((evoId, idx) => {
-                const evoSpec = getSpecies(evoId);
-                return (
-                  <React.Fragment key={evoId}>
-                    {idx > 0 && (
-                      <span aria-hidden="true" style={{ color: '#F4C44E', fontWeight: 900, fontSize: 13 }}>
-                        ›
-                      </span>
-                    )}
-                    <div className="f13w-starter-evo-chip" title={evoSpec.name}>
-                      <SafeSpriteThumb speciesId={evoId} alt={evoSpec.name} size={36} />
-                      <span className="f13w-starter-evo-name">{evoSpec.name}</span>
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Col 4: Confirm CTA */}
-          <button
-            type="button"
-            className="f13w-starter-cta"
-            disabled={submitting}
-            onClick={() => {
-              if (submitting) return;
-              onConfirm({
-                name: name.trim() || RANDOM_TRAINER_NAMES[0],
-                gender,
-                starterId,
-              });
-            }}
-          >
-            {submitting ? (
-              <>
-                <InlineSpinner size={15} tone="light" />
-                <span>正在出发...</span>
-              </>
-            ) : (
-              '就决定是你了！'
-            )}
-          </button>
-        </footer>
-      </div>
+      <TrainerRegistration
+        draft={draft}
+        onBack={onBack}
+        onRegister={(trainer) => {
+          setDraft(trainer);
+          setStep('starter');
+        }}
+      />
     );
   }
 
   return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '12px 18px',
-        overflow: 'hidden',
+    <StarterSelectV2
+      trainerName={draft.playerName}
+      serverName={serverName}
+      initialStarter={starter}
+      submitting={submitting}
+      onBackToPrologue={(id) => {
+        setStarter(id);
+        setStep('register');
       }}
-    >
-      <img
-        src={assetUrl('./assets/ui/v2_2013/starter_pedestal_bg.b1d5409d.jpg')}
-        alt="精灵培育殿堂"
-        draggable={false}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background: 'rgba(22, 9, 4, 0.46)',
-        }}
-      />
-
-      {/* ---------- Step A: 训练师登记表 ---------- */}
-      <GhibliFrame
-        variant="crimson_gold"
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          flex: '0 1 auto',
-          width: 786,
-          maxWidth: '100%',
-          animation: 'ghibliSpringIn 210ms cubic-bezier(0.34, 1.56, 0.64, 1)',
-        }}
-      >
-          <div className="ghibli-modal-head" style={{ padding: '6px 18px' }}>
-            <div style={{ flex: '1 1 0' }}>
-              <button
-                type="button"
-                className="ghibli-btn ghibli-btn--wood"
-                onClick={onBack}
-                style={{ padding: '5px 14px', fontSize: 13 }}
-              >
-                返回选服
-              </button>
-            </div>
-            <div className="ghibli-modal-title">
-              <UiIcon name="guide" size={24} />
-              <span>训练师登记表</span>
-            </div>
-            <div style={{ flex: '1 1 0', display: 'flex', justifyContent: 'flex-end' }}>
-              <span
-                style={{
-                  padding: '3px 10px',
-                  fontSize: 12,
-                  fontWeight: 900,
-                  color: 'var(--gh-brass-hi)',
-                  background: 'var(--gh-wood-deep)',
-                  border: '2px solid var(--gh-brass-rim)',
-                  borderRadius: 999,
-                }}
-              >
-                {serverName}
-              </span>
-            </div>
-          </div>
-
-          <div style={{ padding: 16 }}>
-            <div
-              className="parchment-box"
-              style={{
-                position: 'relative',
-                padding: '18px 24px',
-                display: 'grid',
-                gridTemplateColumns: '250px 1fr',
-                gap: 24,
-                alignItems: 'center',
-              }}
-            >
-              {/* 左：男女训练师全身预览 + 切换胶囊 */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  background: 'rgba(138, 76, 18, 0.14)',
-                  border: '2px solid #9F6318',
-                }}
-              >
-                <div
-                  style={{
-                    position: 'relative',
-                    width: 190,
-                    height: 204,
-                    display: 'flex',
-                    alignItems: 'flex-end',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      bottom: 4,
-                      width: 112,
-                      height: 20,
-                      borderRadius: '50%',
-                      background: 'rgba(43, 18, 3, 0.28)',
-                    }}
-                  />
-                  <img
-                    src={assetUrl(gender === 'F' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png')}
-                    alt={gender === 'F' ? '女训练师' : '男训练师'}
-                    draggable={false}
-                    className="sprite-idle"
-                    style={{
-                      position: 'relative',
-                      zIndex: 1,
-                      height: 196,
-                      width: 190,
-                      objectFit: 'contain',
-                      objectPosition: 'center bottom',
-                      filter: 'drop-shadow(0 4px 5px rgba(43, 18, 3, 0.35))',
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-                  <button
-                    type="button"
-                    className={gender === 'M' ? 'flash-btn-blue' : 'flash-btn-secondary'}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setGender('M');
-                    }}
-                    style={{ flex: 1, padding: '6px 8px', fontSize: 13 }}
-                  >
-                    男训练师
-                  </button>
-                  <button
-                    type="button"
-                    className={gender === 'F' ? 'flash-btn-primary' : 'flash-btn-secondary'}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setGender('F');
-                    }}
-                    style={{ flex: 1, padding: '6px 8px', fontSize: 13 }}
-                  >
-                    女训练师
-                  </button>
-                </div>
-
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#6B3A12', textAlign: 'center' }}>
-                  商城可使用性别转化剂更改
-                </div>
-              </div>
-
-              {/* 右：登记信息 + 昵称输入 + 随机骰子 + 签字盖章按钮 */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div
-                  style={{
-                    borderBottom: '2px solid #9F6318',
-                    paddingBottom: 10,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 19, fontWeight: 900, color: '#2B1203' }}>
-                      趣丸岛新人训练师证书
-                    </div>
-                    <div className="tabular" style={{ fontSize: 13, fontWeight: 800, color: '#6B3A12', marginTop: 2 }}>
-                      专属趣丸号：{quwanId}
-                    </div>
-                  </div>
-                  <SpriteBallIcon size={40} />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <label
-                    htmlFor="trainer-nickname-input"
-                    style={{ fontSize: 14, fontWeight: 900, color: '#2B1203' }}
-                  >
-                    训练师昵称（最多 10 字）
-                  </label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      id="trainer-nickname-input"
-                      type="text"
-                      maxLength={10}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSignAndProceed();
-                      }}
-                      placeholder="给自己起个响亮的名字"
-                      style={{
-                        flex: 1,
-                        height: 42,
-                        padding: '0 14px',
-                        borderRadius: 7,
-                        background: '#FFFDF5',
-                        border: '2.5px solid #1B0904',
-                        boxShadow: 'inset 0 2px 4px rgba(80, 35, 6, 0.2)',
-                        color: '#2B1203',
-                        fontSize: 16,
-                        fontWeight: 900,
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="flash-btn-secondary"
-                      onClick={rollRandomName}
-                      title="随机取名"
-                      aria-label="随机取名"
-                      style={{ padding: '0 14px', fontSize: 13, flexShrink: 0 }}
-                    >
-                      <DiceIcon />
-                      <span>随机</span>
-                    </button>
-                  </div>
-                </div>
-
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 14,
-                    fontWeight: 700,
-                    lineHeight: 1.6,
-                    color: '#4F2709',
-                    background: 'rgba(255, 250, 224, 0.65)',
-                    padding: '10px 14px',
-                    borderRadius: 7,
-                    border: '1.5px solid #B97E28',
-                  }}
-                >
-                  年满 10 岁的今天，我将在源深镇领走第一位精灵伙伴，与它并肩环游趣丸岛，向着「王者之战」的冠军前进！
-                </p>
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className="flash-btn-primary"
-                    onClick={handleSignAndProceed}
-                    disabled={stamped}
-                    style={{ padding: '12px 36px', fontSize: 18 }}
-                  >
-                    签字出发！
-                  </button>
-                </div>
-              </div>
-
-              {/* 红色圆形「趣丸岛新人训练师」盖章动效 */}
-              {stamped && (
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    right: 42,
-                    bottom: 24,
-                    width: 132,
-                    height: 132,
-                    pointerEvents: 'none',
-                    animation: 'stampSlam 380ms var(--ease-bounce) forwards',
-                  }}
-                >
-                  <svg viewBox="0 0 136 136" width={132} height={132}>
-                    <circle cx="68" cy="68" r="61" fill="rgba(212, 32, 24, 0.14)" stroke="#C61F18" strokeWidth="6" />
-                    <circle cx="68" cy="68" r="51" fill="none" stroke="#C61F18" strokeWidth="2.5" strokeDasharray="5 3" />
-                    <polygon points="68,26 73,37 85,38.5 76,47 78,59 68,53 58,59 60,47 51,38.5 63,37" fill="#C61F18" />
-                    <text x="68" y="80" textAnchor="middle" fontSize="14" fontWeight="900" fill="#B81912">
-                      趣丸岛
-                    </text>
-                    <text x="68" y="100" textAnchor="middle" fontSize="15" fontWeight="900" fill="#B81912">
-                      新人训练师
-                    </text>
-                  </svg>
-                </div>
-              )}
-            </div>
-          </div>
-        </GhibliFrame>
-    </div>
+      onConfirmStarter={(starterId) => {
+        onConfirm({ name: draft.playerName, gender: draft.gender, starterId });
+      }}
+    />
   );
 };

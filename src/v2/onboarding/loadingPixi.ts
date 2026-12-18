@@ -28,7 +28,7 @@ const COMPANION_GROUND_OFFSET_Y = -40; // Perched optically atop orb rim
 const COMPANION_VISIBLE_HEIGHT = 104;
 
 export const LOADING_COMPANIONS = [
-  { id: 'huoxintu', name: '火心兔', path: './assets/sprites/huoxintu.png', tint: 0xffb36b },
+  { id: 'huoxintu', name: '火芯兔', path: './assets/sprites/huoxintu.png', tint: 0xffb36b },
   { id: 'youyalu', name: '幼芽鹿', path: './assets/sprites/youyalu.png', tint: 0x8ef09c },
   { id: 'boboxiong', name: '波波熊', path: './assets/sprites/boboxiong.png', tint: 0x7fd8ff },
 ] as const;
@@ -609,13 +609,13 @@ export async function mountLoadingPixiStage(
     if (quality.reducedMotionActive) return;
     const generation = waveGeneration;
     orbs.forEach((node, idx) => {
-      gsap.delayedCall(idx * 0.055, () => {
+      trackTween(gsap.delayedCall(idx * 0.055, () => {
         if (!destroyed && generation === waveGeneration) pulseOrb(idx, false);
-      });
+      }));
     });
-    gsap.delayedCall(0.32, () => {
+    trackTween(gsap.delayedCall(0.32, () => {
       if (!destroyed && generation === waveGeneration) cheerCompanion(false);
-    });
+    }));
   };
 
   const syncProgressVisuals = (pct: number, status: LoadingStageStatus, immediate: boolean): void => {

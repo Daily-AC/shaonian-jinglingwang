@@ -591,11 +591,6 @@
   height: 368px;
   margin-bottom: 92px;
   z-index: 2;
-  animation: v2-ob-hero-bob 4.8s ease-in-out infinite;
-}
-
-.v2-ob-root.v2-ob-reduced .v2-ob-v2-squad {
-  animation: none;
 }
 
 .v2-ob-squad-shadow {
@@ -983,7 +978,8 @@
 }
 
 .v2-ob-sanctuary-orb-dock--modal .v2-ob-orb-cta-main {
-  font-size: 27px;
+  font-size: 22px;
+  letter-spacing: 1px;
 }
 
 /* ==================== Radiant Sunlit 3-Pedestal Character Select ==================== */
@@ -1216,11 +1212,6 @@
   align-items: center;
   justify-content: center;
   z-index: 3;
-  animation: v2-ob-float 3.4s ease-in-out infinite;
-}
-
-.v2-ob-root.v2-ob-reduced .v2-ob-empty-crest {
-  animation: none;
 }
 
 .v2-ob-empty-orb {
@@ -1681,11 +1672,11 @@
   gap: 6px 34px;
 }
 
-.v2-ob-server-bar {
+button.v2-ob-server-bar {
   position: relative;
   width: 444px;
   height: 94px;
-  padding: 0 42px 0 98px;
+  padding: 0 46px 0 108px;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -1817,11 +1808,11 @@
 }
 
 .v2-ob-server-mascot--left {
-  left: 24px;
+  left: 96px;
 }
 
 .v2-ob-server-mascot--right {
-  right: 24px;
+  right: 96px;
 }
 
 .v2-ob-server-footer {
@@ -1874,24 +1865,6 @@
 }
 
 /* ==================== Keyframes ==================== */
-@keyframes v2-ob-hero-bob {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-7px);
-  }
-}
-
-@keyframes v2-ob-float {
-  0%, 100% {
-    transform: translateX(-50%) translateY(0);
-  }
-  50% {
-    transform: translateX(-50%) translateY(-8px);
-  }
-}
-
 @keyframes v2-ob-pulse {
   0%, 100% {
     transform: scale(0.95);
@@ -1905,4 +1878,66 @@
 
 .v2-ob-root.v2-ob-reduced .v2-ob-spin-orb {
   animation: none;
+}
+
+.v2-ob-root--trainer_register .v2-ob-stage-body {
+  inset: 0;
+}
+
+.v2-ob-copy-id {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.v2-ob-copy-id .v2-ob-sunny-pill-label {
+  max-width: 290px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-ob-jump {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 22px;
+  background: #fff4d4;
+  border: 2px solid #cf8826;
+  border-radius: 28px;
+  color: #633417;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.v2-ob-jump input {
+  width: 76px;
+  text-align: center;
+  border: 1px solid #b88e61;
+  border-radius: 8px;
+  font: inherit;
+  color: #382412;
+  height: 30px;
+}
+
+.v2-ob-jump button {
+  color: #095565;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.v2-ob-pact-name {
+  margin-right: 98px;
+}
+.v2-ob-pact-name .v2-ob-sunny-pill-label {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
