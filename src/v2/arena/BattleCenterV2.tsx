@@ -470,7 +470,15 @@ export const KingBattleV2: React.FC<BattleCenterModalProps> = ({
 
 /* ==================== 2. TianjiRaceV2 (`田忌赛马` — 马克) ==================== */
 
-export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
+export const TianjiRaceV2: React.FC<BattleCenterModalProps> = (props) => {
+  // Save hydration recreates the party array. Reset the draft only when the eligible roster changes.
+  const aliveParty = getAlivePartySprites(props.save);
+  const rosterKey = JSON.stringify(aliveParty.map((pet) => pet.uid));
+  return <TianjiLineup key={rosterKey} {...props} aliveParty={aliveParty} />;
+};
+
+const TianjiLineup: React.FC<BattleCenterModalProps & { aliveParty: SpriteInstance[] }> = ({
+  aliveParty,
   save,
   onLaunchBattle,
   onRequireHeal,
@@ -489,7 +497,6 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
     }
   }, []);
 
-  const aliveParty = useMemo(() => getAlivePartySprites(save), [save]);
   const baseLv = useMemo(() => getArenaBaseLevel(save), [save]);
   const [rivalSeed, setRivalSeed] = useState(0);
 
@@ -498,16 +505,15 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
     [baseLv, rivalSeed],
   );
 
-  const initialBuild = useMemo(
-    () => buildThreeMemberPlayerTeam(aliveParty, baseLv, 'tj_init'),
-    [aliveParty, baseLv],
+  // Keep rentals stable, but resolve real pets against the latest HP, skills and stats.
+  const [rentals] = useState(() =>
+    aliveParty.length < 3
+      ? buildThreeMemberPlayerTeam(aliveParty, baseLv, 'tj_init').team.slice(aliveParty.length)
+      : [],
   );
-
-  const [orderedTeam, setOrderedTeam] = useState<SpriteInstance[]>(() => initialBuild.team);
-
-  useEffect(() => {
-    setOrderedTeam(initialBuild.team);
-  }, [initialBuild.team]);
+  const roster = [...aliveParty, ...rentals];
+  const [orderedTeamUids, setOrderedTeamUids] = useState(() => roster.slice(0, 3).map((pet) => pet.uid));
+  const orderedTeam = orderedTeamUids.map((uid) => roster.find((pet) => pet.uid === uid)!);
 
   const moveSlot = (index: number, delta: -1 | 1) => {
     const nextIdx = index + delta;
@@ -517,7 +523,7 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
     } catch {
       // ignore
     }
-    setOrderedTeam((prev) => {
+    setOrderedTeamUids((prev) => {
       const copy = [...prev];
       const a = copy[index]!;
       const b = copy[nextIdx]!;
@@ -529,20 +535,18 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
 
   const cycleReserveIntoSlot = (slotIndex: number) => {
     if (aliveParty.length <= 3) return;
-    const usedUids = new Set(orderedTeam.map((p) => p.uid));
-    const current = orderedTeam[slotIndex];
-    const currentAliveIdx = aliveParty.findIndex((p) => p.uid === current?.uid);
+    const currentAliveIdx = aliveParty.findIndex((pet) => pet.uid === orderedTeamUids[slotIndex]);
     for (let step = 1; step <= aliveParty.length; step += 1) {
       const cand = aliveParty[(Math.max(0, currentAliveIdx) + step) % aliveParty.length]!;
-      if (!usedUids.has(cand.uid)) {
+      if (!orderedTeamUids.includes(cand.uid)) {
         try {
           audio.playSfx('click');
         } catch {
           // ignore
         }
-        setOrderedTeam((prev) => {
+        setOrderedTeamUids((prev) => {
           const copy = [...prev];
-          copy[slotIndex] = cand;
+          copy[slotIndex] = cand.uid;
           return copy;
         });
         return;
@@ -550,13 +554,7 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
     }
   };
 
-  const matchups = useMemo(
-    () =>
-      orderedTeam.map((mine, idx) =>
-        evaluateTianjiMatchup(mine, opponentLineup[idx]!.sprite),
-      ),
-    [orderedTeam, opponentLineup],
-  );
+  const matchups = orderedTeam.map((mine, idx) => evaluateTianjiMatchup(mine, opponentLineup[idx]!.sprite));
   const advCount = matchups.filter((m) => m.verdict === 'adv').length;
 
   const handleStartRace = () => {
@@ -609,7 +607,7 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
               </div>
               <p className="v2-bc-tj-rule-txt">
                 调整我方 3 只出战顺序，用弱宠消耗对方强宠，赢下三局两胜！
-                {initialBuild.paddedCount > 0 ? '（不足 3 只已自动补齐助阵伙伴）' : ''}
+                {rentals.length > 0 ? '（不足 3 只已自动补齐助阵伙伴）' : ''}
               </p>
             </div>
             <BcPaintedPill
