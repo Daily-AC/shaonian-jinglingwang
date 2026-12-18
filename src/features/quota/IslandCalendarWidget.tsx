@@ -1,6 +1,7 @@
 import React from 'react';
-import { GhibliFrame, ItemSpriteIcon } from '../../components/FlashChrome.tsx';
+import { ItemSpriteIcon } from '../../components/FlashChrome.tsx';
 import { HandPaintedIcon } from '../../components/Icons.tsx';
+import { V2GameButton, V2PaperCard } from '../../v2/kit/V2SurfaceKit.tsx';
 import { audio } from '../../engine/audio.ts';
 import {
   formatCountdown,
@@ -29,28 +30,6 @@ const HandClockGlyph: React.FC<{ size?: number }> = ({ size = 16 }) => (
       strokeLinejoin="round"
     />
     <circle cx="12" cy="12.5" r="1.4" fill="#1E0B03" />
-  </svg>
-);
-
-/** Thick-inked hand-painted gift box glyph for the catch-up shortcut button. */
-const HandGiftGlyph: React.FC<{ size?: number }> = ({ size = 17 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-    style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
-  >
-    <rect x="4" y="10" width="16" height="10.5" rx="2.2" fill="#E84A2E" stroke="#1E0B03" strokeWidth="2.1" />
-    <rect x="2.8" y="7" width="18.4" height="4.2" rx="1.6" fill="#FF6B4E" stroke="#1E0B03" strokeWidth="2.1" />
-    <rect x="10.4" y="7" width="3.2" height="13.5" fill="#FFE66D" stroke="#1E0B03" strokeWidth="1.6" />
-    <path
-      d="M12 7C9.5 7 7 5.8 7.4 4.1C7.8 2.6 10.2 3.2 12 7ZM12 7C14.5 7 17 5.8 16.6 4.1C16.2 2.6 13.8 3.2 12 7Z"
-      fill="#FFE66D"
-      stroke="#1E0B03"
-      strokeWidth="1.9"
-      strokeLinejoin="round"
-    />
   </svg>
 );
 
@@ -175,74 +154,29 @@ export const IslandCalendarWidget: React.FC<IslandCalendarWidgetProps> = ({
     : null;
 
   return (
-    <GhibliFrame variant="wood_parchment" showRivets className="quota-gh-cal-frame" style={style}>
-      <div className="quota-gh-cal-head">
-        <span className="quota-gh-cal-title">
-          <HandPaintedIcon name="calendar" size={22} />
-          <span>趣丸岛日历</span>
-        </span>
-        <span className="quota-gh-cal-date-tag quota-gh-tabular">
-          <HandPaintedIcon name="sun" size={16} />
-          <span>{fullDate}</span>
-        </span>
-      </div>
-
-      <div className="quota-gh-cal-paper">
-        <div className="quota-gh-cal-main">
-          <div className="quota-gh-cal-clock-card" aria-live="off">
-            <HandPaintedIcon name="sunrise" size={28} />
-            <div className="quota-gh-cal-clock-text">
-              <span className="quota-gh-cal-clock-label">距离明天刷新</span>
-              <span className="quota-gh-cal-clock-value quota-gh-tabular">{countdownText}</span>
-            </div>
-          </div>
-
-          {(doubleGrowthActive ||
-            typeof voucherBalance === 'number' ||
-            (hasUnclaimedCatchupMail && onOpenCatchupMail)) && (
-            <div className="quota-gh-cal-badges">
-              {doubleGrowthActive && (
-                <span className="quota-gh-cal-blessing">
-                  <HandPaintedIcon name="star" size={18} color="#FFF8D2" />
-                  <span>双倍成长开启中！</span>
-                  {blessingLeft && (
-                    <span className="quota-gh-cal-blessing-sub quota-gh-tabular">
-                      {blessingLeft}
-                    </span>
-                  )}
-                </span>
-              )}
-
-              {typeof voucherBalance === 'number' && (
-                <span className="quota-gh-cal-voucher quota-gh-tabular">
-                  <ItemSpriteIcon itemId="restore_card" size={24} alt="重置券" />
-                  <span>重置券 {voucherBalance} 张</span>
-                </span>
-              )}
-
-              {hasUnclaimedCatchupMail && onOpenCatchupMail && (
-                <button
-                  type="button"
-                  className="quota-gh-cal-gift-btn"
-                  onClick={() => {
-                    audio.playSfx('cardSnap');
-                    onOpenCatchupMail();
-                  }}
-                >
-                  <HandGiftGlyph size={18} />
-                  <span>领冒险礼物！</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <p className="quota-gh-cal-note">
-          {offlineHint
-            ? '登录后就能看到今天的活动次数和重置券啦~'
-            : '每天零点会自动刷新全岛次数，今天玩完明天还能继续玩！'}
-        </p>
-      </div>
-    </GhibliFrame>
+    <div style={style}>
+      <V2PaperCard
+        heading={fullDate}
+        illustration={<ItemSpriteIcon itemId="restore_card" size={84} alt="活动重置券" />}
+        meta={[`距离零点刷新 ${countdownText}`, offlineHint ? '登录后可查看重置券' :
+          typeof voucherBalance === 'number' ? `持有重置券 ${voucherBalance} 张` : undefined]}
+        action={
+          <>
+            {doubleGrowthActive && (
+              <span className="quota-gh-cal-blessing">
+                <HandPaintedIcon name="star" size={18} color="#FFF8D2" />
+                双倍成长开启中 {blessingLeft}
+              </span>
+            )}
+            {hasUnclaimedCatchupMail && onOpenCatchupMail && (
+              <V2GameButton onClick={() => {
+                audio.playSfx('cardSnap');
+                onOpenCatchupMail();
+              }}>领冒险礼物！</V2GameButton>
+            )}
+          </>
+        }
+      />
+    </div>
   );
 };
