@@ -88,6 +88,8 @@ function captureHealSnaps(save: V2SaveState): HealPodSnap[] {
 export const HealMachineV2: React.FC<HealMachineV2Props> = ({ save, onUpdateSave, onClose }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const timersRef = useRef<number[]>([]);
+  const onUpdateSaveRef = useRef(onUpdateSave);
+  onUpdateSaveRef.current = onUpdateSave;
   const [runId, setRunId] = useState(1);
   const [phase, setPhase] = useState<'dropping' | 'healing' | 'done'>('dropping');
   const [chimeStep, setChimeStep] = useState(0);
@@ -96,10 +98,10 @@ export const HealMachineV2: React.FC<HealMachineV2Props> = ({ save, onUpdateSave
   useV2FocusTrap(rootRef, true);
   useV2EscapeHatch('v2-heal-esc', true, onClose, 78);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     for (const id of timersRef.current) window.clearTimeout(id);
     timersRef.current = [];
-  };
+  }, []);
 
   const runHealCycle = useCallback(
     (isReplay: boolean) => {
@@ -115,7 +117,7 @@ export const HealMachineV2: React.FC<HealMachineV2Props> = ({ save, onUpdateSave
         } catch {
           // ignore
         }
-        onUpdateSave((prev) => {
+        onUpdateSaveRef.current((prev) => {
           const next = cloneV2Save(prev);
           healParty(next.party, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
           return next;
@@ -135,13 +137,13 @@ export const HealMachineV2: React.FC<HealMachineV2Props> = ({ save, onUpdateSave
         }, dropDelay + 680),
       );
     },
-    [onUpdateSave],
+    [clearTimers],
   );
 
   useEffect(() => {
     runHealCycle(runId > 1);
     return clearTimers;
-  }, [runId, runHealCycle]);
+  }, [clearTimers, runId, runHealCycle]);
 
   const restored = phase === 'healing' || phase === 'done';
 

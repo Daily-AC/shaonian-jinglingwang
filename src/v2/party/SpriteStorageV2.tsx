@@ -18,7 +18,7 @@ import { audio } from '../../engine/audio.ts';
 import {
   calcPetCp,
   calcStats,
-  canMoveToStorage,
+  canStoreInStorage,
   getDisplaySpeciesId,
   isSpriteShiny,
   MAX_LEVEL,
@@ -221,11 +221,6 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
       handleWithdraw(storageUid);
       return;
     }
-    if (pPet.isStarter) {
-      audio.playSfx('errorBuzz');
-      onToast(`「${getV2PetName(pPet)}」是伴生主宠不可放回仓库，请选择其他队位互换！`);
-      return;
-    }
     const sName = getV2PetName(sPet);
     const pName = getV2PetName(pPet);
     onUpdateSave((prev) => {
@@ -233,7 +228,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
       // different companion or normalize away a protection flag before checking.
       const current = prev.party[targetIdx];
       const sIdx = prev.storage.findIndex((s) => s.uid === storageUid);
-      if (!current || current.uid !== pPet.uid || current.isStarter || sIdx === -1) return prev;
+      if (!current || current.uid !== pPet.uid || sIdx === -1) return prev;
       const next = cloneV2Save(prev);
       const outgoing = next.party[targetIdx];
       next.party[targetIdx] = next.storage[sIdx];
@@ -253,12 +248,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     const pPet = save.party.find((p) => p.uid === uid);
     if (!pPet) return;
     const nm = getV2PetName(pPet);
-    if (pPet.isStarter) {
-      audio.playSfx('errorBuzz');
-      onToast(`「${nm}」是开局伴生主宠，不可放入仓库！`);
-      return;
-    }
-    const chk = canMoveToStorage(pPet, save.party);
+    const chk = canStoreInStorage(pPet, save.party);
     if (!chk.ok) {
       audio.playSfx('errorBuzz');
       onToast(chk.reason);
@@ -266,7 +256,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     }
     onUpdateSave((prev) => {
       const idx = prev.party.findIndex(p => p.uid === uid);
-      if (idx === -1 || prev.party.length <= 1 || prev.party[idx].isStarter) return prev;
+      if (idx === -1 || prev.party.length <= 1) return prev;
       const next = cloneV2Save(prev);
       next.storage.unshift(...next.party.splice(idx, 1));
       if (next.followUid === uid) {
@@ -461,8 +451,9 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
               </div>
 
               <div className="v2-pt-st-tools-right">
-                {/* 3 Direct Painted Sort Pills (`按等级 / 按品阶 / 异色优先`, #41) */}
+                {/* 3 Direct Painted Sort Pills (`整理仓库：按等级 / 按品阶 / 异色优先`, #41) */}
                 <div className="v2-pt-st-sort-group" role="group" aria-label="排序方式">
+                  <span className="v2-pt-st-sort-label">整理仓库</span>
                   {SORT_PILLS.map((s) => (
                     <button
                       key={s.key}

@@ -130,12 +130,18 @@ function resolveBattleAsset(
 // not leave a blank slot, which would also bypass the entire damage sequence.
 async function loadFighterArt(inst: SpriteInstance, preferred: string) {
   const displayId = getDisplaySpeciesId(inst);
+  const speciesId = inst.speciesId;
   const shiny = isSpriteShiny(inst);
   const paths = new Set([
     preferred,
     getSpriteAssetPath(displayId, shiny),
     getSpriteAssetPath(displayId),
     resolveSafeV2HurtAssetPath(displayId, shiny),
+    // Juvenile/mega display aliases can lack a dedicated asset. Keep the
+    // canonical species art as a visible fallback.
+    getSpriteAssetPath(speciesId, shiny),
+    getSpriteAssetPath(speciesId),
+    resolveSafeV2HurtAssetPath(speciesId, shiny),
   ]);
   for (const assetPath of paths) {
     if (!assetPath) continue;
@@ -148,7 +154,11 @@ async function loadFighterArt(inst: SpriteInstance, preferred: string) {
 function buildPixiShinyFilter(inst: SpriteInstance, assetPath: string): ColorMatrixFilter | null {
   if (!isSpriteShiny(inst)) return null;
   const displayId = getDisplaySpeciesId(inst);
-  const cssFilter = getSpriteShinyFilter(displayId, true, assetPath === getSpriteAssetPath(displayId));
+  // Dedicated normal/shiny art carries its own palette. Hurt art usually has
+  // only the normal pose, so keep the shiny filter active during the reaction.
+  const dedicatedShinyArt =
+    assetPath.endsWith('_shiny.png') || assetPath.endsWith('_shiny_hurt.png');
+  const cssFilter = getSpriteShinyFilter(displayId, true, !dedicatedShinyArt);
   if (!cssFilter) return null;
   const hueMatch = cssFilter.match(/hue-rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i);
   const deg = hueMatch ? Number(hueMatch[1]) : 180;

@@ -208,9 +208,9 @@ function resolvePartyMaxBatchQty(
   costumeBonus: ReturnType<typeof getV2CostumeBonus>,
 ): number {
   if (owned <= 0) return 0;
-  // Uncapped donuts (#36): let players batch-feed up to full owned stack
+  // Donuts (#36): clamp to the amount needed for Lv.100, then to owned count.
   if (item.expAmount) {
-    return pet.level >= MAX_LEVEL ? 0 : owned;
+    return computeMaxUsableQty(item, pet, owned, evStat, costumeBonus);
   }
   // Batch level-up dishes (#35): feed up to Lv.100 in one go
   if (item.levelUpOne) {

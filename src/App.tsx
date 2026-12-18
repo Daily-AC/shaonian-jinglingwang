@@ -3162,7 +3162,10 @@ export default function App() {
         setActiveModal({ kind: 'heal_machine' });
         return;
       }
-      const isCaptureTutorial = cur.stats.wildCaught === 0 && cur.mapId === 'route11';
+      const isCaptureTutorial =
+        cur.stats.wildCaught === 0 &&
+        cur.mapId === 'route11' &&
+        !cur.flags.captureTutorialDone;
       const hasStaminaBoost = !isCaptureTutorial && cur.stamina >= 4;
       if (hasStaminaBoost) {
         updateSave((prev) => ({ ...prev, stamina: Math.max(0, prev.stamina - 4) }));
@@ -3723,6 +3726,9 @@ export default function App() {
         nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 1);
         completedWarmup = true;
         unlockMsg = '热身大胜！即将前往 11 号公路体验【精灵捕捉】！';
+      }
+      if (wrap.tutorialMode === 'capture' && result.caughtSprite) {
+        nextFlags.captureTutorialDone = true;
       }
       if (result.caughtSprite && prevStep < 2) {
         nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 1);
@@ -7855,6 +7861,7 @@ export default function App() {
                   authoritativeAction={authoritativeAction}
                   onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onOpenEvAllocator={() => setActiveModal({ kind: 'ev_allocator' })}
+                  onOpenCharm={() => setActiveModal({ kind: 'home', tab: 'charm' })}
                   onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}

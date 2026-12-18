@@ -96,6 +96,7 @@ export interface HomeWorkshopV2Props {
   authoritativeAction?: AuthoritativeActionBridge;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onOpenEvAllocator?: () => void;
+  onOpenCharm?: () => void;
   onOpenHatchery?: () => void;
   onToast: (msg: string) => void;
   onClose: () => void;
@@ -581,6 +582,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   authoritativeAction,
   onUpdateSave,
   onOpenEvAllocator,
+  onOpenCharm,
   onOpenHatchery,
   onToast,
   onClose,
@@ -1470,6 +1472,17 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                       onClick={() => {
                         audio.playSfx('click');
                         onOpenEvAllocator();
+                      }}
+                    />
+                  )}
+                  {onOpenCharm && (
+                    <ActionPlateButton
+                      tone="gold"
+                      size="sm"
+                      label="打开六芒星护符盘"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        onOpenCharm();
                       }}
                     />
                   )}

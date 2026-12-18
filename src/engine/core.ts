@@ -342,6 +342,15 @@ export function getUnlockedSkillsAtLevel(speciesId: string, level: number): stri
     .filter((e) => e.level <= level && SKILLS[e.skillId])
     .map((e) => e.skillId);
   const dedup = Array.from(new Set(unlocked));
+  // 「手下留情」 is a tutor-style capture move available across all three starter
+  // evolution lines without mutating every historical species learnset row.
+  const starterLine = sp.baseStageId === 'youyalu' ||
+    sp.baseStageId === 'huoxintu' ||
+    sp.baseStageId === 'boboxiong';
+  if (starterLine && level >= 1 && SKILLS.shouxialiuqing && !dedup.includes('shouxialiuqing')) {
+    dedup.push('shouxialiuqing');
+  }
+
   const firstEntry = sp.learnset[0];
   if (dedup.length === 0 && firstEntry) {
     dedup.push(firstEntry.skillId);
@@ -442,9 +451,10 @@ export function createSpriteInstance(
   const nature = opts.nature ?? '平常';
 
   const unlocked = getUnlockedSkillsAtLevel(sp.id, lv);
+  const defaultEquipped = unlocked.filter((id) => id !== 'shouxialiuqing');
   const equipped = opts.customSkills?.length
     ? opts.customSkills.filter((id) => Boolean(SKILLS[id])).slice(0, 4)
-    : unlocked.slice(-4);
+    : defaultEquipped.slice(-4);
   const finalLearned = Array.from(new Set([...unlocked, ...equipped]));
 
   const skillPps: Record<string, number> = {};
@@ -778,6 +788,26 @@ export function canMoveToStorage(
     return {
       ok: false,
       reason: '初始主宠是你最初的命定伙伴，舍不得离开你，不能放回仓库哦！',
+    };
+  }
+  if (party.length <= 1) {
+    return {
+      ok: false,
+      reason: '随身背包至少需要保留 1 只出战精灵！',
+    };
+  }
+  return { ok: true };
+}
+
+/** Feedback #70: the storage UI uses this relaxed rule and still preserves one active party slot. */
+export function canStoreInStorage(
+  inst: SpriteInstance,
+  party: readonly SpriteInstance[],
+): { ok: true; reason?: never } | { ok: false; reason: string } {
+  if (!party.some((p) => p.uid === inst.uid)) {
+    return {
+      ok: false,
+      reason: '目标精灵不在随身队伍中。',
     };
   }
   if (party.length <= 1) {

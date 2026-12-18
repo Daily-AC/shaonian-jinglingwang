@@ -1208,6 +1208,8 @@
   font-size: 11.5px;
   font-weight: 900;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   white-space: nowrap;
   flex-shrink: 0;
   transition: transform 100ms ease, filter 100ms ease, opacity 100ms ease;

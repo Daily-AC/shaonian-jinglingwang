@@ -35,6 +35,7 @@ import {
   canUseItemOnPet,
   createSpriteInstance,
   evolveSprite,
+  expForLevel,
   getDisplaySpeciesId,
   getTotalEvs,
   isMaxIvs,
@@ -288,7 +289,16 @@ export function computeMaxUsableQty(
   }
   if (item.expAmount) {
     if (pet.level >= MAX_LEVEL) return 0;
-    return Math.min(owned, 20);
+    let remainingExp = 0;
+    let level = pet.level;
+    let progress = Math.max(0, pet.exp);
+    while (level < MAX_LEVEL) {
+      const need = expForLevel(level);
+      remainingExp += Math.max(0, need - progress);
+      progress = 0;
+      level += 1;
+    }
+    return Math.min(owned, Math.max(1, Math.ceil(remainingExp / item.expAmount)));
   }
   return 1;
 }
