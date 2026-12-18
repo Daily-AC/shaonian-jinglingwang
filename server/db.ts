@@ -639,8 +639,8 @@ function upsertLeaderboardScoreInDb(
       `
       INSERT INTO leaderboard_scores (
         user_id, slot_index, save_version, quwan_id, nickname, gender, costume_id, starter_id,
-        badge_count, caught_count, total_power, dream_tower_floor, honor_points, honor_level, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        badge_count, caught_count, total_power, dream_tower_floor, honor_points, honor_level, updated_at, power_revision
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, slot_index) DO UPDATE SET
         save_version = excluded.save_version,
         quwan_id = excluded.quwan_id,
@@ -651,6 +651,7 @@ function upsertLeaderboardScoreInDb(
         badge_count = excluded.badge_count,
         caught_count = excluded.caught_count,
         total_power = excluded.total_power,
+        power_revision = excluded.power_revision,
         dream_tower_floor = excluded.dream_tower_floor,
         honor_points = excluded.honor_points,
         honor_level = excluded.honor_level,
@@ -673,6 +674,7 @@ function upsertLeaderboardScoreInDb(
       metrics.honorPoints,
       metrics.honorLevel,
       updatedAtIso || '',
+      POWER_REVISION,
     );
   try {
     if (maxDirtySeq !== undefined) {
@@ -1052,6 +1054,7 @@ interface HotSaveCacheEntry {
 const SAVE_HOT_CACHE_CAP = 128;
 const SAVE_HOT_CACHE_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB memory ceiling for 384m container
 const LEADERBOARD_BACKFILL_BATCH_SIZE = 50;
+const POWER_REVISION = 1; // No release points. Independent of the player save version.
 
 function estimateHotSaveBytes(
   payloadBin: Uint8Array,
@@ -1556,6 +1559,10 @@ export class AppDatabase {
     initQuotaSchema(this.db);
     initOpsSchema(this.db);
 
+    const scoreCols = this.db.prepare('PRAGMA table_info(leaderboard_scores)').all();
+    if (!scoreCols.some((c) => c.name === 'power_revision')) {
+      this.db.exec('ALTER TABLE leaderboard_scores ADD COLUMN power_revision INTEGER NOT NULL DEFAULT 0');
+    }
     // Idempotent batched startup backfill for materialized leaderboard_scores (never mutates saves).
     this.backfillLeaderboardScores();
   }
@@ -1610,7 +1617,7 @@ export class AppDatabase {
         ON l.user_id = s.user_id AND l.slot_index = s.slot_index
       WHERE s.slot_index IN (0, 1, 2)
         AND (s.user_id > ? OR (s.user_id = ? AND s.slot_index > ?))
-        AND (l.user_id IS NULL OR l.save_version != s.version)
+        AND (l.user_id IS NULL OR l.save_version != s.version OR l.power_revision < ?)
       ORDER BY s.user_id ASC, s.slot_index ASC
       LIMIT ?
     `);
@@ -1622,6 +1629,7 @@ export class AppDatabase {
         lastUserId,
         lastUserId,
         lastSlotIndex,
+        POWER_REVISION,
         LEADERBOARD_BACKFILL_BATCH_SIZE,
       ) as Array<{
         user_id: number;

@@ -525,7 +525,7 @@ const BuffChipColumn: React.FC<{
         zIndex: 18,
       }}
     >
-      {blessed && <span className="sn-stat-pill is-buff">比尔祝福</span>}
+      {blessed && <span className="sn-stat-pill is-buff" role="status" aria-label="大善人的祝福">大善人比尔祝福</span>}
       {status !== 'none' && (
         <span
           className="sn-stat-pill"

@@ -11,7 +11,7 @@ declare global {
   }
 }
 import { HandPaintedIcon } from './components/Icons.tsx';
-import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
+import { HomeHud, type ActiveModal, type ActivityPage } from './components/HomeHud.tsx';
 import type { Invitation } from './features/lantern/trail.ts';
 import type { FeedbackDraftSnapshot } from './components/FeedbackModal.tsx';
 import { canVisitFestival, festivalProgress } from '../shared/festival.ts';
@@ -354,7 +354,12 @@ interface PendingMegaCinema {
   statDelta: Stats;
 }
 
+function activityPage(initialTab: ActivityHubTab, classicDream = false): ActivityPage {
+  return { kind: 'activities_hub', initialTab, classicDream };
+}
+
 interface ActiveBattleWrap {
+  returnTo?: ActivityPage;
   nextDuel?: BattleConfig;
   config: BattleConfig;
   gym?: GymDef;
@@ -620,7 +625,7 @@ type SocialActiveModal =
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
   | { kind: 'leaderboard' };
 
-type AppActiveModal = { kind:'island'; mode:'site'|'dream' } | ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
+type AppActiveModal = { kind:'island'; mode:'site'|'dream'; fromHub?: boolean } | ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
 
 /** App 只关心联机状态、同图人数与聊天消息流变化；别人走路的位置变化不重渲染整棵树 */
 function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
@@ -862,6 +867,7 @@ export default function App() {
 
   const mapPage = useRef<{epoch:number; tour:boolean} | null>(null);
   const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
+  const [activityReturn, setActivityReturn] = useState<{ page: ActivityPage; epoch: number } | null>(null);
   const [invitation, setInvitation] = useState<{ guest: Invitation; epoch: number } | null>(null);
   const finishInvite = useCallback(() => setInvitation(null), []);
   const [dialogue, setDialogue] = useState<PendingDialogue | null>(null);
@@ -2904,19 +2910,13 @@ export default function App() {
     return bonus ? {...costume, atkPct:(costume?.atkPct??0)+bonus, spatkPct:(costume?.spatkPct??0)+bonus} : costume;
   }, [save]);
 
-  const activeBillBlessingStages = useMemo(() => {
-    if (!save) return 0;
-    const v3State = ensureV3State(save);
-    const todayKey =
-      quotaHook.status === 'ready'
-        ? quotaHook.displayDate
-        : v3State.v3.simDayOffset > 0
-          ? getVirtualDayKey(v3State)
-          : canonicalActivityDayRef.current || getRealTodayKey();
-    const billQuota =
-      quotaHook.status === 'ready' ? quotaHook.state?.activities.bill_blessing ?? null : null;
-    return resolveBillBlessingStages(v3State, todayKey, billQuota);
-  }, [save, quotaHook.status, quotaHook.displayDate, quotaHook.state]);
+  // Match guest claims to the shop's local day, even with a zero offset.
+  // A temporary refresh failure must not discard today's account-wide claim.
+  const blessingDay = quotaHook.status === 'guest' ? getVirtualDayKey(save) : canonicalActivityDay;
+  const activeBillBlessingStages = resolveBillBlessingStages(
+    save, blessingDay,
+    quotaHook.state?.serverDate === blessingDay ? quotaHook.state.activities.bill_blessing : null,
+  );
 
   const markFeatureSeen = useCallback(
     (key: FeatureGateKey) => {
@@ -3029,7 +3029,7 @@ export default function App() {
         const prev = saveRef.current;
         if (!prev || slotEntryEpochRef.current!==epoch || !canVisit(targetMap,prev.badges)) return;
         if (openDream && tourRank(prev.badges)<5) return;
-        setActiveModal(openDream ? {kind:'island',mode:'dream'} : null);
+        setActiveModal(openDream ? {kind:'island',mode:'dream',fromHub:true} : null);
         setDialogue(null);
         const nextFlags = { ...prev.flags };
         let announced = '';
@@ -3356,12 +3356,12 @@ export default function App() {
 
   // V3 Activities Hub battle launchers (#339 美草鹿传说 / 绝版精灵气象馆 / 幻梦空间)
   const handleStartLegendBattle = useCallback(
-    (opts: { speciesId: string; level: number; weakened: boolean; weather: WeatherType }) => {
+    (opts: { speciesId: string; level: number; weakened: boolean; weather: WeatherType }, returnTo?: ActivityPage) => {
       const cur = saveRef.current;
       if (!cur) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('队伍体力耗尽啦，先打开治疗仪休息一下再来挑战传说精灵！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const sp = getSpecies(opts.speciesId);
@@ -3398,6 +3398,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         bossSpeciesId: opts.speciesId,
         v3Activity: { kind: 'legend', speciesId: opts.speciesId, weakened: opts.weakened },
       });
@@ -3406,12 +3407,12 @@ export default function App() {
   );
 
   const handleStartWeatherBattle = useCallback(
-    (opts: { speciesId: string; level: number; weather: WeatherType }) => {
+    (opts: { speciesId: string; level: number; weather: WeatherType }, returnTo?: ActivityPage) => {
       const cur = saveRef.current;
       if (!cur) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先恢复全队体力再来气象馆试炼吧！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const sp = getSpecies(opts.speciesId);
@@ -3437,6 +3438,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         v3Activity: { kind: 'weather', speciesId: opts.speciesId, weather: opts.weather },
       });
     },
@@ -3444,12 +3446,12 @@ export default function App() {
   );
 
   const handleStartDreamBattle = useCallback(
-    (opts: { speciesId: string; level: number; weakenRatio: number; classic?: boolean }) => {
+    (opts: { speciesId: string; level: number; weakenRatio: number; classic?: boolean }, returnTo?: ActivityPage) => {
       const cur = saveRef.current;
       if (!cur || !canEnterCapture()) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先用治疗仪恢复伙伴体力再进入幻梦空间吧！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const sp = getSpecies(opts.speciesId);
@@ -3476,6 +3478,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         v3Activity: { kind: 'dream', speciesId: opts.speciesId },
       });
     },
@@ -3484,12 +3487,13 @@ export default function App() {
 
   const handleStartKingRoadBattle = useCallback(
     (stageIndex: number) => {
+      const returnTo = activityPage('king_road');
       if (battleRef.current || sessionLockRef.current) return;
       const cur = saveRef.current;
       if (!cur) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const clamped = Math.max(0, Math.min(3, Math.floor(stageIndex)));
@@ -3572,6 +3576,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         centerMeta: {
           subMode: 'king',
           nextKingRound: spec.isFinal ? 0 : clamped + 1,
@@ -4155,9 +4160,10 @@ export default function App() {
           if (pendingEvolutions.length > 0 && !usedOverride) {
             setEvolvePromptUid(pendingEvolutions[0]);
           }
+          if (wrap.returnTo) setActivityReturn({ page: wrap.returnTo, epoch });
         }, 120);
 
-        if (wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
+        if (!wrap.returnTo && wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
           const sub = wrap.centerMeta.subMode as BattleCenterMode;
           if (sub === 'tianji' || sub === 'tower' || sub === 'king') {
             window.setTimeout(() => {
@@ -6354,6 +6360,20 @@ export default function App() {
     return save.party.find((p) => p.uid === evolvePromptUid) ?? null;
   }, [evolvePromptUid, save]);
 
+  // Wait for mandatory post-battle interactions. Never cover a newly opened
+  // screen or carry the return route into another character or encounter.
+  useEffect(() => {
+    if (!activityReturn) return;
+    if (activityReturn.epoch !== slotEntryEpochRef.current || sessionLock || screen !== 'world' ||
+        battle || (activeModal && activeModal.kind !== 'heal_machine')) {
+      setActivityReturn(null);
+      return;
+    }
+    if (activeModal || dialogue || evolveTarget || megaCinema || activeReward) return;
+    setActiveModal(activityReturn.page);
+    setActivityReturn(null);
+  }, [activityReturn, sessionLock, screen, battle, activeModal, dialogue, evolveTarget, megaCinema, activeReward]);
+
   const confirmPendingEvolution = useCallback(() => {
     if (!evolveTarget) return;
     const fromDef = getSpecies(evolveTarget.speciesId);
@@ -6979,7 +6999,8 @@ export default function App() {
                 <IslandHost key={save.mapId+(activeModal?.mode??'')} save={save} now={quotaHook.displayNowMs}
                   mode={activeModal?.mode??null} actions={authoritativeAction} update={updateSave}
                   open={mode=>setActiveModal(mode?{kind:'island',mode}:null)}
-                  startGym={launchGymBattle} startDream={handleStartDreamBattle} toast={showToast}
+                  startGym={launchGymBattle} toast={showToast}
+                  startDream={opts => handleStartDreamBattle(opts, activeModal?.fromHub ? activityPage('dream') : undefined)}
                   canBattle={()=> {
                     if (!save.party.some(p=>p.hp>0)) { showToast('先用治疗仪恢复伙伴体力吧！'); return false; }
                     return canEnterCapture();
@@ -7973,16 +7994,17 @@ export default function App() {
               {activeModal?.kind === 'activities_hub' && (
                 <ActivitiesHubModal
                   save={save}
+                  initialClassicDream={activeModal.classicDream}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
                   quota={quotaController}
                   authoritativeAction={authoritativeAction}
-                  onStartLegendBattle={handleStartLegendBattle}
-                  onStartWeatherBattle={handleStartWeatherBattle}
+                  onStartLegendBattle={opts => handleStartLegendBattle(opts, activityPage('meicaolu'))}
+                  onStartWeatherBattle={opts => handleStartWeatherBattle(opts, activityPage('weather'))}
                   now={quotaHook.displayNowMs}
                   onVisitDream={target=>travelToMap(target,undefined,undefined,false,true)}
                   onOpenTour={preview=>setActiveModal({kind:'world_map',preview})}
-                  onStartDreamBattle={opts=>handleStartDreamBattle({...opts,classic:true})}
+                  onStartDreamBattle={opts => handleStartDreamBattle({ ...opts, classic: true }, activityPage('dream', true))}
                   onStartKingRoadBattle={handleStartKingRoadBattle}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
@@ -8054,7 +8076,7 @@ export default function App() {
                 <HealMachineV2
                   save={toV2SaveState(save)}
                   onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
-                  onClose={() => setActiveModal(null)}
+                  onClose={() => setActiveModal(activeModal.returnTo ?? null)}
                 />
               )}
 
