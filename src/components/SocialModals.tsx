@@ -30,16 +30,9 @@ import {
 } from '../engine/api.ts';
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import {
-  CrownStrip,
-  FlashModal,
-  PearlDot,
-  resolveHeroCostumeSprite,
-  UnifiedModal,
-} from './FlashChrome.tsx';
-import { HandPaintedIcon } from './Icons.tsx';
-import '../styles/social-ghibli.css';
-import '../styles/wave56-2013.css';
+import { CrownStrip, resolveHeroCostumeSprite } from './FlashChrome.tsx';
+import { V2EmptyState, V2GameButton, V2ModalFrame, V2PaperCard, V2TabsBar } from '../v2/kit/V2SurfaceKit.tsx';
+import '../styles/adventure-panels.css';
 
 // ==================== Shared Helpers ====================
 
@@ -148,7 +141,13 @@ const VisitCropIcon: React.FC<{ cropId: string | null; mature: boolean; size?: n
     return (
       <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
         <ellipse cx="20" cy="26" rx="14" ry="7" fill="#8C5728" stroke="#3D1C08" strokeWidth="2" />
-        <path d="M11 26C15 23.5 25 23.5 29 26" fill="none" stroke="#5E3310" strokeWidth="1.8" strokeLinecap="round" />
+        <path
+          d="M11 26C15 23.5 25 23.5 29 26"
+          fill="none"
+          stroke="#5E3310"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
       </svg>
     );
   }
@@ -157,18 +156,8 @@ const VisitCropIcon: React.FC<{ cropId: string | null; mature: boolean; size?: n
     return (
       <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
         <path d="M20 34V18" stroke="#15803D" strokeWidth="3.8" strokeLinecap="round" />
-        <path
-          d="M20 22C12 20 9 14 11 10C16 10 20 14 20 22Z"
-          fill="#4ADE80"
-          stroke="#1E0B03"
-          strokeWidth="2.1"
-        />
-        <path
-          d="M20 20C28 18 31 12 29 8C24 8 20 12 20 20Z"
-          fill="#86EFAC"
-          stroke="#1E0B03"
-          strokeWidth="2.1"
-        />
+        <path d="M20 22C12 20 9 14 11 10C16 10 20 14 20 22Z" fill="#4ADE80" stroke="#1E0B03" strokeWidth="2.1" />
+        <path d="M20 20C28 18 31 12 29 8C24 8 20 12 20 20Z" fill="#86EFAC" stroke="#1E0B03" strokeWidth="2.1" />
       </svg>
     );
   }
@@ -184,112 +173,32 @@ const VisitCropIcon: React.FC<{ cropId: string | null; mature: boolean; size?: n
   );
 };
 
-const TrainerAvatarBadge: React.FC<{
-  gender: 'M' | 'F';
-  costumeId: string;
-  nickname: string;
-  online?: boolean;
-  showStatus?: boolean;
-  small?: boolean;
-}> = ({ gender, costumeId, nickname, online = false, showStatus = false, small = false }) => {
-  const spriteSrc = assetUrl(resolveHeroCostumeSprite(toHeroGender(gender), costumeId));
+function Portrait({
+  trainer,
+  large = false,
+}: {
+  trainer: Pick<TrainerPublicCard, 'gender' | 'costumeId' | 'nickname'>;
+  large?: boolean;
+}) {
   return (
-    <span className={`soc-gh-avatar-wrap${small ? ' soc-gh-avatar-wrap--sm' : ''}`}>
-      <span className="soc-gh-avatar-circle">
+    <span className="isle-portrait" data-large={large}>
+      {large && (
         <img
-          src={spriteSrc}
-          alt={nickname}
-          draggable={false}
-          className="soc-gh-avatar-img"
-          onError={(e) => {
-            applyLocalAssetFallback(e.currentTarget);
-          }}
-        />
-      </span>
-      {showStatus && (
-        <span
-          className={`soc-gh-avatar-status ${online ? 'soc-gh-dot--on' : 'soc-gh-dot--off'}`}
-          aria-hidden="true"
+          className="isle-platform"
+          src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')}
+          alt=""
+          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
       )}
+      <img
+        src={assetUrl(resolveHeroCostumeSprite(toHeroGender(trainer.gender), trainer.costumeId))}
+        alt={trainer.nickname}
+        draggable={false}
+        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+      />
     </span>
   );
-};
-
-const SocialEmptyCrest: React.FC<{ kind: 'friends' | 'home' | 'trophy' | 'card' }> = ({ kind }) => (
-  <div className="w56-empty-crest" aria-hidden="true">
-    {kind === 'trophy' ? (
-      <svg width="44" height="44" viewBox="0 0 48 48">
-        <path
-          d="M14 9H34V20C34 26.5 29.5 31 24 31C18.5 31 14 26.5 14 20V9Z"
-          fill="#FFE46B"
-          stroke="#1E0B03"
-          strokeWidth="2.8"
-          strokeLinejoin="round"
-        />
-        <path d="M14 13H8C8 19 10.5 22.5 14.5 23" fill="none" stroke="#1E0B03" strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M34 13H40C40 19 37.5 22.5 33.5 23" fill="none" stroke="#1E0B03" strokeWidth="2.8" strokeLinecap="round" />
-        <rect x="21" y="31" width="6" height="6" fill="#D97706" stroke="#1E0B03" strokeWidth="2.4" />
-        <rect x="14" y="37" width="20" height="5" rx="2" fill="#8E4A20" stroke="#1E0B03" strokeWidth="2.4" />
-        <polygon points="24,13 25.9,17.3 30.5,17.8 27,20.9 28,25.4 24,23 20,25.4 21,20.9 17.5,17.8 22.1,17.3" fill="#FFFDF4" stroke="#9A3412" strokeWidth="1.2" />
-      </svg>
-    ) : kind === 'home' ? (
-      <svg width="44" height="44" viewBox="0 0 48 48">
-        <path d="M7 23L24 9L41 23" fill="#E84C2B" stroke="#1E0B03" strokeWidth="2.8" strokeLinejoin="round" />
-        <rect x="12" y="22" width="24" height="18" rx="2.5" fill="#FFF6DC" stroke="#1E0B03" strokeWidth="2.6" />
-        <rect x="20" y="29" width="8" height="11" rx="1.5" fill="#8E4A20" stroke="#1E0B03" strokeWidth="2.2" />
-        <circle cx="24" cy="17" r="2.8" fill="#FFE866" stroke="#1E0B03" strokeWidth="1.8" />
-        <path d="M33 34C36 31 40 31 41 34C38 37 35 37 33 34Z" fill="#4ADE80" stroke="#1E0B03" strokeWidth="1.8" />
-      </svg>
-    ) : kind === 'card' ? (
-      <svg width="44" height="44" viewBox="0 0 48 48">
-        <rect x="7" y="11" width="34" height="26" rx="5" fill="#FFF8E2" stroke="#1E0B03" strokeWidth="2.6" />
-        <circle cx="17" cy="22" r="5" fill="#67D4FF" stroke="#1E0B03" strokeWidth="2.2" />
-        <path d="M11.5 32C12.5 28.5 14.5 27 17 27C19.5 27 21.5 28.5 22.5 32" fill="#F59E0B" stroke="#1E0B03" strokeWidth="2.1" strokeLinecap="round" />
-        <line x1="26" y1="19" x2="36" y2="19" stroke="#5E2B10" strokeWidth="2.6" strokeLinecap="round" />
-        <line x1="26" y1="25" x2="34" y2="25" stroke="#8E4A20" strokeWidth="2.4" strokeLinecap="round" />
-        <line x1="26" y1="30" x2="32" y2="30" stroke="#B8721E" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    ) : (
-      <svg width="44" height="44" viewBox="0 0 48 48">
-        <circle cx="18" cy="18" r="6" fill="#7AD8FF" stroke="#1E0B03" strokeWidth="2.4" />
-        <circle cx="31" cy="20" r="5.5" fill="#FF9EC2" stroke="#1E0B03" strokeWidth="2.4" />
-        <path d="M8 36C9.5 29.5 13 26.5 18 26.5C23 26.5 26.5 29.5 28 36" fill="#4ADE80" stroke="#1E0B03" strokeWidth="2.5" strokeLinecap="round" />
-        <path d="M24 36C25.2 31 27.8 28.5 31.5 28.5C35.2 28.5 37.8 31 39 36" fill="#FACC15" stroke="#1E0B03" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-    )}
-  </div>
-);
-
-const PodiumMedalIcon: React.FC<{ rank: 1 | 2 | 3 }> = ({ rank }) => {
-  const fill = rank === 1 ? '#FFE44D' : rank === 2 ? '#E2ECF7' : '#F2A863';
-  const stroke = '#1E0B03';
-  if (rank === 1) {
-    return (
-      <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true">
-        <path
-          d="M2.5 14.5L4.5 6.5L8.2 10L10 4.5L11.8 10L15.5 6.5L17.5 14.5Z"
-          fill={fill}
-          stroke={stroke}
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <rect x="3.5" y="14.5" width="13" height="2.4" rx="1" fill="#F59E0B" stroke={stroke} strokeWidth="1.4" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true">
-      <polygon
-        points="10,2 12.4,7.2 18,7.9 13.8,11.8 14.9,17.4 10,14.6 5.1,17.4 6.2,11.8 2,7.9 7.6,7.2"
-        fill={fill}
-        stroke={stroke}
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-};
+}
 
 const PartySpriteImg: React.FC<{
   speciesId: string;
@@ -301,9 +210,7 @@ const PartySpriteImg: React.FC<{
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
   const fallbackNormal = fallbackKey === spriteKey;
 
-  const rawPath = fallbackNormal
-    ? getSpriteAssetPath(speciesId, false)
-    : getSpriteAssetPath(speciesId, isShiny);
+  const rawPath = fallbackNormal ? getSpriteAssetPath(speciesId, false) : getSpriteAssetPath(speciesId, isShiny);
   const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, fallbackNormal);
 
   return (
@@ -325,6 +232,42 @@ const PartySpriteImg: React.FC<{
     />
   );
 };
+
+function PartyPreview({ party }: { party: TrainerPartyPreview[] }) {
+  return (
+    <div className="isle-partners">
+      {Array.from({ length: 6 }, (_, index) => {
+        const mon = party[index];
+        if (!mon)
+          return (
+            <div className="isle-tile" key={index}>
+              <small>空位</small>
+            </div>
+          );
+        const name = mon.nickname || getSpecies(mon.speciesId).name;
+        return (
+          <div className="isle-tile" key={index}>
+            <PartySpriteImg className="isle-pet" speciesId={mon.speciesId} isShiny={mon.isShiny} alt={name} />
+            <b>
+              {mon.isShiny && '异色 · '}
+              {name}
+            </b>
+            <small>
+              Lv.{mon.level}　
+              <CrownStrip
+                className="isle-crowns"
+                quality={mon.crownGrade}
+                isShiny={mon.isShiny}
+                size={12}
+                showEmpty={false}
+              />
+            </small>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 // ==================== 1. OnlineTrainerCardModal ====================
 
@@ -388,9 +331,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
 }) => {
   const localSaveFallbackRef = useRef(localSaveFallback);
   localSaveFallbackRef.current = localSaveFallback;
-  const isSelfLocalFallback = Boolean(
-    localSaveFallback && localSaveFallback.quwanId === targetQuwanId,
-  );
+  const isSelfLocalFallback = Boolean(localSaveFallback && localSaveFallback.quwanId === targetQuwanId);
   const [card, setCard] = useState<TrainerPublicCard | null>(() =>
     !isAuthenticated && isSelfLocalFallback && localSaveFallback
       ? buildLocalSelfTrainerCard(localSaveFallback)
@@ -531,295 +472,84 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
     }
   };
 
-  const partySlots = useMemo(() => {
-    const list: Array<TrainerPartyPreview | null> = [];
-    const src = card?.partyPreview ?? [];
-    for (let i = 0; i < 6; i += 1) {
-      list.push(src[i] ?? null);
-    }
-    return list;
-  }, [card?.partyPreview]);
-
   return (
-    <FlashModal
-      title="训练师名片"
-      icon="guide"
-      variant="parchment"
-      width={620}
-      height={440}
-      onClose={onClose}
-      bodyStyle={{
-        padding: '10px 14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-        overflow: 'hidden',
-      }}
-    >
+    <V2ModalFrame modalId="trainer_card" heading="训练师名片" width={962} height={578} onClose={onClose}>
       {!isAuthenticated && !card ? (
-        <div className="soc-gh-empty-box">
-          <SocialEmptyCrest kind="card" />
-          <div className="soc-gh-empty-title">
-            {fallbackNickname ? `想认识 ${fallbackNickname} 吗？` : '登录后解锁训练师名片'}
-          </div>
-          <div className="soc-gh-empty-text">
-            登录趣丸账号后就能查看小伙伴的随身精灵阵容、互加好友、串门浇水和发起约战啦！
-          </div>
-        </div>
-      ) : loading ? (
-        <>
-          <div className="soc-gh-card-layout">
-            <div className="soc-gh-parch-card soc-gh-hero-panel">
-              <div className="soc-gh-skel" style={{ width: '76%', height: 22 }} />
-              <div className="soc-gh-skel" style={{ width: '100%', height: 152 }} />
-              <div className="soc-gh-skel" style={{ width: '64%', height: 20 }} />
-              <div className="soc-gh-skel" style={{ width: '82%', height: 24 }} />
-            </div>
-            <div className="soc-gh-card-right">
-              <div className="soc-gh-stats-grid">
-                {[0, 1, 2, 3].map((k) => (
-                  <div key={k} className="soc-gh-skel" style={{ height: 52 }} />
-                ))}
-              </div>
-              <div className="soc-gh-skel" style={{ flex: 1 }} />
-            </div>
-          </div>
-          <div className="soc-gh-skel" style={{ height: 42 }} />
-        </>
-      ) : error || !card ? (
-        <div className="soc-gh-empty-box">
-          <HandPaintedIcon name="warningSign" size={32} />
-          <div className="soc-gh-empty-title">名片暂时没找到</div>
-          <div className="soc-gh-empty-text">{error ?? '这位训练师的资料暂时无法查看哦～'}</div>
-          <button
-            type="button"
-            className="soc-gh-btn soc-gh-btn--gold"
-            onClick={() => {
-              audio.playSfx('click');
-              void loadCard();
-            }}
-          >
-            <HandPaintedIcon name="refresh" size={14} color="#2B1203" />
-            重新加载
-          </button>
-        </div>
+        <V2EmptyState
+          heading={fallbackNickname ? `想认识 ${fallbackNickname} 吗？` : '登录后解锁训练师名片'}
+          hint="登录后就能查看伙伴、加好友和发起约战。"
+          icon="./assets/v2/overworld/mini_friends.png"
+        />
+      ) : loading || error || !card ? (
+        <V2EmptyState
+          heading={loading ? '正在读取名片…' : error || '还没有名片'}
+          action={!loading && <V2GameButton onClick={loadCard}>重新加载</V2GameButton>}
+        />
       ) : (
         <>
-          <div className="soc-gh-card-layout">
-            {/* Left hero card */}
-            <div className="soc-gh-parch-card soc-gh-hero-panel">
-              <span
-                className={`soc-gh-online-pill ${
-                  card.online ? 'soc-gh-online-pill--on' : 'soc-gh-online-pill--off'
-                }`}
-                title={card.online ? `当前在线 · ${getMapDisplayName(card.currentMapId)}` : '暂时离线'}
-              >
-                <span
-                  className={`soc-gh-dot ${card.online ? 'soc-gh-dot--on' : 'soc-gh-dot--off'}`}
-                  aria-hidden="true"
-                />
-                {card.online ? `当前在线 · ${getMapDisplayName(card.currentMapId)}` : '暂时离线'}
-              </span>
-
-              <div className="soc-gh-hero-stage">
-                <img
-                  src={assetUrl(resolveHeroCostumeSprite(toHeroGender(card.gender), card.costumeId))}
-                  alt={card.nickname}
-                  draggable={false}
-                  className="soc-gh-hero-art"
-                  onError={(e) => {
-                    applyLocalAssetFallback(e.currentTarget);
-                  }}
-                />
+          <div className="isle-split">
+            <V2PaperCard
+              heading={card.nickname}
+              illustration={<Portrait trainer={card} large />}
+              meta={[
+                card.serverName,
+                card.online ? `在线 · ${getMapDisplayName(card.currentMapId)}` : '暂时离线',
+              ]}
+              action={
+                <V2GameButton tone="wood" className="isle-compact" onClick={() => handleCopyId(card.quwanId)}>
+                  {copied ? '已复制' : `趣丸号 ${card.quwanId}`}
+                </V2GameButton>
+              }
+            />
+            <div className="isle-stack">
+              <div className="isle-row">
+                <strong>战力 {card.totalPower.toLocaleString()}</strong>
+                <small>
+                  徽章 {card.badgeCount} 枚　图鉴 {card.caughtCount} 只　梦幻之塔 {card.dreamTowerFloor} 层
+                </small>
               </div>
-
-              <div className="soc-gh-hero-name" title={card.nickname}>
-                {card.nickname}
+              <div className="isle-row">
+                <h3>出战伙伴</h3>
+                <small>
+                  {card.partyPreview.length}/6 · 最高 Lv.{card.highestLevel}
+                </small>
               </div>
-
-              <button
-                type="button"
-                className={`soc-gh-id-copy soc-gh-tabular${copied ? ' soc-gh-id-copy--copied' : ''}`}
-                onClick={() => void handleCopyId(card.quwanId)}
-                title="点击一键复制 8 位趣丸号"
-              >
-                <span>{copied ? '已复制 ✓' : `趣丸号 ${card.quwanId}`}</span>
-              </button>
-
-              <span className="soc-gh-pill soc-gh-pill--wood">{card.serverName}</span>
-            </div>
-
-            {/* Right stats & party */}
-            <div className="soc-gh-card-right">
-              <div className="soc-gh-stats-grid">
-                <div className="soc-gh-stat-tile">
-                  <span className="soc-gh-stat-label">总战斗力</span>
-                  <span className="soc-gh-stat-val soc-gh-tabular">
-                    {card.totalPower.toLocaleString()}
-                  </span>
-                </div>
-                <div className="soc-gh-stat-tile">
-                  <span className="soc-gh-stat-label">徽章数</span>
-                  <span className="soc-gh-stat-val soc-gh-tabular">{card.badgeCount} 枚</span>
-                </div>
-                <div className="soc-gh-stat-tile">
-                  <span className="soc-gh-stat-label">图鉴已收服</span>
-                  <span className="soc-gh-stat-val soc-gh-tabular">{card.caughtCount} 只</span>
-                </div>
-                <div className="soc-gh-stat-tile">
-                  <span className="soc-gh-stat-label">梦幻之塔最高层</span>
-                  <span className="soc-gh-stat-val soc-gh-tabular">
-                    第 {card.dreamTowerFloor} 层
-                  </span>
-                </div>
-              </div>
-
-              <div className="soc-gh-parch-card soc-gh-party-box">
-                <div className="soc-gh-section-head">
-                  <span>出战精灵阵容</span>
-                  <span className="soc-gh-tabular">
-                    {card.partyPreview.length}/6 · 最高 Lv.{card.highestLevel}
-                  </span>
-                </div>
-                <div className="soc-gh-party-grid">
-                  {partySlots.map((p, idx) => {
-                    if (!p) {
-                      return (
-                        <div
-                          key={`empty-${idx}`}
-                          className="soc-gh-party-tile soc-gh-party-tile--empty"
-                        >
-                          空位
-                        </div>
-                      );
-                    }
-                    const sp = getSpecies(p.speciesId);
-                    const monName = p.nickname || sp.name;
-                    return (
-                      <div key={`${p.speciesId}-${idx}`} className="soc-gh-party-tile" title={`${monName} Lv.${p.level}`}>
-                        {p.isShiny && (
-                          <span className="soc-gh-shiny-mark" title="稀有异色精灵">
-                            ★
-                          </span>
-                        )}
-                        <PartySpriteImg
-                          speciesId={p.speciesId}
-                          isShiny={p.isShiny}
-                          alt={monName}
-                          className="soc-gh-party-sprite"
-                        />
-                        <span className="soc-gh-party-name">{monName}</span>
-                        <span className="soc-gh-party-meta soc-gh-tabular">
-                          <span>Lv.{p.level}</span>
-                          <CrownStrip
-                            quality={p.crownGrade}
-                            isShiny={p.isShiny}
-                            size={9}
-                            showEmpty={false}
-                          />
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <PartyPreview party={card.partyPreview} />
             </div>
           </div>
-
-          {/* Bottom Action Bar */}
-          <div className="soc-gh-card-actions">
+          <div className="isle-actions">
             {card.friendshipStatus === 'self' ? (
-              <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <span className="soc-gh-pill soc-gh-pill--gold">这是你自己的训练师名片</span>
-                {onOpenCostume && (
-                  <button
-                    type="button"
-                    className="soc-gh-btn soc-gh-btn--gold"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      onOpenCostume();
-                    }}
-                  >
-                    <HandPaintedIcon name="sparkle" size={14} color="#2B1203" />
-                    人物换装
-                  </button>
-                )}
-              </div>
+              onOpenCostume && <V2GameButton onClick={onOpenCostume}>人物换装</V2GameButton>
             ) : (
               <>
-                <div>
-                  {card.friendshipStatus === 'none' && (
-                    <button
-                      type="button"
-                      className="soc-gh-btn soc-gh-btn--meadow"
-                      disabled={friendBusy}
-                      onClick={() => void handleSendFriend()}
-                    >
-                      <HandPaintedIcon name="heart" size={14} color="#FFFFFF" />
-                      {friendBusy ? '发送中...' : '加为好友'}
-                    </button>
-                  )}
-                  {card.friendshipStatus === 'pending_out' && (
-                    <button
-                      type="button"
-                      className="soc-gh-btn soc-gh-btn--muted"
-                      disabled
-                    >
-                      已发申请
-                    </button>
-                  )}
-                  {card.friendshipStatus === 'pending_in' && (
-                    <button
-                      type="button"
-                      className="soc-gh-btn soc-gh-btn--meadow"
-                      disabled={friendBusy}
-                      onClick={() => void handleAcceptFriend()}
-                    >
-                      <HandPaintedIcon name="check" size={14} color="#FFFFFF" />
-                      {friendBusy ? '处理中...' : '同意好友'}
-                    </button>
-                  )}
-                  {card.friendshipStatus === 'friends' && (
-                    <span className="soc-gh-pill soc-gh-pill--green">
-                      <HandPaintedIcon name="check" size={12} color="#133A05" />
-                      已是好友
-                    </span>
-                  )}
-                </div>
-
-                <div className="soc-gh-card-actions-right">
-                  <button
-                    type="button"
-                    className="soc-gh-btn soc-gh-btn--azure"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      onVisitHome(card.quwanId);
-                    }}
-                  >
-                    <HandPaintedIcon name="drawerHome" size={14} color="#FFFFFF" />
-                    参观小屋
-                  </button>
-                  <button
-                    type="button"
-                    className="soc-gh-btn soc-gh-btn--crimson"
-                    disabled={!card.online}
-                    title={card.online ? `向 ${card.nickname} 发起切磋约战` : '对方当前离线，上线后即可约战'}
-                    onClick={() => {
-                      if (!card.online) return;
-                      audio.playSfx('click');
-                      onChallengeDuel(card.quwanId, card.nickname);
-                    }}
-                  >
-                    <HandPaintedIcon name="sword" size={14} color="#FFFFFF" />
-                    发起约战
-                  </button>
-                </div>
+                {card.friendshipStatus === 'none' && (
+                  <V2GameButton disabled={friendBusy} onClick={handleSendFriend}>
+                    {friendBusy ? '发送中…' : '加为好友'}
+                  </V2GameButton>
+                )}
+                {card.friendshipStatus === 'pending_out' && <b>已发申请</b>}
+                {card.friendshipStatus === 'pending_in' && (
+                  <V2GameButton disabled={friendBusy} onClick={handleAcceptFriend}>
+                    {friendBusy ? '处理中…' : '同意好友'}
+                  </V2GameButton>
+                )}
+                {card.friendshipStatus === 'friends' && <b>已是好友</b>}
+                <V2GameButton tone="wood" onClick={() => onVisitHome(card.quwanId)}>
+                  参观小屋
+                </V2GameButton>
+                <V2GameButton
+                  tone={card.friendshipStatus === 'friends' ? 'gold' : 'wood'}
+                  disabled={!card.online}
+                  onClick={() => onChallengeDuel(card.quwanId, card.nickname)}
+                >
+                  发起约战
+                </V2GameButton>
               </>
             )}
           </div>
         </>
       )}
-    </FlashModal>
+    </V2ModalFrame>
   );
 };
 
@@ -848,9 +578,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
   onBlessHome,
   onPendingCountChange,
 }) => {
-  const [tab, setTab] = useState<'friends' | 'requests' | 'visit'>(
-    initialVisitQuwanId ? 'visit' : initialTab,
-  );
+  const [tab, setTab] = useState<'friends' | 'requests' | 'visit'>(initialVisitQuwanId ? 'visit' : initialTab);
   const [visitQuwanId, setVisitQuwanId] = useState<string | null>(initialVisitQuwanId);
 
   const [friends, setFriends] = useState<FriendListItem[]>([]);
@@ -999,11 +727,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
     try {
       await respondFriendRequestApi(reqItem.quwanId, accept);
       audio.playSfx(accept ? 'heartPop' : 'click');
-      onToast(
-        accept
-          ? `已同意 ${reqItem.nickname} 的好友申请！`
-          : `已婉拒 ${reqItem.nickname} 的好友申请`,
-      );
+      onToast(accept ? `已同意 ${reqItem.nickname} 的好友申请！` : `已婉拒 ${reqItem.nickname} 的好友申请`);
       await loadFriendsList({ silent: true });
     } catch (err) {
       audio.playSfx('errorBuzz');
@@ -1072,708 +796,324 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
     }
   };
 
-  const visitPlots = useMemo(
-    () => (visitData ? padNinePlots(visitData.farmPlots) : []),
-    [visitData],
-  );
-  const maturePlotCount = useMemo(
-    () => visitPlots.filter((p) => p.cropId && p.mature).length,
-    [visitPlots],
-  );
-  const plantedPlotCount = useMemo(
-    () => visitPlots.filter((p) => Boolean(p.cropId)).length,
-    [visitPlots],
-  );
+  const visitPlots = useMemo(() => (visitData ? padNinePlots(visitData.farmPlots) : []), [visitData]);
+  const maturePlotCount = useMemo(() => visitPlots.filter((p) => p.cropId && p.mature).length, [visitPlots]);
+  const plantedPlotCount = useMemo(() => visitPlots.filter((p) => Boolean(p.cropId)).length, [visitPlots]);
+
+  const [selectedFriend, setSelectedFriend] = useState<string | null>(null);
+  const friend = friends.find((f) => f.quwanId === selectedFriend) ?? friends[0];
+  const listScroll = useRef(0);
+  const host = visitData?.host;
+  const close = () => {
+    if (confirmRemoveId) setConfirmRemoveId(null);
+    else if (tab === 'visit' && visitQuwanId && !initialVisitQuwanId) setTab('friends');
+    else onClose();
+  };
 
   return (
-    <FlashModal
-      title="好友与串门小屋"
-      icon="guide"
-      variant="wood_spring"
-      width={820}
-      height={516}
-      onClose={onClose}
-      bodyStyle={{
-        padding: '10px 14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 9,
-        overflow: 'hidden',
-      }}
-    >
+    <V2ModalFrame modalId="friends" heading="好友与串门小屋" width={980} height={596} onClose={close}>
       {!isAuthenticated ? (
-        <div className="soc-gh-empty-box">
-          <SocialEmptyCrest kind="home" />
-          <div className="soc-gh-empty-title">开启好友串门之旅</div>
-          <div className="soc-gh-empty-text">
-            登录趣丸账号后就能添加好友、互相串门给菜地浇水领珍珠啦！
-          </div>
-          <div className="soc-gh-guest-chips">
-            <span className="soc-gh-pill soc-gh-pill--green">输入 8 位趣丸号加好友</span>
-            <span className="soc-gh-pill soc-gh-pill--gold">每日串门送祝福 +300 珍珠</span>
-            <span className="soc-gh-pill soc-gh-pill--azure">邀请在线好友随时切磋</span>
-          </div>
-        </div>
+        <V2EmptyState
+          heading="登录后就能添加好友"
+          hint="和小伙伴互相串门、浇水和约战。"
+          icon="./assets/v2/overworld/mini_friends.png"
+        />
       ) : (
-        <>
-          {/* Top 3-tab bar */}
-          <div className="soc-gh-tabs">
-            <div className="soc-gh-tab-group" role="tablist" aria-label="好友与串门页签">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'friends'}
-                className={`soc-gh-tab soc-gh-tabular${tab === 'friends' ? ' soc-gh-tab--active' : ''}`}
-                onClick={() => {
-                  audio.playSfx('cardSnap');
-                  setTab('friends');
-                }}
-              >
-                好友列表 ({friends.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'requests'}
-                className={`soc-gh-tab soc-gh-tabular${tab === 'requests' ? ' soc-gh-tab--active' : ''}`}
-                onClick={() => {
-                  audio.playSfx('cardSnap');
-                  setTab('requests');
-                }}
-              >
-                <span>好友申请 ({incoming.length})</span>
-                {incoming.length > 0 && (
-                  <span className="soc-gh-badge-red soc-gh-tabular">{incoming.length}</span>
-                )}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'visit'}
-                className={`soc-gh-tab${tab === 'visit' ? ' soc-gh-tab--active' : ''}`}
-                onClick={() => {
-                  audio.playSfx('cardSnap');
-                  setTab('visit');
-                }}
-              >
-                {visitData && tab === 'visit' ? `串门小屋 · ${visitData.host.nickname}` : '串门小屋'}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--parch"
-              disabled={listLoading || visitLoading}
-              onClick={() => {
-                audio.playSfx('click');
-                if (tab === 'visit' && visitQuwanId) {
-                  void loadVisitHome(visitQuwanId);
-                } else {
-                  void loadFriendsList();
-                }
+        <div className="isle-stack">
+          <div className="isle-row">
+            <V2TabsBar
+              label="好友与拜访"
+              value={tab}
+              tabs={[
+                { id: 'friends', label: `好友列表 (${friends.length})` },
+                { id: 'requests', label: `好友申请 (${incoming.length})` },
+                { id: 'visit', label: '串门小屋' },
+              ]}
+              onChange={(next) => {
+                audio.playSfx('cardSnap');
+                setTab(next);
+                setConfirmRemoveId(null);
               }}
+            />
+            <V2GameButton
+              tone="wood"
+              className="isle-compact"
+              disabled={listLoading || visitLoading}
+              onClick={() => (tab === 'visit' && visitQuwanId ? loadVisitHome(visitQuwanId) : loadFriendsList())}
             >
-              <HandPaintedIcon name="refresh" size={13} color="#2B1203" />
               刷新
-            </button>
+            </V2GameButton>
           </div>
-
-          {/* Tab 1: Friends List */}
           {tab === 'friends' && (
-            <>
-              <div className="soc-gh-parch-card soc-gh-add-bar">
-                <span className="soc-gh-add-label">趣丸号加好友</span>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={8}
-                  value={addInput}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
-                    setAddInput(digits);
-                    if (addError) setAddError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      if (e.nativeEvent.isComposing) return;
-                      e.preventDefault();
-                      void handleAddFriend();
-                    }
-                  }}
-                  placeholder="输入 8 位趣丸号添加好友"
-                  aria-label="输入 8 位趣丸号添加好友"
-                  className="soc-gh-input soc-gh-tabular"
-                />
-                {addError && <span className="soc-gh-inline-err">{addError}</span>}
-                <button
-                  type="button"
-                  className="soc-gh-btn soc-gh-btn--gold"
-                  disabled={addBusy}
-                  onClick={() => void handleAddFriend()}
-                >
-                  {addBusy ? '发送中...' : '发送申请'}
-                </button>
-              </div>
-
-              {listLoading ? (
-                <div className="soc-gh-list" style={{ flex: 1 }}>
-                  {[0, 1, 2, 3].map((k) => (
-                    <div key={k} className="soc-gh-skel" style={{ height: 60 }} />
-                  ))}
-                </div>
-              ) : listError ? (
-                <div className="soc-gh-empty-box">
-                  <HandPaintedIcon name="warningSign" size={30} />
-                  <div className="soc-gh-empty-text">{listError}</div>
-                  <button
-                    type="button"
-                    className="soc-gh-btn soc-gh-btn--gold"
-                    onClick={() => void loadFriendsList()}
-                  >
-                    重新加载
-                  </button>
-                </div>
-              ) : friends.length === 0 ? (
-                <div className="soc-gh-empty-box">
-                  <SocialEmptyCrest kind="friends" />
-                  <div className="soc-gh-empty-title">好友列表还是空的呢</div>
-                  <div className="soc-gh-empty-text">
-                    在城镇里点击身边的在线训练师打开名片，或在上方输入小伙伴的 8 位趣丸号，就能互加好友一起串门啦！
-                  </div>
-                </div>
-              ) : (
-                <div className="soc-gh-scroll">
-                  <div className="soc-gh-list">
-                    {friends.map((f) => {
-                      const isConfirming = confirmRemoveId === f.quwanId;
-                      const isBusy = busyQuwanId === f.quwanId;
-                      return (
-                        <div
-                          key={f.quwanId}
-                          className={`soc-gh-friend-row${f.online ? ' soc-gh-friend-row--online' : ''}`}
-                        >
-                          <div className="soc-gh-friend-main">
-                            <TrainerAvatarBadge
-                              gender={f.gender}
-                              costumeId={f.costumeId}
-                              nickname={f.nickname}
-                              online={f.online}
-                              showStatus
-                            />
-                            <div className="soc-gh-friend-info">
-                              <div className="soc-gh-friend-top">
-                                <span className="soc-gh-friend-name" title={f.nickname}>
-                                  {f.nickname}
-                                </span>
-                                <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                                  #{f.quwanId}
-                                </span>
-                                <span
-                                  className={`soc-gh-online-pill ${
-                                    f.online ? 'soc-gh-online-pill--on' : 'soc-gh-online-pill--off'
-                                  }`}
-                                >
-                                  <span
-                                    className={`soc-gh-dot ${
-                                      f.online ? 'soc-gh-dot--on' : 'soc-gh-dot--off'
-                                    }`}
-                                    aria-hidden="true"
-                                  />
-                                  {f.online ? `在线 · ${getMapDisplayName(f.currentMapId)}` : '离线'}
-                                </span>
-                              </div>
-                              <div className="soc-gh-friend-sub soc-gh-tabular">
-                                <span>徽章 {f.badgeCount} 枚</span>
-                                <span>总战力 {f.totalPower.toLocaleString()}</span>
-                                <span>{f.serverName}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="soc-gh-friend-actions">
-                            <button
-                              type="button"
-                              className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--meadow"
-                              onClick={() => handleOpenVisit(f.quwanId)}
-                            >
-                              串门
-                            </button>
-                            <button
-                              type="button"
-                              className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--crimson"
-                              disabled={!f.online}
-                              title={f.online ? `邀请 ${f.nickname} 切磋对战` : '对方当前离线，上线后即可约战'}
-                              onClick={() => {
-                                if (!f.online) return;
-                                audio.playSfx('click');
-                                onChallengeDuel(f.quwanId, f.nickname);
-                              }}
-                            >
-                              约战
-                            </button>
-                            <button
-                              type="button"
-                              className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--azure"
-                              onClick={() => {
-                                audio.playSfx('click');
-                                onOpenTrainerCard(f.quwanId);
-                              }}
-                            >
-                              名片
-                            </button>
-                            {isConfirming ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--crimson"
-                                  disabled={isBusy}
-                                  onClick={() => void handleConfirmRemove(f)}
-                                >
-                                  {isBusy ? '移除中' : '确认移除'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--parch"
-                                  disabled={isBusy}
-                                  onClick={() => {
-                                    audio.playSfx('click');
-                                    setConfirmRemoveId(null);
-                                  }}
-                                >
-                                  取消
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--muted"
-                                onClick={() => {
-                                  audio.playSfx('click');
-                                  setConfirmRemoveId(f.quwanId);
-                                }}
-                              >
-                                移除
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Tab 2: Friend Requests */}
-          {tab === 'requests' && (
-            <div className="soc-gh-scroll">
-              <div className="soc-gh-req-section">
-                <div className="soc-gh-req-heading soc-gh-tabular">
-                  收到的好友申请 ({incoming.length})
-                </div>
-                {incoming.length === 0 ? (
-                  <div className="soc-gh-req-empty">暂时没有收到新的好友申请哦～</div>
-                ) : (
-                  incoming.map((r) => {
-                    const isBusy = busyQuwanId === r.quwanId;
-                    return (
-                      <div key={r.quwanId} className="soc-gh-friend-row">
-                        <div className="soc-gh-friend-main">
-                          <TrainerAvatarBadge
-                            gender={r.gender}
-                            costumeId={r.costumeId}
-                            nickname={r.nickname}
-                          />
-                          <div className="soc-gh-friend-info">
-                            <div className="soc-gh-friend-top">
-                              <span className="soc-gh-friend-name">{r.nickname}</span>
-                              <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                                #{r.quwanId}
-                              </span>
-                            </div>
-                            <div className="soc-gh-friend-sub soc-gh-tabular">
-                              <span>徽章 {r.badgeCount} 枚</span>
-                              <span>想和你成为好朋友</span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="soc-gh-friend-actions">
-                          <button
-                            type="button"
-                            className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--meadow"
-                            disabled={isBusy}
-                            onClick={() => void handleRespondRequest(r, true)}
-                          >
-                            同意
-                          </button>
-                          <button
-                            type="button"
-                            className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--muted"
-                            disabled={isBusy}
-                            onClick={() => void handleRespondRequest(r, false)}
-                          >
-                            婉拒
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="soc-gh-req-section">
-                <div className="soc-gh-req-heading soc-gh-tabular">
-                  发出的好友申请 ({outgoing.length})
-                </div>
-                {outgoing.length === 0 ? (
-                  <div className="soc-gh-req-empty">还没有等待对方同意的申请。</div>
-                ) : (
-                  outgoing.map((r) => (
-                    <div key={r.quwanId} className="soc-gh-friend-row">
-                      <div className="soc-gh-friend-main">
-                        <TrainerAvatarBadge
-                          gender={r.gender}
-                          costumeId={r.costumeId}
-                          nickname={r.nickname}
-                        />
-                        <div className="soc-gh-friend-info">
-                          <div className="soc-gh-friend-top">
-                            <span className="soc-gh-friend-name">{r.nickname}</span>
-                            <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                              #{r.quwanId}
-                            </span>
-                          </div>
-                          <div className="soc-gh-friend-sub soc-gh-tabular">
-                            <span>徽章 {r.badgeCount} 枚</span>
-                          </div>
-                        </div>
-                      </div>
-                      <span className="soc-gh-pill soc-gh-pill--gold">等待对方同意</span>
-                    </div>
-                  ))
-                )}
-              </div>
+            <div className="isle-row">
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={8}
+                value={addInput}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
+                  setAddInput(digits);
+                  if (addError) setAddError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    void handleAddFriend();
+                  }
+                }}
+                placeholder="输入 8 位趣丸号添加好友"
+                aria-label="输入 8 位趣丸号添加好友"
+                className="isle-field"
+              />
+              {addError && <small role="alert">{addError}</small>}
+              <V2GameButton
+                className="isle-compact"
+                tone={friend ? 'wood' : 'gold'}
+                disabled={addBusy}
+                onClick={handleAddFriend}
+              >
+                {addBusy ? '发送中…' : '发送申请'}
+              </V2GameButton>
             </div>
           )}
-
-          {/* Tab 3: Visit Friend Home */}
-          {tab === 'visit' && (
-            <div className="soc-gh-visit-wrap">
-              {!visitQuwanId ? (
-                <div className="soc-gh-empty-box">
-                  <SocialEmptyCrest kind="home" />
-                  <div className="soc-gh-empty-title">去哪位好朋友的小屋串门？</div>
-                  {friends.length > 0 ? (
-                    <>
-                      <div className="soc-gh-empty-text">
-                        选择一位好友参观 TA 的庄园菜地和随身精灵，每天首次送出祝福还能领 +300 珍珠！
-                      </div>
-                      <div className="soc-gh-visit-picker">
-                        {friends.slice(0, 6).map((f) => (
+          {tab === 'visit' && visitQuwanId ? (
+            visitLoading || visitError || !host || !visitData ? (
+              <V2EmptyState
+                heading={visitLoading ? '正在前往小屋…' : (visitError ?? '暂时没找到小屋')}
+                action={
+                  <V2GameButton tone="wood" onClick={() => setTab('friends')}>
+                    返回好友列表
+                  </V2GameButton>
+                }
+              />
+            ) : (
+              <div className="isle-stack">
+                <div className="isle-row">
+                  <Portrait trainer={host} />
+                  <div className="isle-stack">
+                    <b>
+                      {host.nickname} · 趣丸号 {host.quwanId}
+                    </b>
+                    <small>
+                      {host.online ? '在线' : '离线'} · {host.badgeCount} 枚徽章 · 战力{' '}
+                      {host.totalPower.toLocaleString()}
+                    </small>
+                  </div>
+                  <V2GameButton
+                    tone="wood"
+                    className="isle-compact"
+                    onClick={() => onOpenTrainerCard(host.quwanId)}
+                  >
+                    训练师名片
+                  </V2GameButton>
+                  <V2GameButton tone="wood" className="isle-compact" onClick={() => setTab('friends')}>
+                    返回好友列表
+                  </V2GameButton>
+                </div>
+                <div className="isle-split isle-visit">
+                  <div className="isle-stack">
+                    <strong>
+                      庄园菜地 · {maturePlotCount} 成熟 / {plantedPlotCount} 种植
+                    </strong>
+                    <div className="isle-partners">
+                      {visitPlots.map((plot) => (
+                        <div key={plot.plotId} className="isle-tile">
+                          <VisitCropIcon cropId={plot.cropId} mature={plot.mature} size={26} />
+                          <small>
+                            {plot.cropId ? (CROP_VISUAL_META[plot.cropId]?.name ?? '奇妙果实') : '空地'}
+                          </small>
+                          <small>{!plot.cropId ? '待播种' : plot.mature ? '已成熟' : '生长中'}</small>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="isle-scroll">
+                    <details>
+                      <summary>访客留言簿 ({visitData.visitorLogs.length})</summary>
+                      {visitData.visitorLogs.length === 0 ? (
+                        <p>还没有访客足迹。</p>
+                      ) : (
+                        visitData.visitorLogs.map((log) => (
                           <button
-                            key={f.quwanId}
                             type="button"
-                            className="soc-gh-friend-row"
-                            style={{ cursor: 'pointer', padding: '6px 10px' }}
-                            onClick={() => handleOpenVisit(f.quwanId)}
+                            className="isle-tile"
+                            key={log.id}
+                            onClick={() => onOpenTrainerCard(log.visitorQuwanId)}
                           >
-                            <div className="soc-gh-friend-main">
-                              <TrainerAvatarBadge
-                                gender={f.gender}
-                                costumeId={f.costumeId}
-                                nickname={f.nickname}
-                                online={f.online}
-                                showStatus
-                                small
-                              />
-                              <div className="soc-gh-friend-info">
-                                <span className="soc-gh-friend-name">{f.nickname}</span>
-                                <span className="soc-gh-friend-sub soc-gh-tabular">
-                                  #{f.quwanId} · {f.badgeCount} 徽章
-                                </span>
-                              </div>
-                            </div>
-                            <span className="soc-gh-pill soc-gh-pill--green">去串门</span>
+                            {log.visitorNickname} · {log.action === 'water_farm' ? '帮菜地浇了水' : '点赞了小屋'}{' '}
+                            · {formatVisitTime(log.createdAt)}
                           </button>
-                        ))}
-                      </div>
-                    </>
+                        ))
+                      )}
+                    </details>
+                    <PartyPreview party={host.partyPreview} />
+                  </div>
+                </div>
+                <div className="isle-actions">
+                  {visitData.alreadyBlessedToday ? (
+                    <b>今日已送出祝福，明日再来串门吧！</b>
                   ) : (
                     <>
-                      <div className="soc-gh-empty-text">
-                        先去添加几位好朋友，就能来他们的小屋菜地串门浇水啦！
-                      </div>
-                      <button
-                        type="button"
-                        className="soc-gh-btn soc-gh-btn--gold"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setTab('friends');
-                        }}
-                      >
-                        去添加好友
-                      </button>
+                      <small>每日首次送祝福得 {visitData.blessRewardPearls} 珍珠</small>
+                      <V2GameButton disabled={blessBusy} onClick={() => handleBless('water_farm')}>
+                        帮菜地浇水
+                      </V2GameButton>
+                      <V2GameButton tone="wood" disabled={blessBusy} onClick={() => handleBless('like_home')}>
+                        点赞小屋
+                      </V2GameButton>
                     </>
                   )}
                 </div>
-              ) : visitLoading ? (
-                <>
-                  <div className="soc-gh-skel" style={{ height: 54 }} />
-                  <div className="soc-gh-skel" style={{ height: 42 }} />
-                  <div className="soc-gh-visit-cols">
-                    <div className="soc-gh-skel" style={{ height: '100%' }} />
-                    <div className="soc-gh-skel" style={{ height: '100%' }} />
-                  </div>
-                </>
-              ) : visitError || !visitData ? (
-                <div className="soc-gh-empty-box">
-                  <HandPaintedIcon name="warningSign" size={30} />
-                  <div className="soc-gh-empty-text">{visitError ?? '小屋暂时无法打开哦～'}</div>
-                  <div style={{ display: 'inline-flex', gap: 8 }}>
-                    <button
-                      type="button"
-                      className="soc-gh-btn soc-gh-btn--gold"
-                      onClick={() => void loadVisitHome(visitQuwanId)}
-                    >
-                      重新加载
-                    </button>
-                    <button
-                      type="button"
-                      className="soc-gh-btn soc-gh-btn--parch"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setTab('friends');
-                      }}
-                    >
-                      返回好友列表
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {/* Host Banner */}
-                  <div className="soc-gh-parch-card soc-gh-visit-host">
-                    <div className="soc-gh-friend-main">
-                      <TrainerAvatarBadge
-                        gender={visitData.host.gender}
-                        costumeId={visitData.host.costumeId}
-                        nickname={visitData.host.nickname}
-                        online={visitData.host.online}
-                        showStatus
-                      />
-                      <div className="soc-gh-friend-info">
-                        <div className="soc-gh-friend-top">
-                          <span className="soc-gh-friend-name">{visitData.host.nickname} 的小屋</span>
-                          <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                            趣丸号 {visitData.host.quwanId}
-                          </span>
-                          <span className="soc-gh-pill soc-gh-pill--gold soc-gh-tabular">
-                            {visitData.host.badgeCount} 枚徽章
-                          </span>
-                          <span className="soc-gh-pill soc-gh-pill--azure soc-gh-tabular">
-                            战力 {visitData.host.totalPower.toLocaleString()}
-                          </span>
-                        </div>
+              </div>
+            )
+          ) : listLoading || listError ? (
+            <V2EmptyState heading={listLoading ? '正在读取好友…' : listError || '暂时无法读取好友'} />
+          ) : tab === 'requests' ? (
+            <div className="isle-list">
+              {[incoming, outgoing].map((requests, i) => (
+                <React.Fragment key={i}>
+                  <h3>
+                    {i ? '发出的申请' : '收到的申请'} ({requests.length})
+                  </h3>
+                  {!requests.length && <small>暂时没有申请</small>}
+                  {requests.map((r) => (
+                    <div className="isle-tile isle-person" key={r.quwanId}>
+                      <Portrait trainer={r} />
+                      <div className="isle-stack">
+                        <b>{r.nickname}</b>
+                        <small>
+                          趣丸号 {r.quwanId} · {r.badgeCount} 枚徽章
+                        </small>
                       </div>
-                    </div>
-
-                    <div className="soc-gh-friend-actions">
-                      <button
-                        type="button"
-                        className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--azure"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          onOpenTrainerCard(visitData.host.quwanId);
-                        }}
-                      >
-                        训练师名片
-                      </button>
-                      <button
-                        type="button"
-                        className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--parch"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setTab('friends');
-                        }}
-                      >
-                        返回好友列表
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Daily Bless Action Bar */}
-                  <div className="soc-gh-bless-bar">
-                    <span className="soc-gh-bless-lead soc-gh-tabular">
-                      <PearlDot size={18} />
-                      <span>每日首次拜访送祝福得 +{visitData.blessRewardPearls} 珍珠</span>
-                    </span>
-                    <div className="soc-gh-bless-actions">
-                      {visitData.alreadyBlessedToday ? (
-                        <span className="soc-gh-bless-done">
-                          今日已送出祝福 ✓（明日再来串门吧！）
-                        </span>
+                      {i ? (
+                        <small>等待回应</small>
                       ) : (
                         <>
-                          <button
-                            type="button"
-                            className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--meadow soc-gh-tabular"
-                            disabled={blessBusy}
-                            onClick={() => void handleBless('water_farm')}
+                          <V2GameButton
+                            tone="wood"
+                            disabled={busyQuwanId === r.quwanId}
+                            onClick={() => handleRespondRequest(r, false)}
                           >
-                            {blessBusy
-                              ? '浇水中...'
-                              : `帮菜地浇水 (+${visitData.blessRewardPearls}珍珠)`}
-                          </button>
-                          <button
-                            type="button"
-                            className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--gold soc-gh-tabular"
-                            disabled={blessBusy}
-                            onClick={() => void handleBless('like_home')}
+                            婉拒
+                          </V2GameButton>
+                          <V2GameButton
+                            disabled={busyQuwanId === r.quwanId}
+                            onClick={() => handleRespondRequest(r, true)}
                           >
-                            {blessBusy
-                              ? '点赞中...'
-                              : `点赞小屋 (+${visitData.blessRewardPearls}珍珠)`}
-                          </button>
+                            同意
+                          </V2GameButton>
                         </>
                       )}
                     </div>
+                  ))}
+                </React.Fragment>
+              ))}
+            </div>
+          ) : !friend ? (
+            <V2EmptyState
+              heading="还没有好友"
+              icon="./assets/v2/overworld/mini_friends.png"
+              hint="在城镇点训练师名片，或输入 8 位趣丸号添加好友。"
+              action={
+                tab === 'visit' && <V2GameButton onClick={() => setTab('friends')}>去添加好友</V2GameButton>
+              }
+            />
+          ) : (
+            <div className="isle-split">
+              <div
+                className="isle-list"
+                ref={(el) => {
+                  if (el) el.scrollTop = listScroll.current;
+                }}
+                onScroll={(e) => {
+                  listScroll.current = e.currentTarget.scrollTop;
+                }}
+              >
+                {friends.map((f) => (
+                  <button
+                    key={f.quwanId}
+                    type="button"
+                    className="isle-tile isle-person"
+                    aria-pressed={friend === f}
+                    onClick={() => {
+                      setSelectedFriend(f.quwanId);
+                      setConfirmRemoveId(null);
+                    }}
+                  >
+                    <Portrait trainer={f} />
+                    <span>
+                      <b>{f.nickname}</b>
+                      <br />
+                      <small>{f.online ? `在线 · ${getMapDisplayName(f.currentMapId)}` : '离线'}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <V2PaperCard
+                heading={friend.nickname}
+                illustration={<Portrait trainer={friend} large />}
+                meta={[
+                  `趣丸号 ${friend.quwanId} · ${friend.serverName}`,
+                  `${friend.badgeCount} 枚徽章 · 战力 ${friend.totalPower.toLocaleString()}`,
+                ]}
+                action={
+                  <div className="isle-actions">
+                    {confirmRemoveId === friend.quwanId ? (
+                      <>
+                        <V2GameButton
+                          tone="wood"
+                          disabled={!!busyQuwanId}
+                          onClick={() => setConfirmRemoveId(null)}
+                        >
+                          取消
+                        </V2GameButton>
+                        <V2GameButton
+                          tone="coral"
+                          disabled={!!busyQuwanId}
+                          onClick={() => handleConfirmRemove(friend)}
+                        >
+                          确认移除
+                        </V2GameButton>
+                      </>
+                    ) : (
+                      <>
+                        <V2GameButton className="isle-compact" onClick={() => handleOpenVisit(friend.quwanId)}>
+                          串门
+                        </V2GameButton>
+                        <V2GameButton
+                          className="isle-compact"
+                          tone="wood"
+                          disabled={!friend.online}
+                          onClick={() => onChallengeDuel(friend.quwanId, friend.nickname)}
+                        >
+                          约战
+                        </V2GameButton>
+                        <V2GameButton
+                          className="isle-compact"
+                          tone="wood"
+                          onClick={() => onOpenTrainerCard(friend.quwanId)}
+                        >
+                          名片
+                        </V2GameButton>
+                        <V2GameButton
+                          className="isle-compact"
+                          tone="wood"
+                          onClick={() => setConfirmRemoveId(friend.quwanId)}
+                        >
+                          移除
+                        </V2GameButton>
+                      </>
+                    )}
                   </div>
-
-                  {/* 2-Column Showcase */}
-                  <div className="soc-gh-visit-cols">
-                    {/* Left: 3x3 Manor Farm Plots */}
-                    <div className="soc-gh-parch-card soc-gh-farm-panel">
-                      <div className="soc-gh-section-head">
-                        <span>庄园菜地实景</span>
-                        <span className="soc-gh-tabular">
-                          {maturePlotCount} 成熟 / {plantedPlotCount} 种植
-                        </span>
-                      </div>
-                      <div className="soc-gh-farm-grid">
-                        {visitPlots.map((plot) => {
-                          const hasCrop = Boolean(plot.cropId);
-                          const cropName = plot.cropId
-                            ? (CROP_VISUAL_META[plot.cropId]?.name ?? '奇妙果实')
-                            : '空地';
-                          const plotClass = !hasCrop
-                            ? 'soc-gh-plot'
-                            : plot.mature
-                              ? 'soc-gh-plot soc-gh-plot--mature'
-                              : 'soc-gh-plot soc-gh-plot--growing';
-                          return (
-                            <div key={plot.plotId} className={plotClass}>
-                              <VisitCropIcon cropId={plot.cropId} mature={plot.mature} size={30} />
-                              <span className="soc-gh-plot-name">{cropName}</span>
-                              <span className="soc-gh-plot-tag">
-                                {!hasCrop ? '待播种' : plot.mature ? '已成熟' : '生长中'}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Right: Partner Showcase + Visitor Guestbook */}
-                    <div className="soc-gh-visit-right">
-                      <div className="soc-gh-parch-card soc-gh-visit-party">
-                        <div className="soc-gh-section-head">
-                          <span>随身精灵展示</span>
-                          <span className="soc-gh-tabular">
-                            {visitData.host.partyPreview.length} 只伙伴
-                          </span>
-                        </div>
-                        <div className="soc-gh-visit-party-strip">
-                          {Array.from({ length: 6 }, (_, idx) => {
-                            const mon = visitData.host.partyPreview[idx];
-                            if (!mon) {
-                              return (
-                                <div
-                                  key={`vp-empty-${idx}`}
-                                  className="soc-gh-mini-mon"
-                                  style={{ opacity: 0.45, minHeight: 54 }}
-                                >
-                                  <span className="soc-gh-mini-mon-lv">空位</span>
-                                </div>
-                              );
-                            }
-                            const sp = getSpecies(mon.speciesId);
-                            const displayName = mon.nickname || sp.name;
-                            return (
-                              <div
-                                key={`${mon.speciesId}-${idx}`}
-                                className="soc-gh-mini-mon"
-                                title={`${displayName} Lv.${mon.level}${mon.isShiny ? ' (异色)' : ''}`}
-                              >
-                                <PartySpriteImg
-                                  speciesId={mon.speciesId}
-                                  isShiny={mon.isShiny}
-                                  alt={displayName}
-                                  className="soc-gh-mini-mon-img"
-                                />
-                                <span className="soc-gh-mini-mon-lv soc-gh-tabular">
-                                  Lv.{mon.level}
-                                  {mon.isShiny ? ' ★' : ''}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="soc-gh-parch-card soc-gh-guestbook">
-                        <div className="soc-gh-section-head">
-                          <span>访客留言簿</span>
-                          <span className="soc-gh-tabular">
-                            最近 {visitData.visitorLogs.length} 条
-                          </span>
-                        </div>
-                        <div className="soc-gh-guestbook-list">
-                          {visitData.visitorLogs.length === 0 ? (
-                            <div className="soc-gh-chat-empty">
-                              还没有访客足迹，快送出今天第一份祝福吧！
-                            </div>
-                          ) : (
-                            visitData.visitorLogs.map((log) => (
-                              <div key={log.id} className="soc-gh-log-row">
-                                <span className="soc-gh-log-left">
-                                  <button
-                                    type="button"
-                                    className="soc-gh-log-link"
-                                    onClick={() => {
-                                      audio.playSfx('click');
-                                      onOpenTrainerCard(log.visitorQuwanId);
-                                    }}
-                                  >
-                                    {log.visitorNickname}
-                                  </button>
-                                  <span
-                                    className={`soc-gh-pill ${
-                                      log.action === 'water_farm'
-                                        ? 'soc-gh-pill--azure'
-                                        : 'soc-gh-pill--pink'
-                                    }`}
-                                  >
-                                    {log.action === 'water_farm' ? '帮菜地浇了水' : '点赞了小屋'}
-                                  </span>
-                                </span>
-                                <span className="soc-gh-log-time soc-gh-tabular">
-                                  {formatVisitTime(log.createdAt)}
-                                </span>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
+                }
+              />
             </div>
           )}
-        </>
+        </div>
       )}
-    </FlashModal>
+    </V2ModalFrame>
   );
 };
 
@@ -1850,8 +1190,7 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
     };
   }, [kind, reloadTick]);
 
-  const activeMeta =
-    LEADERBOARD_TABS.find((t) => t.kind === kind) ?? LEADERBOARD_TABS[0];
+  const activeMeta = LEADERBOARD_TABS.find((t) => t.kind === kind) ?? LEADERBOARD_TABS[0];
 
   const handleRowClick = (entry: LeaderboardEntry) => {
     audio.playSfx('click');
@@ -1863,264 +1202,72 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
   };
 
   return (
-    <UnifiedModal
-      title="趣丸岛全服荣誉榜"
-      icon="trophy"
-      variant="crimson"
-      width={828}
-      height={556}
-      maxHeight={620}
-      onClose={onClose}
-      bodyStyle={{
-        padding: '10px 14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 9,
-        overflow: 'hidden',
-      }}
-    >
-      {/* Top 4 tabs */}
-      <div className="soc-gh-tabs">
-        <div className="soc-gh-tab-group" role="tablist" aria-label="全服榜单分类">
-          {LEADERBOARD_TABS.map((t) => (
-            <button
-              key={t.kind}
-              type="button"
-              role="tab"
-              aria-selected={kind === t.kind}
-              className={`soc-gh-tab${kind === t.kind ? ' soc-gh-tab--active' : ''}`}
-              onClick={() => {
-                audio.playSfx('cardSnap');
-                setKind(t.kind);
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
+    <V2ModalFrame modalId="leaderboard" heading="全服排行榜" width={950} height={574} onClose={onClose}>
+      <div className="isle-stack">
+        <div className="isle-row">
+          <V2TabsBar
+            label="排行榜分类"
+            value={kind}
+            tabs={LEADERBOARD_TABS.map((t) => ({ id: t.kind, label: t.label }))}
+            onChange={(next) => {
+              audio.playSfx('cardSnap');
+              setKind(next);
+            }}
+          />
+          <V2GameButton
+            className="isle-compact"
+            tone="wood"
+            disabled={loading}
+            onClick={() => setReloadTick((v) => v + 1)}
+          >
+            刷新
+          </V2GameButton>
         </div>
-
-        <button
-          type="button"
-          className="soc-gh-btn soc-gh-btn--sm soc-gh-btn--parch"
-          disabled={loading}
-          onClick={() => {
-            audio.playSfx('click');
-            setReloadTick((v) => v + 1);
-          }}
-        >
-          <HandPaintedIcon name="refresh" size={13} color="#2B1203" />
-          刷新
-        </button>
-      </div>
-
-      {/* Ranked Showcase: 2013 Gold / Silver / Bronze Champion Podium + Rank #4+ List */}
-      <div className="soc-gh-parch-card soc-gh-lb-table">
-        {loading ? (
-          <>
-            <div className="soc-gh-lb-head">
-              <span>排名</span>
-              <span>训练师</span>
-              <span>徽章</span>
-              <span className="soc-gh-lb-head-right">{activeMeta.colTitle}</span>
-            </div>
-            <div className="soc-gh-lb-rows">
-              {[0, 1, 2, 3, 4, 5].map((k) => (
-                <div key={k} className="soc-gh-skel" style={{ height: 46 }} />
+        {loading || error || !data?.entries.length ? (
+          <V2EmptyState
+            icon="./assets/v2/overworld/mini_rank.png"
+            heading={loading ? '正在读取排名…' : error || '榜首虚位以待'}
+            hint={error ? '请稍后刷新。' : undefined}
+          />
+        ) : (
+          <div className="isle-split">
+            <V2PaperCard
+              heading={data.entries[0].nickname}
+              illustration={<Portrait trainer={data.entries[0]} large />}
+              meta={['全服冠军', formatLeaderboardScore(kind, data.entries[0])]}
+              action={<V2GameButton onClick={() => handleRowClick(data.entries[0])}>查看名片</V2GameButton>}
+            />
+            <div className="isle-list" key={kind} aria-label={activeMeta.colTitle}>
+              {data.entries.map((entry) => (
+                <button
+                  type="button"
+                  className="isle-tile isle-person"
+                  key={entry.quwanId}
+                  onClick={() => handleRowClick(entry)}
+                >
+                  <strong>第 {entry.rank} 名</strong>
+                  <Portrait trainer={entry} />
+                  <span className="isle-stack">
+                    <b>{entry.nickname}</b>
+                    <small>
+                      {entry.badgeCount} 枚徽章{entry.online && ' · 在线'}
+                    </small>
+                  </span>
+                  <strong>{formatLeaderboardScore(kind, entry)}</strong>
+                </button>
               ))}
             </div>
-          </>
-        ) : error ? (
-          <div className="soc-gh-empty-box" style={{ border: 'none', borderRadius: 0 }}>
-            <HandPaintedIcon name="warningSign" size={30} />
-            <div className="soc-gh-empty-text">{error}</div>
-            <button
-              type="button"
-              className="soc-gh-btn soc-gh-btn--gold"
-              onClick={() => setReloadTick((v) => v + 1)}
-            >
-              重新加载
-            </button>
           </div>
-        ) : !data || data.entries.length === 0 ? (
-          <div className="soc-gh-empty-box" style={{ border: 'none', borderRadius: 0 }}>
-            <SocialEmptyCrest kind="trophy" />
-            <div className="soc-gh-empty-title">荣誉榜虚位以待！</div>
-            <div className="soc-gh-empty-text">
-              快去培养伙伴、收集图鉴和挑战梦幻之塔，登上趣丸岛全服荣耀领奖台吧！
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Gleaming 2013 Gold / Silver / Bronze 3-Step Champion Podium */}
-            <div className="w56-podium-stage" aria-label="前三甲荣耀领奖台">
-              {([1, 0, 2] as const).map((entryIdx) => {
-                const entry = data.entries[entryIdx];
-                const medalRank = (entryIdx + 1) as 1 | 2 | 3;
-                const tier = medalRank === 1 ? 'gold' : medalRank === 2 ? 'silver' : 'bronze';
-                const stepTitle =
-                  medalRank === 1 ? '冠军 · 第 1 名' : medalRank === 2 ? '亚军 · 第 2 名' : '季军 · 第 3 名';
-                if (!entry) {
-                  return (
-                    <div
-                      key={`podium-empty-${medalRank}`}
-                      className="w56-podium-slot"
-                      style={{ cursor: 'default', opacity: 0.7 }}
-                    >
-                      <div className={`w56-podium-card w56-podium-card--${tier}`} style={{ minHeight: 92, justifyContent: 'center' }}>
-                        <span className={`w56-podium-crown w56-podium-crown--${tier}`}>
-                          <PodiumMedalIcon rank={medalRank} />
-                          <span>虚位以待</span>
-                        </span>
-                        <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.78 }}>等待强者登榜</span>
-                      </div>
-                      <div className={`w56-podium-step w56-podium-step--${tier}`}>{stepTitle}</div>
-                    </div>
-                  );
-                }
-                return (
-                  <button
-                    key={`${kind}-podium-${entry.quwanId}`}
-                    type="button"
-                    className="w56-podium-slot"
-                    onClick={() => handleRowClick(entry)}
-                    title={
-                      isAuthenticated
-                        ? `点击查看 ${entry.nickname} 的训练师名片`
-                        : '登录后可查看训练师名片'
-                    }
-                  >
-                    <div className={`w56-podium-card w56-podium-card--${tier}`}>
-                      <span className={`w56-podium-crown w56-podium-crown--${tier}`}>
-                        <PodiumMedalIcon rank={medalRank} />
-                        <span>{medalRank === 1 ? '全服冠军' : medalRank === 2 ? '荣耀亚军' : '荣耀季军'}</span>
-                      </span>
-                      <TrainerAvatarBadge
-                        gender={entry.gender}
-                        costumeId={entry.costumeId}
-                        nickname={entry.nickname}
-                        online={entry.online}
-                        showStatus={entry.online}
-                        small={medalRank !== 1}
-                      />
-                      <span className="w56-podium-name">{entry.nickname}</span>
-                      <span className="w56-podium-score">{formatLeaderboardScore(kind, entry)}</span>
-                    </div>
-                    <div className={`w56-podium-step w56-podium-step--${tier}`}>
-                      <span>{stepTitle}</span>
-                      <span>· {entry.badgeCount}徽章</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {data.entries.length > 3 ? (
-              <>
-                <div className="soc-gh-lb-head" style={{ borderRadius: 0 }}>
-                  <span>排名</span>
-                  <span>训练师</span>
-                  <span>徽章</span>
-                  <span className="soc-gh-lb-head-right">{activeMeta.colTitle}</span>
-                </div>
-                <div className="soc-gh-lb-rows">
-                  {data.entries.slice(3).map((entry) => (
-                    <button
-                      key={`${kind}-${entry.quwanId}`}
-                      type="button"
-                      className="soc-gh-lb-row"
-                      onClick={() => handleRowClick(entry)}
-                      title={
-                        isAuthenticated
-                          ? `点击查看 ${entry.nickname} 的训练师名片`
-                          : '登录后可查看训练师名片'
-                      }
-                    >
-                      <span className="soc-gh-rank-badge soc-gh-tabular">#{entry.rank}</span>
-
-                      <span className="soc-gh-lb-trainer">
-                        <TrainerAvatarBadge
-                          gender={entry.gender}
-                          costumeId={entry.costumeId}
-                          nickname={entry.nickname}
-                          online={entry.online}
-                          showStatus={entry.online}
-                          small
-                        />
-                        <span className="soc-gh-lb-name-col">
-                          <span className="soc-gh-lb-name">{entry.nickname}</span>
-                          <span className="soc-gh-lb-qid soc-gh-tabular">#{entry.quwanId}</span>
-                        </span>
-                      </span>
-
-                      <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                        {entry.badgeCount} 徽章
-                      </span>
-
-                      <span className="soc-gh-lb-score soc-gh-tabular">
-                        {formatLeaderboardScore(kind, entry)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '10px 16px',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  color: '#6E3E16',
-                  textAlign: 'center',
-                }}
-              >
-                点击上方领奖台训练师可查看 TA 的随身阵容名片 · 继续冒险冲击更高名次吧！
-              </div>
-            )}
-          </>
         )}
+        <div className="isle-actions">
+          {!isAuthenticated
+            ? '登录后就能查看自己的排名'
+            : data?.myRank
+              ? `我的排名 · 第 ${data.myRank.rank} 名　${data.myRank.nickname}　${formatLeaderboardScore(kind, data.myRank)}`
+              : !loading && !error && '继续冒险，争取登上排行榜！'}
+        </div>
       </div>
-
-      {/* Sticky Bottom My Rank Footer */}
-      <div className="soc-gh-lb-footer">
-        {!isAuthenticated ? (
-          <>
-            <span className="soc-gh-lb-footer-left">
-              <HandPaintedIcon name="trophy" size={18} />
-              <span>你的当前排名：登录后即可登上全服榜单！</span>
-            </span>
-            <span className="soc-gh-pill soc-gh-pill--wood">游客模式</span>
-          </>
-        ) : data?.myRank ? (
-          <>
-            <span className="soc-gh-lb-footer-left">
-              <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                你的当前排名 · 第 {data.myRank.rank} 名
-              </span>
-              <span>{data.myRank.nickname}</span>
-              <span className="soc-gh-lb-qid soc-gh-tabular">#{data.myRank.quwanId}</span>
-              <span className="soc-gh-pill soc-gh-pill--green soc-gh-tabular">
-                {data.myRank.badgeCount} 徽章
-              </span>
-            </span>
-            <span className="soc-gh-lb-score soc-gh-tabular">
-              {formatLeaderboardScore(kind, data.myRank)}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="soc-gh-lb-footer-left">
-              <HandPaintedIcon name="trophy" size={18} />
-              <span>你的当前排名：继续冒险提升实力，很快就会登上全服荣誉榜！</span>
-            </span>
-            <span className="soc-gh-pill soc-gh-pill--wood">暂未上榜</span>
-          </>
-        )}
-      </div>
-    </UnifiedModal>
+    </V2ModalFrame>
   );
 };
 
@@ -2179,103 +1326,69 @@ export const LiveChatDrawer: React.FC<LiveChatDrawerProps> = ({
 
   return (
     <aside
-      className={`soc-gh-chat-drawer${cozyPlacement ? ' soc-gh-chat-drawer--cozy' : ''}`}
+      className="isle-chat isle-sheet isle-stack"
+      data-cozy={cozyPlacement}
       aria-label="聊天记录抽屉"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="soc-gh-chat-head">
-        <div className="soc-gh-chat-tabs" role="tablist" aria-label="聊天频道切换">
-          {!isPrivateMap && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={channel === 'map'}
-              className={`soc-gh-chat-tab${channel === 'map' ? ' soc-gh-chat-tab--active' : ''}`}
-              onClick={() => {
-                audio.playSfx('cardSnap');
-                onChangeChannel('map');
-              }}
-            >
-              同图 ({mapName})
-            </button>
-          )}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isPrivateMap || channel === 'world'}
-            className={`soc-gh-chat-tab${isPrivateMap || channel === 'world' ? ' soc-gh-chat-tab--active' : ''}`}
-            onClick={() => {
-              audio.playSfx('cardSnap');
-              onChangeChannel('world');
-            }}
-          >
-            {isPrivateMap ? '世界频道 · 小屋在线' : '世界频道'}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="soc-gh-chat-close"
-          aria-label="收起聊天记录"
-          title="收起聊天记录"
-          onClick={() => {
-            audio.playSfx('click');
-            onClose();
-          }}
-        >
-          <HandPaintedIcon name="close" size={11} color="#1E0B03" />
+      <div className="isle-row">
+        <V2TabsBar
+          label="聊天频道"
+          value={channel}
+          onChange={onChangeChannel}
+          tabs={
+            isPrivateMap
+              ? [{ id: 'world', label: '世界频道 · 小屋在线' }]
+              : [
+                  { id: 'map', label: `同图 (${mapName})` },
+                  { id: 'world', label: '世界频道' },
+                ]
+          }
+        />
+        <button type="button" className="isle-shut" onClick={onClose} aria-label="收起聊天记录">
+          <img
+            src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+            alt=""
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+          />
         </button>
       </div>
-
-      <div ref={listRef} className="soc-gh-chat-body">
-        {messages.length === 0 ? (
-          <div className="soc-gh-chat-empty">
-            {channel === 'map' && isPrivateMap
-              ? '当前在专属小屋或庄园内，切换「世界频道」就能和全岛小伙伴聊天啦～'
-              : '还没有人说话，在下方输入框发一句打个招呼吧～'}
-          </div>
+      <div ref={listRef} className="isle-list" role="log">
+        {!messages.length ? (
+          <V2EmptyState
+            heading="还没有人说话"
+            hint="在下方发一句问候吧！"
+            icon="./assets/v2/overworld/icon_chat_emote.png"
+          />
         ) : (
           messages.map((msg) => {
-            const isSelf = Boolean(selfQuwanId && msg.senderQuwanId === selfQuwanId);
+            const self = msg.senderQuwanId === selfQuwanId;
             return (
-              <div key={msg.id} className="soc-gh-chat-line">
-                <span className="soc-gh-chat-time soc-gh-tabular">
-                  {formatChatTime(msg.sentAt)}
-                </span>
-                {msg.channel === 'world' && <span className="soc-gh-chat-chtag">世界</span>}
-                {isSelf || !onClickSender ? (
-                  <span
-                    className={`soc-gh-chat-sender${isSelf ? ' soc-gh-chat-sender--self' : ''}`}
-                  >
-                    {msg.senderNickname}
-                    {isSelf ? ' (我)' : ''}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="soc-gh-chat-sender"
-                    title={`点击查看 ${msg.senderNickname} 的训练师名片`}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      onClickSender(msg.senderQuwanId);
-                    }}
-                  >
-                    {msg.senderNickname}
-                  </button>
-                )}
-                <span className="soc-gh-chat-sep">：</span>
-                <span>{msg.text}</span>
+              <div key={msg.id} className="isle-message" data-self={self}>
+                <div className="isle-row">
+                  {self || !onClickSender ? (
+                    <b>
+                      {msg.senderNickname}
+                      {self && ' (我)'}
+                    </b>
+                  ) : (
+                    <button type="button" onClick={() => onClickSender(msg.senderQuwanId)}>
+                      {msg.senderNickname}
+                    </button>
+                  )}
+                  <small>{formatChatTime(msg.sentAt)}</small>
+                </div>
+                {msg.text}
               </div>
             );
           })
         )}
       </div>
-
       {onSendMessage && (
-        <div className="soc-gh-chat-compose">
+        <div className="isle-row">
           <input
             type="text"
-            className="soc-gh-chat-input"
+            className="isle-field"
             value={draft}
             maxLength={80}
             placeholder={
@@ -2298,13 +1411,9 @@ export const LiveChatDrawer: React.FC<LiveChatDrawerProps> = ({
               }
             }}
           />
-          <button
-            type="button"
-            className="soc-gh-chat-send-btn"
-            onClick={handleComposeSubmit}
-          >
+          <V2GameButton className="isle-compact" onClick={handleComposeSubmit} disabled={!draft.trim()}>
             发送
-          </button>
+          </V2GameButton>
         </div>
       )}
     </aside>

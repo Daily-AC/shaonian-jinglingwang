@@ -1,0 +1,281 @@
+/* The stage is already scaled. Keep the panel itself centred inside the mask. */
+[data-v2-modal]:is([data-v2-modal="trainer_card"], [data-v2-modal="friends"], [data-v2-modal="leaderboard"],
+  [data-v2-modal="settings"], [data-v2-modal="quiz"], [data-v2-modal="mailbox"],
+  [data-v2-modal="feedback"], [data-v2-modal="updates"], [data-v2-modal="pvp"]) {
+  padding-block: 46px;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.isle-stack, .isle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.isle-row, .isle-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  justify-content: space-between;
+}
+
+.isle-actions { justify-content: center; flex-wrap: wrap; padding: 4px; }
+.isle-split {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 22px;
+  padding: 6px;
+}
+.isle-scroll, .isle-list {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cf964a transparent;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 6px;
+}
+.isle-list > * { flex: none; }
+.isle-sheet {
+  border: 8px solid transparent;
+  border-image: url('/assets/v2/overworld/sunny_drawer_tile.png') 80 fill / 15px;
+  padding: 16px;
+  min-width: 0;
+}
+.isle-tile {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 5px;
+  text-align: left;
+  padding: 14px 18px;
+  min-width: 0;
+  background: linear-gradient(#fff2c9, #fffaf0);
+  border: 2px solid #efc886;
+  border-radius: 16px;
+  box-shadow: inset 0 3px 6px #cb871934, 0 2px 0 #fff;
+  font: inherit;
+  color: #442209;
+}
+button.isle-tile { cursor: pointer; }
+button.isle-tile:enabled:hover { border-color: #cc821c; }
+.isle-tile[aria-pressed="true"], .isle-tile[data-chosen="true"] {
+  border-color: #cd780d;
+  outline: 3px solid #ffbf36;
+  box-shadow: inset 0 0 0 2px #fff;
+  background: radial-gradient(#fff9dc, #ffdf89);
+}
+.isle-stamp { width: 78px; height: 78px; object-fit: contain; float: right; margin-left: 15px; }
+.isle-stack h3, .isle-sheet h3, .isle-sheet h4 { margin: 0; font-weight: 900; font-size: 22px; }
+.isle-stack small, .isle-sheet small, .isle-tile small { font-size: 15px; color: #815020; }
+.isle-letter { clear: both; line-height: 1.9; white-space: pre-wrap; font-weight: 600; padding-top: 10px; }
+.isle-field {
+  min-width: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 2px solid #ce974f;
+  background: #fff7df;
+  box-shadow: inset 0 3px 6px #8c50162b, 0 2px 0 #fff;
+  font: inherit;
+  color: #492609;
+}
+.isle-field:focus { outline: 2px solid #efa422; }
+.isle-field::placeholder { color: #906736; }
+.isle-stack .isle-compact, .isle-row .isle-compact, .isle-actions .isle-compact {
+  font-size: 16px;
+  min-width: 96px;
+  min-height: 42px;
+  padding-inline: 19px;
+}
+
+.isle-postcard { position: relative; gap: 8px; }
+.isle-writing { position: relative; display: flex; flex: 1; min-height: 0; }
+.isle-writing img { position: absolute; right: 10px; bottom: 0; width: 88px; opacity: .22; pointer-events: none; }
+.isle-writing textarea {
+  flex: 1;
+  resize: none;
+  font-weight: 600;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 34px;
+  background: repeating-linear-gradient(transparent 0 33px, #dfb67680 33px 34px);
+  color: #482606;
+  border: none;
+  padding: 0;
+  z-index: 1;
+}
+.isle-writing textarea::placeholder { color: #99692f; }
+.isle-drop { position: absolute; inset: 0; display: grid; place-items: center; z-index: 2; background: #fff1c3ed; pointer-events: none; }
+.isle-thumb { position: relative; padding: 0; border: 2px solid #e0a142; border-radius: 8px; cursor: pointer; }
+.isle-thumb img { display: block; width: 66px; height: 40px; object-fit: cover; border-radius: 6px; }
+.isle-thumb b { position: absolute; top: -10px; right: -8px; border-radius: 50%; background: #92321a; color: ivory; width: 25px; font-size: 18px; line-height: 25px; }
+.isle-alert { text-align: center; color: #9e371b; }
+.isle-news .isle-split { grid-template-columns: 202px 1fr; }
+.isle-news details { clear: both; border-top: 1px solid #e7c691; }
+.isle-news summary { padding-block: 11px; font-size: 17px; cursor: pointer; color: #8c400d; }
+.isle-news summary:hover { color: #b9570e; }
+.isle-news li { padding-bottom: .5em; }
+.isle-news ul { padding-left: 1.35em; font-weight: 600; }
+.isle-news a { color: #804817; text-underline-offset: .25em; }
+@container (max-width: 520px) {
+  .isle-news { gap: 6px; font-size: 15px; }
+  .isle-news .isle-actions { gap: 4px; }
+  .isle-news .isle-actions button { min-width: 80px; min-height: 40px; }
+  .isle-news .isle-sheet { padding: 10px; }
+  .isle-news .isle-stamp { width: 48px; height: 48px; }
+}
+
+.isle-art { width: 92px; height: 92px; object-fit: contain; }
+.isle-quiz { justify-content: center; gap: 18px; padding: 5px 16px; }
+.isle-quiz .isle-sheet { justify-content: start; gap: 20px; }
+.isle-quiz h3 { font-size: 21px; line-height: 1.55; }
+.isle-quiz .isle-actions { min-height: 90px; }
+.isle-answers { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px 24px; }
+.isle-answers button[data-tone] { font-size: 18px; min-height: 60px; white-space: normal; }
+.isle-answers button[data-tone]:disabled { filter: none; }
+.isle-answers button[data-result="correct"] { color: #163823; }
+.isle-explanation { font-size: 16px; flex: 1; }
+.isle-explanation strong { color: #914109; font-size: 19px; }
+.isle-settings {
+  min-height: 0;
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-template-rows: 1.12fr 1fr;
+  gap: 12px 16px;
+}
+.isle-settings > section { display: flex; flex-direction: column; justify-content: space-between; padding: 10px 20px; }
+.isle-settings h3 { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.isle-settings h3 img { width: 36px; height: 36px; }
+.isle-settings input[type="range"] { width: 68%; accent-color: #be6710; cursor: pointer; }
+.isle-settings [role="group"], .isle-details [role="group"] { gap: 6px; min-width: 0; flex: 0 1 auto; }
+.isle-settings [role="group"] button, .isle-details [role="group"] button {
+  min-width: 80px;
+  min-height: 36px;
+  padding-inline: 18px;
+  font-size: 16px;
+}
+.isle-settings .isle-row .isle-compact { min-height: 36px; padding-inline: 18px; }
+.isle-details { align-items: center; }
+.isle-details > .isle-sheet { align-self: stretch; padding: 16px 26px; }
+.isle-details summary { color: #804817; cursor: pointer; }
+.isle-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.isle-keys kbd { color: #8b490c; }
+
+.isle-portrait {
+  display: block;
+  position: relative;
+  width: 62px;
+  height: 62px;
+  overflow: hidden;
+  flex: none;
+  background: radial-gradient(#fff, #ffdf85);
+  border: 2px solid #d59946;
+  border-radius: 50%;
+}
+.isle-portrait img:last-child { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 10%; }
+.isle-portrait[data-large="true"] {
+  border: none;
+  border-radius: 0;
+  width: 180px;
+  height: 145px;
+  background: radial-gradient(ellipse, #ffe8a0, transparent 70%);
+}
+.isle-portrait[data-large="true"] img:last-child {
+  position: relative;
+  object-fit: contain;
+  height: 86%;
+  filter: drop-shadow(0 3px 3px #70370852);
+}
+.isle-platform { position: absolute; height: 56px; width: 100%; bottom: 0; left: 0; }
+.isle-partners { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); flex: 1; gap: 10px; }
+.isle-partners .isle-tile { align-items: center; gap: 2px; padding: 6px; text-align: center; font-size: 16px; }
+.isle-pet { height: 80px; width: 100%; object-fit: contain; filter: drop-shadow(0 3px 3px #632f1336); }
+.isle-person { flex-direction: row; align-items: center; justify-content: start; gap: 16px; }
+.isle-person .isle-stack { gap: 2px; }
+.isle-row input.isle-field { flex: 1; }
+.isle-visit { grid-template-columns: 38% 1fr; }
+.isle-visit .isle-partners .isle-tile { padding: 2px; gap: 0; }
+.isle-visit .isle-pet { height: 62px; }
+.isle-visit summary { cursor: pointer; margin-bottom: 10px; }
+.isle-chat {
+  position: absolute;
+  left: 18px;
+  bottom: 90px;
+  width: 476px;
+  height: 390px;
+  z-index: 38;
+  border-radius: 16px;
+  color: #41230c;
+  font-size: 17px;
+  font-weight: 700;
+  gap: 8px;
+  box-shadow: 0 0 0 3px #c68d34, 0 4px 0 5px #693909, 0 10px 18px #36230466;
+}
+.isle-chat[data-cozy="true"] { left: 90px; bottom: 25px; height: 444px; }
+.isle-shut { border: 0; background: none; cursor: pointer; padding: 0; }
+.isle-shut img { width: 42px; display: block; }
+.isle-message { line-height: 1.55; padding: 8px 14px; border-left: 4px solid #80b6ce; background: #ffefc87d; border-radius: 8px; }
+.isle-message[data-self="true"] { border-color: #ecae32; }
+.isle-message button { font: inherit; border: none; padding: 0; cursor: pointer; background: none; color: #125783; }
+
+/* Keep the rainbow grade visible without animating the fifth crown at idle. */
+.isle-crowns > span { animation: none; }
+.isle-rewards { display: flex; align-items: center; gap: 6px; }
+.isle-rewards img { width: 34px; height: 34px; }
+.isle-settings h3 span, .isle-partners b, .isle-tile strong {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.isle-settings h3 { min-width: 0; }
+.isle-settings h3 img { flex: none; }
+.isle-writing textarea:focus { outline: 2px solid #d29a45; outline-offset: 5px; border-radius: 4px; }
+.isle-settings input[type="range"] {
+  appearance: none;
+  height: 12px;
+  margin: 7px 3px;
+  border-radius: 99px;
+  border: 2px solid #ac6823;
+  background: linear-gradient(#b76c22, #f7d577);
+  box-shadow: inset 0 2px 3px #77441a85, 0 2px #fffaf2;
+}
+.isle-settings input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 40% 30%, #fffacd, #ffce44 38%, #e8840a 75%);
+  border: 2px solid #8a430f;
+  border-radius: 50%;
+  box-shadow: 0 2px 3px #62270663, inset 0 1px 2px #fff5ce;
+}
+
+/* The bulletin alone can be hosted outside the scaled stage. Keep its text
+   scrollable at viewport scale even with a short landscape viewport. */
+@media (max-height: 520px) and (min-width: 570px) {
+  .isle-news[data-reader="true"]:has(article) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 164px;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px 14px;
+  }
+  .isle-news[data-reader="true"] > .isle-stack { grid-area: 1 / 1 / 3 / 2; }
+  .isle-news[data-reader="true"] > select { grid-column: 2; font-size: 14px; padding: 7px; }
+  .isle-news[data-reader="true"] .isle-actions { flex-direction: column; gap: 6px; padding: 0; }
+  .isle-news[data-reader="true"] .isle-actions button { min-width: 124px; min-height: 42px; font-size: 16px; }
+  .isle-news[data-reader="true"] article { padding: 8px 14px; font-size: 16px; }
+  .isle-news[data-reader="true"] .isle-stamp { width: 52px; height: 52px; }
+}
