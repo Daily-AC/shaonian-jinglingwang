@@ -1,0 +1,306 @@
+.w3-daily-layout {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: 20px;
+  padding: 2px 3px 6px;
+  font-size: 17px;
+}
+
+.w3-daily-layout > section:first-child {
+  padding: 12px;
+  gap: 9px;
+}
+
+.w3-daily-art {
+  object-fit: contain;
+  filter: drop-shadow(0 5px 4px #66320d42);
+}
+
+.w3-daily-pedestal {
+  position: relative;
+  width: 220px;
+  height: 204px;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  padding-bottom: 36px;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at center, #ffe08399, transparent 70%);
+}
+
+.w3-daily-pedestal > img:first-child {
+  position: absolute;
+  height: 78px;
+  object-fit: fill;
+  bottom: 0;
+  filter: none;
+}
+
+.w3-daily-pedestal > :last-child { position: relative; }
+
+.w3-daily-control {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 18px 22px;
+  border: 2px solid #efc178;
+  border-radius: 17px;
+  box-shadow: inset 0 2px 8px #e6ad4930;
+  color: var(--kit-ink);
+  background: linear-gradient(#fff4cf, #fffdf6);
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.w3-daily-control h3,
+.w3-daily-control p { margin: 0; }
+.w3-daily-control > button[data-tone="gold"] { min-width: 224px; }
+.w3-daily-control > div:has(progress),
+.w3-daily-stack > div:has(> progress) { justify-content: center; font-size: 18px; font-weight: 800; }
+.w3-daily-layout progress { width: 158px; }
+.w3-daily-stack progress { width: 300px; }
+
+.w3-daily-action-row,
+.w3-daily-egg,
+.w3-daily-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.w3-daily-check input { width: 18px; height: 18px; accent-color: #c66b14; }
+.w3-daily-action-row > button { min-height: 46px; font-size: 17px; }
+
+.w3-daily-details {
+  width: 100%;
+  border-top: 1px solid #d8b57c;
+  padding-top: 9px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.w3-daily-copy {
+  border: 0;
+  background: transparent;
+  color: #824509;
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.w3-daily-details-body { margin-top: 10px; display: grid; gap: 10px; }
+.w3-daily-details-body p { margin: 0; }
+.w3-daily-inline-button,
+.w3-flip-orb {
+  border: 1.5px solid #ba7728;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: linear-gradient(#fff3ad, #fac35a);
+  color: #4e2408;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.w3-daily-inline-button:disabled,
+.w3-flip-orb:disabled {
+  cursor: default;
+  color: #705034;
+  background: #fff7e6;
+  border-color: #dfbf87;
+}
+
+.w3-dragon-orbs,
+.w3-weather-milestones,
+.w3-daily-issues,
+.w3-flip-grid {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  place-items: center;
+}
+
+.w3-dragon-orbs { grid-template-columns: repeat(7, 1fr); }
+.w3-weather-milestones { grid-template-columns: repeat(3, 1fr); font-size: 15px; }
+.w3-daily-issues { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.w3-daily-issues button { width: 100%; padding-inline: 3px; }
+.w3-flip-grid { grid-template-columns: repeat(4, 1fr); }
+.w3-flip-orb { min-width: 82px; }
+
+.w3-dream-meter {
+  width: 92%;
+  position: relative;
+  height: 22px;
+  border: 2px solid #7b4116;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #7799c7 38%, #4cb678 38% 46%, #ffcc38 46% 54%, #4cb678 54% 62%, #7799c7 62%);
+}
+
+.w3-dream-meter span {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 6px;
+  transform: translateX(-50%);
+  background: white;
+  border: 2px solid #412809;
+  border-radius: 5px;
+}
+
+.w3-star-map {
+  width: 100%;
+  max-width: 310px;
+  height: 184px;
+  position: relative;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 40%, #4267a0, #152249);
+  border: 3px solid #c59040;
+}
+
+.w3-star-map svg { display: block; width: 100%; height: 100%; }
+.w3-star-map span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #6081b5;
+  border: 2px solid #c5dafa;
+  box-shadow: 0 0 0 2px #142c58;
+}
+
+.w3-star-map span.is-lit { background: #ffe66e; box-shadow: 0 0 14px #ffe482, 0 0 0 2px #fff6ae; }
+.w3-star-map span.is-next { background: #7cecff; box-shadow: 0 0 14px #7cecff, 0 0 0 3px white; }
+
+.w3-daily-stack {
+  display: grid;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.w3-daily-chests,
+.w3-daily-tasks,
+.w3-daily-vip-tabs { display: grid; gap: 12px; }
+.w3-daily-chests { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.w3-daily-chests > section {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 2px solid #f2c582;
+  background: linear-gradient(#fff2cc, #fffdf8);
+  box-shadow: inset 0 2px 6px #d8912330;
+}
+
+.w3-daily-chests > section[data-ready="true"] { border-color: #d58316; background: #ffe9a6; }
+.w3-daily-chests h3 { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 21px; }
+.w3-daily-chests button { min-height: 42px; min-width: 138px; font-size: 17px; }
+
+.w3-daily-tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 30px; }
+.w3-daily-tasks > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 54px 96px;
+  align-items: center;
+  gap: 6px;
+  color: #734311;
+  min-height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid #dfbd83;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.w3-daily-tasks strong { font-size: 17px; color: var(--kit-ink); text-align: left; }
+.w3-daily-tasks b { color: #2e7345; }
+.w3-daily-tasks button[data-tone] { min-width: 0; min-height: 40px; padding-inline: 9px; font-size: 16px; }
+.w3-daily-vip-tabs { grid-template-columns: repeat(3, 1fr); width: 100%; }
+.w3-daily-vip-tabs button { min-height: 45px; min-width: 0; font-size: 17px; }
+.w3-daily-perks p { margin-top: 4px; font-size: 16px; }
+
+@container (max-width: 840px) {
+  .w3-daily-layout { grid-template-columns: 1fr; }
+  .w3-daily-issues { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .w3-daily-chests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .w3-daily-tasks { grid-template-columns: 1fr; }
+}
+
+.w3-daily-quota {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px 26px;
+  color: #724114;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.w3-daily-quota strong { color: #77410c; }
+.w3-daily-quota[data-quota-blocking] + .w3-daily-stack { gap: 6px; }
+.w3-daily-quota[data-quota-blocking] + .w3-daily-stack .w3-daily-tasks > div { min-height: 44px; }
+.w3-daily-quota[data-quota-blocking] + .w3-daily-layout .w3-daily-pedestal { height: 170px; }
+.w3-daily-quota[data-quota-blocking] + .w3-daily-layout .w3-daily-pedestal > :last-child { max-height: 134px; }
+
+.w3-daily-refill > button {
+  width: fit-content;
+  margin: 0;
+  padding: 7px 16px;
+  border: 1px solid #dcab60;
+  border-radius: 18px;
+  background: #fff1c9;
+}
+
+.w3-daily-details > button,
+.w3-daily-refill > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  cursor: pointer;
+  color: #804506;
+}
+
+.w3-daily-details > button {
+  background: none;
+  min-height: 32px;
+  border: none;
+}
+
+.w3-daily-refill { display: contents; }
+.w3-daily-refill > div { flex-basis: 100%; margin: 0; }
+.w3-daily-control:has([aria-expanded="true"]),
+.w3-daily-quota:has([aria-expanded="true"]) + .w3-daily-layout .w3-daily-control {
+  gap: 8px;
+  padding-block: 10px;
+}
+
+.w3-daily-control:has([aria-expanded="true"]) .w3-daily-details-body {
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.w3-daily-control progress,
+.w3-daily-stack progress {
+  appearance: none;
+  height: 14px;
+  border: 1px solid #bb792b;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.w3-daily-control progress::-webkit-progress-bar,
+.w3-daily-stack progress::-webkit-progress-bar { background: #f0dcb1; box-shadow: inset 0 2px 3px #87400940; }
+.w3-daily-control progress::-webkit-progress-value,
+.w3-daily-stack progress::-webkit-progress-value { background: linear-gradient(#ffef72, #ffa81a 60%, #ed8014); }

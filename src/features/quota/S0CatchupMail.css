@@ -1,0 +1,30 @@
+.w3-catchup {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  color: var(--kit-muted);
+  font-size: 16px;
+  font-weight: 700;
+  padding-bottom: 6px;
+}
+
+.w3-catchup h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 22px;
+  color: var(--kit-ink);
+}
+
+.w3-catchup p { margin: 0; line-height: 1.4; }
+.w3-catchup [data-warning="true"] { color: #953811; }
+.w3-catchup-gifts {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.w3-catchup-gifts section { gap: 6px; padding: 10px; }

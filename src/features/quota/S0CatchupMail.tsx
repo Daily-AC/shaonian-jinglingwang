@@ -1,11 +1,16 @@
 import React from 'react';
 import type { S0CatchupMailPayload } from '../../../shared/protocol.ts';
-import { ItemSpriteIcon, UiIcon, UnifiedModal } from '../../components/FlashChrome.tsx';
-import { HandPaintedIcon } from '../../components/Icons.tsx';
+import { ItemSpriteIcon, UiIcon } from '../../components/FlashChrome.tsx';
+import {
+  V2GameButton,
+  V2ModalFrame,
+  V2PaperCard,
+} from '../../v2/kit/V2SurfaceKit.tsx';
 import { InlineSpinner } from '../../components/InlineSpinner.tsx';
 import { audio } from '../../engine/audio.ts';
 import { formatDoubleGrowthRemaining, formatIslandDate } from './quotaMeta.ts';
 import '../../styles/quota-ghibli.css';
+import './S0CatchupMail.css';
 
 const DEFAULT_FRIENDLY_LETTER = '欢迎回到趣丸岛！这是送给你的冒险补给礼物~';
 const DEFAULT_SAFE_NOTE = '你以前的精灵、珍珠和背包道具全部完整保留，放心冒险吧！';
@@ -226,10 +231,6 @@ export interface S0CatchupMailModalProps {
   onClose: () => void;
 }
 
-/**
- * Full warm illustrated gift-postcard modal wrapped cleanly inside `UnifiedModal`
- * (`modalId="s0_catchup"`, `variant="wood_parchment"`, `width={680}`).
- */
 export const S0CatchupMailModal: React.FC<S0CatchupMailModalProps> = ({
   mail,
   claiming = false,
@@ -259,144 +260,33 @@ export const S0CatchupMailModal: React.FC<S0CatchupMailModalProps> = ({
   );
 
   return (
-    <UnifiedModal
-      modalId="s0_catchup"
-      variant="wood_parchment"
-      width={680}
-      title="精灵邮箱 · 冒险补给礼"
-      icon="mailbox"
-      onClose={onClose}
-      bodyClassName="quota-gh-modal-body"
-      footer={
-        <>
-          <span className="quota-gh-modal-foot-text quota-gh-tabular">
-            每位训练师限领一次
-            {typeof voucherBalance === 'number' ? ` · 现有重置券 ${voucherBalance} 张` : ''}
-          </span>
-          <span className="quota-gh-modal-foot-hint">按 Esc 关闭</span>
-        </>
-      }
-    >
-      <div className="quota-gh-postcard">
-        <div
-          className={`quota-gh-ribbon${mail.claimed ? ' quota-gh-ribbon--claimed' : ''}`}
-          aria-hidden="true"
-        />
-
-        <div className="quota-gh-postcard-inner">
-          <div className="quota-gh-postcard-top">
-            <div className="quota-gh-postcard-head-left">
-              <span
-                className={`quota-gh-postcard-kicker${mail.claimed ? ' quota-gh-postcard-kicker--claimed' : ''}`}
-              >
-                <HandPaintedIcon name={mail.claimed ? 'star' : 'sparkle'} size={14} color="#FFE87A" />
-                <span>{mail.claimed ? '礼物已收入背包' : '协会特别礼物'}</span>
-              </span>
-              <h3 className="quota-gh-postcard-heading">{mail.title}</h3>
-              <div className="quota-gh-postcard-meta quota-gh-tabular">
-                来自：趣丸岛冒险协会 · {formatIslandDate(mail.date, true)}
-              </div>
-            </div>
-
-            <div className="quota-gh-postcard-seal">
-              <WaxSealEmblem claimed={mail.claimed} size={68} />
-            </div>
-          </div>
-
-          <p className="quota-gh-postcard-letter">{warmLetter}</p>
-
-          <div className="quota-gh-gift-grid">
-            <div
-              className={`quota-gh-gift-tile${mail.claimed ? ' quota-gh-gift-tile--claimed' : ''}`}
-            >
-              <div className="quota-gh-gift-pedestal quota-gh-gift-pedestal--gold">
-                <ItemSpriteIcon
-                  itemId="restore_card"
-                  size={54}
-                  glow={!mail.claimed}
-                  alt="活动重置券"
-                />
-                <span className="quota-gh-gift-badge quota-gh-gift-badge--gold quota-gh-tabular">
-                  ×{mail.voucherCount}
-                </span>
-              </div>
-              <div className="quota-gh-gift-copy">
-                <div className="quota-gh-gift-name">活动重置券</div>
-                <div className="quota-gh-gift-desc">用来一键补充活动次数！</div>
-              </div>
-            </div>
-
-            <div
-              className={`quota-gh-gift-tile${mail.claimed ? ' quota-gh-gift-tile--claimed' : ''}`}
-            >
-              <div className="quota-gh-gift-pedestal quota-gh-gift-pedestal--sky">
-                <UiIcon name="blessingStar" size={54} alt="双倍成长祝福" />
-                <span className="quota-gh-gift-badge quota-gh-gift-badge--sky quota-gh-tabular">
-                  ×{mail.doubleGrowthDays}天
-                </span>
-              </div>
-              <div className="quota-gh-gift-copy">
-                <div className="quota-gh-gift-name">双倍成长祝福</div>
-                <div className="quota-gh-gift-desc quota-gh-tabular">
-                  {blessingLeft ? `开启中（${blessingLeft}）` : '领完立刻双倍成长！'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="quota-gh-safe-note">
-            <HandPaintedIcon name="shield" size={19} color="#64D8FF" />
-            <span>{safeNote}</span>
-          </div>
-
-          {statusText && (
-            <div
-              className={`quota-gh-status-toast${isWarnStatus ? ' quota-gh-status-toast--warn' : ''}`}
-              role="status"
-            >
-              <HandPaintedIcon
-                name={isWarnStatus ? 'warningSign' : 'sparkle'}
-                size={16}
-                color={isWarnStatus ? '#FACC15' : '#FFE14D'}
-              />
-              <span>{statusText}</span>
-            </div>
-          )}
-
-          <div className="quota-gh-postcard-cta-row">
-            {mail.claimed ? (
-              <>
-                <div className="quota-gh-claimed-stamp" role="status">
-                  <span>已领完 ✓</span>
-                </div>
-                <button
-                  type="button"
-                  className="quota-gh-done-close-btn"
-                  onClick={() => {
-                    audio.playSfx('uiClose');
-                    onClose();
-                  }}
-                >
-                  去冒险！
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="quota-gh-claim-btn"
-                disabled={claiming}
-                onClick={() => {
-                  audio.playSfx('cardSnap');
-                  void onClaim();
-                }}
-              >
-                {claiming ? <InlineSpinner size={14} tone="ink" /> : <GiftBoxEmblem size={24} />}
-                <span>{claiming ? '正在放进背包...' : '一键领取礼物！'}</span>
-              </button>
-            )}
-          </div>
+    <V2ModalFrame modalId="s0_catchup" heading="冒险补给礼" width={820} height={572} onClose={onClose}
+      subtitle={`来自趣丸岛冒险协会 · ${formatIslandDate(mail.date, true)}`}>
+      <div className="w3-catchup">
+        <h3><WaxSealEmblem claimed={mail.claimed} size={42} />{mail.title}</h3>
+        <p>{warmLetter}</p>
+        <div className="w3-catchup-gifts">
+          <V2PaperCard heading={`活动重置券 ×${mail.voucherCount}`}
+            illustration={<ItemSpriteIcon itemId="restore_card" size={86} alt="活动重置券" />}
+            meta={[typeof voucherBalance === 'number' ? `现有 ${voucherBalance} 张` : '补充活动次数']} />
+          <V2PaperCard heading={`双倍成长 · ${mail.doubleGrowthDays} 天`}
+            illustration={<UiIcon name="blessingStar" size={86} alt="双倍成长祝福" />}
+            meta={[mail.claimed ? blessingLeft || '祝福已结束' : '领取后立即生效']} />
         </div>
+        <p>{safeNote}</p>
+        {statusText && <p role="status" data-warning={isWarnStatus}>{statusText}</p>}
+        {mail.claimed ? (
+          <V2GameButton onClick={() => {
+            audio.playSfx('uiClose');
+            onClose();
+          }}>已领取 · 去冒险！</V2GameButton>
+        ) : (
+          <V2GameButton disabled={claiming} onClick={() => {
+            audio.playSfx('cardSnap');
+            void onClaim();
+          }}>{claiming ? '正在放进背包…' : '一键领取礼物！'}</V2GameButton>
+        )}
       </div>
-    </UnifiedModal>
+    </V2ModalFrame>
   );
 };
