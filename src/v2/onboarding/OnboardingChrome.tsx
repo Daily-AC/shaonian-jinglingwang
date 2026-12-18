@@ -84,7 +84,6 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
       localCtrlRef.current = null;
       if (hallControllerRef) hallControllerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

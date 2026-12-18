@@ -221,7 +221,6 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
       pixiCtrlRef.current?.destroy();
       pixiCtrlRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

@@ -192,7 +192,6 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       controllerRef.current?.destroy();
       controllerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Push progress & status into PixiJS controller smoothly

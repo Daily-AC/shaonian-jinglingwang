@@ -586,7 +586,6 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       stageCtrlRef.current?.destroy();
       stageCtrlRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerGender, playerName]);
 
   // Load-Before-Switch seamless map updates without remounting PixiJS
