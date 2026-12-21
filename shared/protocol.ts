@@ -884,9 +884,12 @@ function validateV4Extension(v4: unknown): string | null {
 
   if (v4.island !== undefined) {
     if (!isPlainRecord(v4.island)) return '环岛巡礼存档无效';
-    const limits = { day: 1000000, week: 1000000, tree: 3, stars: 1, dream: 3, digs: 3, bounty: 1, fossils: 9999, awakened: 4095 };
+    const limits = { day: 1000000, week: 1000000, tree: 3, stars: 1, dream: 1002, digs: 3, bounty: 1, fossils: 9999, awakened: 4095 };
     for (const [key, max] of Object.entries(limits)) {
       if (!isIntInRange(v4.island[key], 0, max)) return '环岛巡礼进度越界';
+    }
+    if (v4.island.dreamBonus !== undefined && !isIntInRange(v4.island.dreamBonus, 0, 999)) {
+      return '环岛巡礼进度越界';
     }
   }
   if (v4.ver !== undefined && !isIntInRange(v4.ver, 0, 65535)) return 'v4 版本号数值越界';

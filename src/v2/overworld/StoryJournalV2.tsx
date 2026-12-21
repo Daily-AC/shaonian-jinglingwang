@@ -320,7 +320,7 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
               {/* Bottom Rewards & Cleanly Separated Action Pair */}
               <div className="v2-sb-footer">
                 <div className="v2-sb-rewards" aria-label="本集奖励">
-                  {pearlsReward > 0 && (
+                  {episode.playable && pearlsReward > 0 && (
                     <span className="v2-sb-reward-item">
                       <img
                         src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
@@ -331,7 +331,7 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
                       <span>{pearlsReward.toLocaleString()}</span>
                     </span>
                   )}
-                  {stampsReward > 0 && (
+                  {episode.playable && stampsReward > 0 && (
                     <span className="v2-sb-reward-item">
                       <img
                         src={assetUrl('./assets/v2/overworld/icon_stamp_reward.png')}
@@ -342,9 +342,9 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
                       <span>×{stampsReward}</span>
                     </span>
                   )}
-                  {pearlsReward === 0 && stampsReward === 0 && (
+                  {(!episode.playable || (pearlsReward === 0 && stampsReward === 0)) && (
                     <span className="v2-sb-reward-tag">
-                      {episode.playable ? '主线推进' : '抢先预览'}
+                      {episode.playable ? '主线推进' : '抢先预览 · 开放后可领奖'}
                     </span>
                   )}
                 </div>

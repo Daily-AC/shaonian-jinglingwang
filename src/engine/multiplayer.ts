@@ -89,6 +89,31 @@ export interface RemoteMotionEvent {
   receivedAt: number;
 }
 
+export const WS_ONLINE_GUARD_DELAY_MS = 8_000;
+export const WS_OFFLINE_GUARD_DELAY_MS = 3_000;
+export const WS_RESUME_SILENT_GRACE_MS = 12_000;
+
+/**
+ * Computes how long to wait before escalating a WS / network outage to the
+ * blocking reconnect dialog. Returns `null` while the page is backgrounded so
+ * mobile sleep/app-switching never trips the blocking modal off-screen.
+ */
+export function computeReconnectGuardDelayMs(params: {
+  linkDown: boolean;
+  pageHidden: boolean;
+  browserOnline: boolean;
+  nowMs: number;
+  resumeGraceUntilMs: number;
+}): number | null {
+  if (!params.linkDown || params.pageHidden) return null;
+  if (!params.browserOnline) return WS_OFFLINE_GUARD_DELAY_MS;
+  const remainingGrace = params.resumeGraceUntilMs - params.nowMs;
+  if (remainingGrace > 0) {
+    return Math.max(WS_ONLINE_GUARD_DELAY_MS, remainingGrace);
+  }
+  return WS_ONLINE_GUARD_DELAY_MS;
+}
+
 const BACKOFF_SCHEDULE_MS = [1000, 2000, 4000, 8000] as const;
 export const MOVE_THROTTLE_MS = 65;
 export const STOP_DEBOUNCE_MS = 90;
@@ -784,10 +809,25 @@ export class WorldMultiplayerClient {
     }, delayMs);
   }
 
-  /** 网络恢复或玩家手动点击重连时跳过退避计时立刻重连 */
-  reconnectNow(): void {
-    if (this.intentionalClose || this.status === 'evicted' || !this.currentJoin) return;
-    if (this.status === 'connected' || this.status === 'connecting') return;
+  /** 网络恢复、切回前台或玩家手动点击重连时跳过退避计时立刻重连 */
+  reconnectNow(opts?: { forceStale?: boolean }): void {
+    if (this.intentionalClose || this.status === 'evicted') return;
+    if (!this.currentJoin && !this.currentPresence) return;
+    if (this.status === 'connected' && this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.status === 'connecting') {
+      if (!opts?.forceStale) return;
+      // On mobile background->foreground resume, a pre-sleep CONNECTING socket can stall.
+      const stale = this.ws;
+      this.ws = null;
+      if (stale) {
+        try {
+          stale.close(1000, 'RESUME_RETRY');
+        } catch {
+          // ignore
+        }
+      }
+      this.status = 'disconnected';
+    }
     if (this.reconnectTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

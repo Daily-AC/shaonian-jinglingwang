@@ -858,6 +858,9 @@
 .v2-pt-evolve-wrap {
   display: flex;
   justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding-top: 2px;
 }
 
@@ -1505,6 +1508,9 @@
 }
 
 .v2-pt-skill-strip-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
   color: #5b3719;
   font-weight: 700;
 }
@@ -2573,29 +2579,56 @@
 }
 
 .v2-pt-skill-detail {
-  padding: 6px 10px;
+  padding: 7px 12px;
 }
 
 .v2-pt-skill-detail-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
   font-size: 15px;
   color: #3e1f0d;
 }
 
-.v2-pt-skill-detail-head span {
+.v2-pt-skill-detail-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.v2-pt-skill-detail-src {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(43, 154, 243, 0.16);
+  color: #0369a1;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-pt-skill-detail-prio {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe066 0%, #f59e0b 100%);
+  color: #4b2104;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-pt-skill-detail-stats {
   font-size: 12px;
   font-weight: 800;
   color: #b43c08;
+  font-variant-numeric: tabular-nums;
 }
 
 .v2-pt-skill-detail-desc {
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 1.48;
   color: #5b3719;
 }
 
@@ -2686,11 +2719,11 @@
 .v2-pt-toast {
   position: absolute;
   left: 50%;
-  bottom: calc(22px + var(--v2-inset-y, 0px));
+  bottom: calc(22px + var(--v2-inset-y, 0px) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 95;
-  height: 38px;
-  padding: 0 18px;
+  height: 42px;
+  padding: 0 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2747,7 +2780,7 @@
 .v2-pt-toast-txt {
   position: relative;
   z-index: 2;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 900;
   color: #3e1f0d;
   white-space: nowrap;
@@ -2760,4 +2793,111 @@
   height: 36px;
   min-width: 112px;
   z-index: 8;
+}
+
+.v2-pt-deposit-hint {
+  font-size: 11px;
+  font-weight: 800;
+  color: #8f4710;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.v2-pt-st-type-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 86;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 72, 134, 0.28);
+}
+
+.v2-pt-st-type-pop {
+  width: 616px;
+  max-width: calc(100% - 48px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  filter: drop-shadow(0 12px 24px rgba(48, 28, 8, 0.32));
+}
+
+.v2-pt-st-type-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  color: #3e1f0d;
+}
+
+.v2-pt-st-type-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-pt-st-type-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.v2-pt-st-type-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  padding: 4px 2px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #4b260d;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 110ms ease, filter 110ms ease;
+}
+
+.v2-pt-st-type-btn:hover {
+  transform: translateY(-2px);
+  filter: drop-shadow(0 3px 5px rgba(180, 108, 16, 0.35));
+}
+
+.v2-pt-st-type-btn--sel {
+  filter: sepia(0.24) saturate(1.9) hue-rotate(-10deg) drop-shadow(0 0 7px rgba(248, 168, 18, 0.92));
+  transform: translateY(-2px) scale(1.04);
+  color: #8f2d04;
+}
+
+.v2-pt-st-danger-box {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(254, 226, 226, 0.85);
+  border: 1.5px solid #dc2626;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: #7f1d1d;
+  font-size: 14px;
+}
+
+.v2-pt-st-danger-tags {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.v2-pt-st-danger-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fffef5;
+  font-size: 11px;
+  font-weight: 900;
 }

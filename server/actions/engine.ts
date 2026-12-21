@@ -609,7 +609,18 @@ export interface ActionsEngineDeps {
 
 // ==================== Authoritative Actions Engine ====================
 
-import { applyTour, type TourCommand } from '../../src/engine/islandTour.ts';
+import {
+  applyDreamRefill,
+  applyTour,
+  dayAt,
+  DREAM_DAILY_FREE,
+  DREAM_MAX_BONUS,
+  dreamAt,
+  dreamRemaining,
+  progressAt,
+  type TourCommand,
+} from '../../src/engine/islandTour.ts';
+import { canVisit, tourRank } from '../../src/data/exp1World.ts';
 export class AuthoritativeActionsEngine {
   private readonly rawDb: DatabaseSync;
   private readonly quotaStore: QuotaStore;
@@ -2661,12 +2672,85 @@ export class AuthoritativeActionsEngine {
     });
   }
 
-  playIsland(userId:number, slot:0|1|2, version:number, command:TourCommand) {
-    return this.executeTransactional(userId,slot,version,{},({save,nowMs}) => {
-      const result = applyTour(save,command,nowMs);
-      if (!result) throw new ActionError(409,'ISLAND_CLOSED','请核对地点、伙伴和今天的剩余次数。');
-      return result;
-    });
+  playIsland(userId: number, slot: 0 | 1 | 2, version: number, command: TourCommand) {
+    const wantsVoucher = Boolean(command.useVoucher || command.refillDream);
+    return this.executeTransactional(
+      userId,
+      slot,
+      version,
+      { includeQuotaState: wantsVoucher },
+      ({ save, nowMs, nowIso }) => {
+        const dream = dreamAt(nowMs);
+        if (command.refillDream) {
+          if (!command.useVoucher) {
+            throw new ActionError(400, 'INVALID_ISLAND', '请使用活动重置券补充幻梦空间次数哦！');
+          }
+          if (tourRank(save.badges) < 5 || !canVisit(dream.map, save.badges)) {
+            throw new ActionError(409, 'ISLAND_CLOSED', '集齐对应道馆勋章后才能进入当小时红圈城镇哦！');
+          }
+          if (command.map !== dream.map || command.period !== dream.step) {
+            throw new ActionError(409, 'ISLAND_CLOSED', '红圈城镇刚刚切换，请刷新后再使用重置券哦！');
+          }
+          const p = progressAt(save, nowMs);
+          const curBonus = Math.max(0, Math.floor(p.dreamBonus ?? 0));
+          if (p.day !== dayAt(nowMs) || curBonus >= DREAM_MAX_BONUS || p.dream >= DREAM_DAILY_FREE + DREAM_MAX_BONUS) {
+            throw new ActionError(409, 'QUOTA_EXCEEDED', '今日幻梦空间补充次数已达上限，明天再来吧！');
+          }
+          const deducted = this.stmtDeductWalletVouchers.run(1, nowIso, userId, 1);
+          if (Number(deducted.changes) !== 1) {
+            throw new ActionError(409, 'INSUFFICIENT_VOUCHERS', '活动重置券不太够哦（需要 1 张）。');
+          }
+          const refilled = applyDreamRefill(save, command, nowMs);
+          if (!refilled) {
+            throw new ActionError(409, 'ISLAND_CLOSED', '请核对红圈城镇状态后再试。');
+          }
+          return refilled;
+        }
+
+        const isDreamAttempt = save.mapId === command.map && save.mapId === dream.map;
+        let vouchersSpent = 0;
+        if (isDreamAttempt) {
+          const p = progressAt(save, nowMs);
+          if (dreamRemaining(p) <= 0) {
+            if (!command.useVoucher) {
+              throw new ActionError(
+                409,
+                'QUOTA_EXCEEDED',
+                '今日幻梦空间免费次数已用完，可用活动重置券加次或明天零点再来哦！',
+              );
+            }
+            if (
+              tourRank(save.badges) < 5 ||
+              !canVisit(save.mapId, save.badges) ||
+              p.day !== dayAt(nowMs) ||
+              command.period !== dream.step
+            ) {
+              throw new ActionError(409, 'ISLAND_CLOSED', '红圈城镇刚刚切换，请重新进入幻梦空间。');
+            }
+            if (!save.party.some((s) => s.hp > 0)) {
+              throw new ActionError(409, 'PARTY_FAINTED', '先用精灵治疗仪恢复伙伴体力再来挑战吧！');
+            }
+            const curBonus = Math.max(0, Math.floor(p.dreamBonus ?? 0));
+            if (curBonus >= DREAM_MAX_BONUS || p.dream >= DREAM_DAILY_FREE + DREAM_MAX_BONUS) {
+              throw new ActionError(409, 'QUOTA_EXCEEDED', '今日幻梦空间补充次数已达上限，明天再来吧！');
+            }
+            const deducted = this.stmtDeductWalletVouchers.run(1, nowIso, userId, 1);
+            if (Number(deducted.changes) !== 1) {
+              throw new ActionError(409, 'INSUFFICIENT_VOUCHERS', '活动重置券不太够哦（需要 1 张）。');
+            }
+            const refilled = applyDreamRefill(save, command, nowMs);
+            if (!refilled) {
+              throw new ActionError(409, 'ISLAND_CLOSED', '请核对地点、伙伴和今天的剩余次数。');
+            }
+            vouchersSpent = 1;
+          }
+        }
+
+        const result = applyTour(save, command, nowMs);
+        if (!result) throw new ActionError(409, 'ISLAND_CLOSED', '请核对地点、伙伴和今天的剩余次数。');
+        return vouchersSpent > 0 ? { ...result, vouchersSpent } : result;
+      },
+    );
   }
 
   /** 15. POST /api/actions/pet/mega-evolve */

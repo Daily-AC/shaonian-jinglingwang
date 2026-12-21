@@ -1254,6 +1254,8 @@ export interface IslandProgress {
   digs: number;
   bounty: number;
   dream: number;
+  /** 当日通过活动重置券补充的红圈幻梦空间额外次数（跨日零点自动清零，仅服务端权威写入） */
+  dreamBonus?: number;
   week: number;
   fossils: number;
   awakened: number;

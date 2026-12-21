@@ -35,7 +35,7 @@ import {
 } from '../../data/sprites.ts';
 import { V3_BONUS_SHINY_PATCH } from '../../data/spritesV3Imported.ts';
 import { ALL_TYPES, getTypeEffectiveness, TYPE_META } from '../../data/typeChart.ts';
-import { ITEMS } from '../../data/world.ts';
+import { COMBO_BONUSES, ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import { isSpriteShiny } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
@@ -53,7 +53,7 @@ import {
 } from '../runtime/v2SaveKernel.ts';
 import './PokedexV2.css';
 
-export type PokedexV2Tab = 'wiki' | 'archive' | 'helper' | 'milestones';
+export type PokedexV2Tab = 'wiki' | 'archive' | 'helper' | 'milestones' | 'combos';
 
 export interface V2DexMilestone {
   count: number;
@@ -124,7 +124,7 @@ export interface PokedexV2Props {
 type DexScopeMode = 'playable' | 'archive';
 type DexOwnershipFilter = 'all' | 'unowned' | 'shiny';
 type DexTierFilter = 'all' | 'gold' | 'silver' | 'bronze';
-type DexAuxOverlay = null | 'helper' | 'milestones';
+type DexAuxOverlay = null | 'helper' | 'milestones' | 'combos';
 
 interface UnifiedDexEntry {
   key: string;
@@ -478,7 +478,13 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     initialTab === 'archive' ? 'archive' : 'playable',
   );
   const [activeOverlay, setActiveOverlay] = useState<DexAuxOverlay>(() =>
-    initialTab === 'helper' ? 'helper' : initialTab === 'milestones' ? 'milestones' : null,
+    initialTab === 'helper'
+      ? 'helper'
+      : initialTab === 'milestones'
+        ? 'milestones'
+        : initialTab === 'combos'
+          ? 'combos'
+          : null,
   );
 
   // Filter state
@@ -577,6 +583,32 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
   );
   const totalClaimableBadges =
     claimableMilestones.length + (onClaimShinyBonus && claimableShinyDelta > 0 ? 1 : 0);
+
+  const comboSummary = useMemo(() => {
+    const items = COMBO_BONUSES.map((cb) => {
+      const members = cb.memberIds.map((id) => {
+        const sp = SPECIES[id];
+        return {
+          id,
+          name: sp?.name ?? id,
+          owned: ownedSpeciesSet.has(id),
+        };
+      });
+      const ownedMembers = members.filter((m) => m.owned).length;
+      const active = members.length > 0 && ownedMembers === members.length;
+      return {
+        def: cb,
+        members,
+        ownedMembers,
+        missingCount: members.length - ownedMembers,
+        active,
+      };
+    });
+    const activeCount = items.filter((item) => item.active).length;
+    const totalBonusPower = items.reduce((sum, item) => sum + (item.active ? item.def.bonusPower : 0), 0);
+    const maxBonusPower = items.reduce((sum, item) => sum + item.def.bonusPower, 0);
+    return { items, activeCount, totalBonusPower, maxBonusPower };
+  }, [ownedSpeciesSet]);
 
   // Filtered carousel entries (search spans all 462+ entries automatically so any creature is found)
   const filteredEntries = useMemo(() => {
@@ -849,9 +881,11 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
       ? 'helper'
       : activeOverlay === 'milestones'
         ? 'milestones'
-        : scopeMode === 'archive'
-          ? 'archive'
-          : 'wiki';
+        : activeOverlay === 'combos'
+          ? 'combos'
+          : scopeMode === 'archive'
+            ? 'archive'
+            : 'wiki';
 
   const resetFilters = () => {
     audio.playSfx('click');
@@ -957,6 +991,16 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             </div>
 
             <div className="v2-dx-aux-triggers">
+              <DexPill
+                label={`组合羁绊 ${comboSummary.activeCount}/${COMBO_BONUSES.length}`}
+                active={activeOverlay === 'combos'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setTypePopoverOpen(false);
+                  setActiveOverlay((cur) => (cur === 'combos' ? null : 'combos'));
+                }}
+                dataAttr={{ 'data-v2-dex-tab-btn': 'combos' }}
+              />
               <DexPill
                 label="属性克制速查"
                 tone="sky"
@@ -1699,6 +1743,98 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                           : '；属性弱点极少，适合作为队伍联防核心。'}
                       </div>
                     </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Auxiliary Sub-Overlay 3: Combo Bonds Roster (`组合羁绊清单`) */}
+          {activeOverlay === 'combos' && (
+            <div
+              className="v2-dx-sub-scrim"
+              data-v2-dex-overlay="combos"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setActiveOverlay(null);
+              }}
+            >
+              <div className="v2-dx-sub-sheet" style={getSunnyTile9SliceStyle(20, 14)}>
+                <div className="v2-dx-sub-head">
+                  <div className="v2-dx-sub-title-row">
+                    <img
+                      src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
+                      alt=""
+                      className="v2-dx-sub-ic"
+                      aria-hidden="true"
+                    />
+                    <h3>精灵组合羁绊</h3>
+                    <span className="v2-dx-sub-progress">
+                      已激活 <strong>{comboSummary.activeCount}</strong> / {COMBO_BONUSES.length} 组
+                    </span>
+                    <span className="v2-dx-sub-progress v2-dx-combo-total-pill">
+                      总战力加成 <strong>+{comboSummary.totalBonusPower}</strong> / {comboSummary.maxBonusPower}
+                    </span>
+                  </div>
+                  <div className="v2-dx-sub-actions">
+                    <DexPill
+                      label="返回图鉴"
+                      tone="sky"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setActiveOverlay(null);
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="v2-dx-combos-wrap">
+                  <div className="v2-dx-combo-grid">
+                    {comboSummary.items.map(({ def, members, ownedMembers, missingCount, active }) => (
+                      <div
+                        key={def.id}
+                        data-v2-dex-combo={def.id}
+                        data-v2-dex-combo-active={active ? 'true' : 'false'}
+                        className={`v2-dx-combo-card${active ? ' v2-dx-combo-card--active' : ''}`}
+                        style={getSunnyTile9SliceStyle(12, 8)}
+                      >
+                        <div className="v2-dx-combo-head">
+                          <div className="v2-dx-combo-title-group">
+                            <strong>{def.name}</strong>
+                            <span className="v2-dx-combo-power">+{def.bonusPower} 战力</span>
+                          </div>
+                          <span
+                            className={`v2-dx-combo-state${active ? ' v2-dx-combo-state--on' : ''}`}
+                          >
+                            {active ? '已激活' : `差 ${missingCount} 只（${ownedMembers}/${members.length}）`}
+                          </span>
+                        </div>
+                        <p className="v2-dx-combo-desc">{def.description}</p>
+                        <div className="v2-dx-combo-members">
+                          {members.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              className={`v2-dx-combo-member${m.owned ? ' v2-dx-combo-member--owned' : ''}`}
+                              style={getSunnyTile9SliceStyle(8, 5)}
+                              onClick={() => jumpToSpeciesId(m.id)}
+                            >
+                              <img
+                                src={assetUrl(getSpriteAssetPath(m.id, false))}
+                                alt={m.name}
+                                className={`v2-dx-combo-sprite${m.owned ? '' : ' v2-dx-combo-sprite--missing'}`}
+                                onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                              />
+                              <span className="v2-dx-combo-member-name">{m.name}</span>
+                              <span
+                                className={`v2-dx-combo-member-tag${m.owned ? ' v2-dx-combo-member-tag--owned' : ''}`}
+                              >
+                                {m.owned ? '已拥有' : '未拥有'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>

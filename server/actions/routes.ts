@@ -528,13 +528,20 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
         case '/api/actions/island': {
           const map = sanitizeMapId(body.map);
           const { expectedVersion, slotIndex } = base;
+          const useVoucher = parseOptionalBoolean(body.useVoucher, '重置券选项');
+          const refillDream = parseOptionalBoolean(body.refillDream, '补充次数选项');
           if (!map || !expectedVersion || typeof body.period !== 'number' || !Number.isSafeInteger(body.period) ||
               (body.uid !== undefined && (typeof body.uid !== 'string' || body.uid.length>128)) ||
               (body.sequence !== undefined && (typeof body.sequence !== 'string' || !/^[012]{4}$/.test(body.sequence)))) {
             throw new ActionError(400,'INVALID_ISLAND','请重新进入环岛巡礼。');
           }
           sendJson(res,200,engine.playIsland(user.id,slotIndex,expectedVersion,{
-            map,period:body.period,uid:body.uid,sequence:body.sequence,
+            map,
+            period:body.period,
+            uid:body.uid,
+            sequence:body.sequence,
+            ...(useVoucher !== undefined ? { useVoucher } : {}),
+            ...(refillDream !== undefined ? { refillDream } : {}),
           }));
           return true;
         }

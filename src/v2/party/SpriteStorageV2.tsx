@@ -14,6 +14,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType, SpriteInstance } from '../../data/types.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import { ALL_TYPES, TYPE_META } from '../../data/typeChart.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   calcPetCp,
@@ -34,6 +35,7 @@ import {
 } from '../postbattle/OpticalSprite.tsx';
 import {
   cloneV2Save,
+  evaluateReleaseProtection,
   getV2CostumeBonus,
   getV2PetName,
   resolveV2PedestalPath,
@@ -66,18 +68,13 @@ const QUICK_ELEMENTS: ReadonlyArray<ElementType | 'ALL'> = [
   '斗',
   '龙',
   '鬼',
-  '钢',
 ];
 
 const PAGE_SIZE = 12;
 
+// 默认防误放保护：Lv.100 满级精灵受保护 / 五品异色受保护（仅详情区高危确认后可解锁）；伴生主宠永久不可放生
 function getReleaseProtectionReason(inst: SpriteInstance): string | null {
-  if (inst.isStarter) return '伴生主宠受保护，不可放生';
-  if (inst.level >= MAX_LEVEL) return 'Lv.100 满级精灵受保护，不可放生';
-  if (inst.crownGrade >= 5 || isSpriteShiny(inst)) {
-    return '五品异色珍稀精灵受保护，不可放生';
-  }
-  return null;
+  return evaluateReleaseProtection(inst).reason;
 }
 
 export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
@@ -89,10 +86,14 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<ElementType | 'ALL'>('ALL');
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [sortBy, setSortBy] = useState<StorageSortKey>('level_desc');
   const [releaseMode, setReleaseMode] = useState(false);
   const [bulkReleaseUids, setBulkReleaseUids] = useState<string[]>([]);
-  const [pendingRelease, setPendingRelease] = useState<SpriteInstance | null>(null);
+  const [pendingRelease, setPendingRelease] = useState<{
+    inst: SpriteInstance;
+    unlocked: boolean;
+  } | null>(null);
   const [pendingBulkRelease, setPendingBulkRelease] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -126,6 +127,8 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
         setPendingRelease(null);
       } else if (pendingBulkRelease) {
         setPendingBulkRelease(false);
+      } else if (typePickerOpen) {
+        setTypePickerOpen(false);
       } else {
         onClose();
       }
@@ -270,11 +273,18 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
   };
 
   const confirmRelease = () => {
-    const requested = pendingRelease ? [pendingRelease.uid] : bulkReleaseUids;
-    const targets = new Set(requested.filter((uid) => {
-      const current = save.storage.find(s => s.uid === uid);
-      return current && !getReleaseProtectionReason(current);
-    }));
+    const single = pendingRelease;
+    const allowUnlockSingle = Boolean(single?.unlocked);
+    const requested = single ? [single.inst.uid] : bulkReleaseUids;
+    const targets = new Set(
+      requested.filter((uid) => {
+        const current = save.storage.find((s) => s.uid === uid);
+        if (!current) return false;
+        const prot = evaluateReleaseProtection(current);
+        if (!prot.protected) return true;
+        return Boolean(single && allowUnlockSingle && prot.unlockable && !current.isStarter);
+      }),
+    );
     setPendingBulkRelease(false);
     setPendingRelease(null);
     if (targets.size === 0) {
@@ -284,21 +294,31 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     }
 
     onUpdateSave((prev) => {
-      const storage = prev.storage.filter(s => !targets.has(s.uid) || getReleaseProtectionReason(s));
+      const storage = prev.storage.filter((s) => {
+        if (!targets.has(s.uid)) return true;
+        const prot = evaluateReleaseProtection(s);
+        if (!prot.protected) return false;
+        if (single && allowUnlockSingle && s.uid === single.inst.uid && prot.unlockable && !s.isStarter) {
+          return false;
+        }
+        return true;
+      });
       const removed = prev.storage.length - storage.length;
       if (removed <= 0) return prev;
       const next = cloneV2Save({ ...prev, storage });
       next.v3 = { ...next.v3, releasedCount: (next.v3.releasedCount ?? 0) + removed };
       return next;
     });
-    if (!pendingRelease) {
+    if (!single) {
       setBulkReleaseUids([]);
       setReleaseMode(false);
     }
     audio.playSfx('click');
-    onToast(pendingRelease
-      ? `已温柔放生「${getV2PetName(pendingRelease)}」，愿它在野外自由成长。`
-      : `已放生 ${targets.size} 只仓库精灵。`);
+    onToast(
+      single
+        ? `已温柔放生「${getV2PetName(single.inst)}」，愿它在野外自由成长。`
+        : `已放生 ${targets.size} 只仓库精灵。`,
+    );
   };
 
   const targetSwapPartyPet = save.party[safePartyIdx] ?? null;
@@ -526,10 +546,12 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                 <button
                   key={el}
                   type="button"
+                  data-v2-storage-type={el}
                   className={`v2-pt-chip${typeFilter === el ? ' v2-pt-chip--active' : ''}`}
                   onClick={() => {
                     audio.playSfx('click');
                     setTypeFilter(el);
+                    setTypePickerOpen(false);
                     setPage(1);
                   }}
                 >
@@ -553,6 +575,38 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   <span className="v2-pt-chip-txt">{el === 'ALL' ? '全部' : el}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                data-v2-storage-type-picker="true"
+                className={`v2-pt-chip v2-pt-chip--sky${typePickerOpen || (typeFilter !== 'ALL' && !QUICK_ELEMENTS.includes(typeFilter)) ? ' v2-pt-chip--active' : ''}`}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setTypePickerOpen((v) => !v);
+                }}
+              >
+                <span className="v2-pt-chip-art" aria-hidden="true">
+                  <img
+                    src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                    alt=""
+                    className="v2-pt-chip-cap"
+                  />
+                  <img
+                    src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                    alt=""
+                    className="v2-pt-chip-mid"
+                  />
+                  <img
+                    src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                    alt=""
+                    className="v2-pt-chip-cap"
+                  />
+                </span>
+                <span className="v2-pt-chip-txt">
+                  {typeFilter !== 'ALL' && !QUICK_ELEMENTS.includes(typeFilter)
+                    ? `系别: ${typeFilter} ▾`
+                    : '全部系别 ▾'}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -692,7 +746,8 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   const shiny = isSpriteShiny(inst);
                   const stats = calcStats(inst, costumeBonus);
                   const cp = calcPetCp(inst, costumeBonus);
-                  const protectReason = getReleaseProtectionReason(inst);
+                  const protection = evaluateReleaseProtection(inst);
+                  const protectReason = protection.reason;
 
                   return (
                     <div className="v2-pt-st-insp-inner">
@@ -776,26 +831,45 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                                 onClick={() => handleSwapWithPartySlot(inst.uid, safePartyIdx)}
                               />
                             )}
-                            {protectReason ? (
-                              <>
-                                <ActionPlateButton
-                                  tone="crimson"
-                                  size="sm"
-                                  label="受保护不可放生"
-                                  disabled={true}
-                                  dataAttrs={{ 'data-v2-storage-release-locked': 'true' }}
-                                  onClick={() => {}}
-                                />
-                                <div className="v2-pt-st-protect-warn" role="status">
-                                  {protectReason}
-                                </div>
-                              </>
+                            {protection.protected ? (
+                              protection.unlockable ? (
+                                <>
+                                  <ActionPlateButton
+                                    tone="crimson"
+                                    size="sm"
+                                    label="解锁放生"
+                                    dataAttrs={{ 'data-v2-storage-unlock-release': 'true' }}
+                                    onClick={() => {
+                                      audio.playSfx('click');
+                                      setPendingRelease({ inst, unlocked: true });
+                                    }}
+                                  />
+                                  <div className="v2-pt-st-protect-warn" role="status">
+                                    {protectReason}
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <ActionPlateButton
+                                    tone="crimson"
+                                    size="sm"
+                                    label="受保护不可放生"
+                                    disabled={true}
+                                    dataAttrs={{ 'data-v2-storage-release-locked': 'true' }}
+                                    onClick={() => {}}
+                                  />
+                                  <div className="v2-pt-st-protect-warn" role="status">
+                                    {protectReason}
+                                  </div>
+                                </>
+                              )
                             ) : (
                               <ActionPlateButton
                                 tone="crimson"
                                 size="sm"
                                 label="放生精灵"
-                                onClick={() => setPendingRelease(inst)}
+                                dataAttrs={{ 'data-v2-storage-release': 'true' }}
+                                onClick={() => setPendingRelease({ inst, unlocked: false })}
                               />
                             )}
                           </>
@@ -821,50 +895,152 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
         </div>
       </div>
 
-      {/* Painted Release Confirmation Dialog */}
-      {(pendingRelease || pendingBulkRelease) && (
+      {/* Full 17-Type Filter Popover (aligned with PokedexV2, zero raw <select>) */}
+      {typePickerOpen && (
         <div
-          className="v2-pt-confirm-backdrop"
-          role="alertdialog"
-          aria-modal="true"
-          aria-label="确认放生精灵"
+          className="v2-pt-st-type-scrim"
+          data-v2-storage-type-popover="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTypePickerOpen(false);
+          }}
         >
-          <div className="v2-pt-confirm-shell">
-            <div className="v2-pt-confirm-ribbon" aria-hidden="true">
-              <img
-                src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
-                alt=""
-                className="v2-pt-confirm-ribbon-img"
-              />
-              <h3 className="v2-pt-confirm-title">确认放生精灵？</h3>
-            </div>
-            <div className="v2-pt-confirm-card" style={getSunnyTile9SliceStyle(18, 14)}>
-              <p className="v2-pt-confirm-body">
-                {pendingRelease
-                  ? `放生后「${getV2PetName(pendingRelease)}」（Lv.${pendingRelease.level}）将回归野外且不可撤销，确定放生吗？`
-                  : `确定要将选中的 ${bulkReleaseUids.length} 只仓库精灵放生回归野外吗？此操作不可撤销。`}
-              </p>
-              <div className="v2-pt-confirm-actions">
-                <ActionPlateButton
-                  tone="sapphire"
-                  size="sm"
-                  label="再留一会"
+          <div
+            className="v2-pt-st-type-pop"
+            style={getSunnyTile9SliceStyle(16, 12)}
+            role="dialog"
+            aria-label="选择仓库精灵系别"
+          >
+            <div className="v2-pt-st-type-head">
+              <strong>选择精灵系别（全部 {ALL_TYPES.length} 系）</strong>
+              <div className="v2-pt-st-type-actions">
+                <button
+                  type="button"
+                  className={`v2-pt-chip${typeFilter === 'ALL' ? ' v2-pt-chip--active' : ''}`}
                   onClick={() => {
-                    setPendingRelease(null);
-                    setPendingBulkRelease(false);
+                    audio.playSfx('click');
+                    setTypeFilter('ALL');
+                    setTypePickerOpen(false);
+                    setPage(1);
                   }}
-                />
-                <ActionPlateButton
-                  tone="crimson"
-                  size="sm"
-                  label="确认放生"
-                  onClick={confirmRelease}
-                />
+                >
+                  <span className="v2-pt-chip-art" aria-hidden="true">
+                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
+                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
+                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
+                  </span>
+                  <span className="v2-pt-chip-txt">显示全系</span>
+                </button>
+                <button
+                  type="button"
+                  className="v2-pt-chip v2-pt-chip--sky"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setTypePickerOpen(false);
+                  }}
+                >
+                  <span className="v2-pt-chip-art" aria-hidden="true">
+                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
+                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
+                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
+                  </span>
+                  <span className="v2-pt-chip-txt">收起</span>
+                </button>
               </div>
+            </div>
+            <div className="v2-pt-st-type-grid">
+              {ALL_TYPES.map((el) => (
+                <button
+                  key={el}
+                  type="button"
+                  data-v2-storage-pop-type={el}
+                  className={`v2-pt-st-type-btn${typeFilter === el ? ' v2-pt-st-type-btn--sel' : ''}`}
+                  style={getSunnyTile9SliceStyle(8, 5)}
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setTypeFilter(el);
+                    setTypePickerOpen(false);
+                    setPage(1);
+                  }}
+                >
+                  <ElementOrbBadge element={el} size={26} />
+                  <span>{TYPE_META[el].fullName}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
       )}
+
+      {/* Painted Release Confirmation Dialog */}
+      {(pendingRelease || pendingBulkRelease) && (() => {
+        const isHighRiskUnlock = Boolean(pendingRelease?.unlocked);
+        const relInst = pendingRelease?.inst ?? null;
+        const relProt = relInst ? evaluateReleaseProtection(relInst) : null;
+        return (
+          <div
+            className="v2-pt-confirm-backdrop"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={isHighRiskUnlock ? '高危确认：解锁放生受保护精灵' : '确认放生精灵'}
+            data-v2-storage-confirm-dialog={isHighRiskUnlock ? 'unlock' : 'normal'}
+          >
+            <div className="v2-pt-confirm-shell">
+              <div className="v2-pt-confirm-ribbon" aria-hidden="true">
+                <img
+                  src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
+                  alt=""
+                  className="v2-pt-confirm-ribbon-img"
+                />
+                <h3 className="v2-pt-confirm-title">
+                  {isHighRiskUnlock ? '高危确认 · 解锁放生' : '确认放生精灵？'}
+                </h3>
+              </div>
+              <div className="v2-pt-confirm-card" style={getSunnyTile9SliceStyle(18, 14)}>
+                {isHighRiskUnlock && relInst && relProt && (
+                  <div className="v2-pt-st-danger-box">
+                    <div className="v2-pt-st-danger-tags">
+                      {relProt.tags.map((tag) => (
+                        <span key={tag} className="v2-pt-st-danger-tag">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                    <strong>
+                      {getV2PetName(relInst)} · Lv.{relInst.level} · {relInst.crownGrade}品
+                      {isSpriteShiny(relInst) ? '（异色）' : ''}
+                    </strong>
+                  </div>
+                )}
+                <p className="v2-pt-confirm-body">
+                  {isHighRiskUnlock && relInst
+                    ? `你正在解锁放生珍稀/满级精灵「${getV2PetName(relInst)}」（Lv.${relInst.level}${isSpriteShiny(relInst) ? ' · 五品异色' : ''}）。放生后将永久消失且无法找回，请再次确认！`
+                    : relInst
+                      ? `放生后「${getV2PetName(relInst)}」（Lv.${relInst.level}）将回归野外且不可撤销，确定放生吗？`
+                      : `确定要将选中的 ${bulkReleaseUids.length} 只仓库精灵放生回归野外吗？此操作不可撤销。`}
+                </p>
+                <div className="v2-pt-confirm-actions">
+                  <ActionPlateButton
+                    tone="sapphire"
+                    size="sm"
+                    label="再留一会"
+                    onClick={() => {
+                      setPendingRelease(null);
+                      setPendingBulkRelease(false);
+                    }}
+                  />
+                  <ActionPlateButton
+                    tone="crimson"
+                    size="sm"
+                    label={isHighRiskUnlock ? '确认解锁并放生' : '确认放生'}
+                    dataAttrs={{ 'data-v2-storage-confirm-release': 'true' }}
+                    onClick={confirmRelease}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

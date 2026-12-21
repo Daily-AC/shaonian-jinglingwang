@@ -621,6 +621,9 @@ function extractTrainerMetrics(
   };
 }
 
+/** Materialized CP formula version for `leaderboard_scores` (bump whenever `calcTrainerCp` changes). */
+export const LEADERBOARD_CP_FORMULA_VERSION = 2;
+
 function upsertLeaderboardScoreInDb(
   rawDb: DatabaseSync,
   userId: number,
@@ -638,11 +641,12 @@ function upsertLeaderboardScoreInDb(
     .prepare(
       `
       INSERT INTO leaderboard_scores (
-        user_id, slot_index, save_version, quwan_id, nickname, gender, costume_id, starter_id,
+        user_id, slot_index, save_version, formula_version, quwan_id, nickname, gender, costume_id, starter_id,
         badge_count, caught_count, total_power, dream_tower_floor, honor_points, honor_level, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, slot_index) DO UPDATE SET
         save_version = excluded.save_version,
+        formula_version = excluded.formula_version,
         quwan_id = excluded.quwan_id,
         nickname = excluded.nickname,
         gender = excluded.gender,
@@ -661,6 +665,7 @@ function upsertLeaderboardScoreInDb(
       userId,
       slotIndex,
       saveVersion,
+      LEADERBOARD_CP_FORMULA_VERSION,
       quwanId,
       metrics.nickname,
       metrics.gender === 'F' ? 'F' : 'M',
@@ -1293,6 +1298,7 @@ export class AppDatabase {
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         slot_index INTEGER NOT NULL CHECK (slot_index IN (0, 1, 2)),
         save_version INTEGER NOT NULL DEFAULT 0,
+        formula_version INTEGER NOT NULL DEFAULT 1,
         quwan_id TEXT NOT NULL,
         nickname TEXT NOT NULL,
         gender TEXT NOT NULL CHECK (gender IN ('M', 'F')),
@@ -1556,6 +1562,12 @@ export class AppDatabase {
     initQuotaSchema(this.db);
     initOpsSchema(this.db);
 
+    // Idempotent online migration for leaderboard_scores.formula_version (CP formula bumps)
+    const lbScoreCols = this.db.prepare('PRAGMA table_info(leaderboard_scores)').all() as Array<{ name: string }>;
+    if (!lbScoreCols.some((c) => c.name === 'formula_version')) {
+      this.db.exec('ALTER TABLE leaderboard_scores ADD COLUMN formula_version INTEGER NOT NULL DEFAULT 1');
+    }
+
     // Idempotent batched startup backfill for materialized leaderboard_scores (never mutates saves).
     this.backfillLeaderboardScores();
   }
@@ -1610,7 +1622,7 @@ export class AppDatabase {
         ON l.user_id = s.user_id AND l.slot_index = s.slot_index
       WHERE s.slot_index IN (0, 1, 2)
         AND (s.user_id > ? OR (s.user_id = ? AND s.slot_index > ?))
-        AND (l.user_id IS NULL OR l.save_version != s.version)
+        AND (l.user_id IS NULL OR l.save_version != s.version OR l.formula_version != ?)
       ORDER BY s.user_id ASC, s.slot_index ASC
       LIMIT ?
     `);
@@ -1622,6 +1634,7 @@ export class AppDatabase {
         lastUserId,
         lastUserId,
         lastSlotIndex,
+        LEADERBOARD_CP_FORMULA_VERSION,
         LEADERBOARD_BACKFILL_BATCH_SIZE,
       ) as Array<{
         user_id: number;

@@ -672,3 +672,47 @@ export function createV2ActiveSave(): V2SaveState {
 
   return base;
 }
+
+export interface ReleaseProtectionInfo {
+  protected: boolean;
+  unlockable: boolean;
+  kind: 'starter' | 'max_level' | 'shiny_or_five_crown' | null;
+  reason: string | null;
+  tags: string[];
+}
+
+/**
+ * Evaluates release-protection policy for a storage sprite (#96):
+ * - Starter companions (`isStarter`) are permanently non-releasable.
+ * - Lv.100 and 5-crown / shiny sprites stay protected by default (and skipped in bulk release),
+ *   but may be explicitly unlocked via a high-risk confirmation modal in the storage inspector.
+ */
+export function evaluateReleaseProtection(inst: SpriteInstance): ReleaseProtectionInfo {
+  if (inst.isStarter) {
+    return {
+      protected: true,
+      unlockable: false,
+      kind: 'starter',
+      reason: '伴生主宠受保护，不可放生',
+      tags: ['伴生主宠'],
+    };
+  }
+  const isMaxLv = inst.level >= MAX_LEVEL;
+  const isRareShiny = inst.crownGrade >= 5 || isSpriteShiny(inst);
+  if (isMaxLv || isRareShiny) {
+    const tags: string[] = [];
+    if (isMaxLv) tags.push('Lv.100 满级');
+    if (isSpriteShiny(inst)) tags.push('五品异色');
+    else if (inst.crownGrade >= 5) tags.push('五品皇冠');
+    return {
+      protected: true,
+      unlockable: true,
+      kind: isMaxLv ? 'max_level' : 'shiny_or_five_crown',
+      reason: isMaxLv
+        ? 'Lv.100 满级精灵受保护（可在详情解锁放生）'
+        : '五品异色珍稀精灵受保护（可在详情解锁放生）',
+      tags,
+    };
+  }
+  return { protected: false, unlockable: false, kind: null, reason: null, tags: [] };
+}

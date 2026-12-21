@@ -224,9 +224,10 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
     };
   }, [refresh]);
 
-  // Display-only 1-second countdown ticker; automatically refetches from server on midnight rollover.
+  // Display-only 1-second countdown ticker; automatically refetches from server on midnight rollover
+  // and immediately re-syncs displayNowMs when returning from background (keeps top-of-hour Dream town synced).
   useEffect(() => {
-    const id = setInterval(() => {
+    const syncClockNow = () => {
       const clientNow = Date.now();
       const anchor = anchorRef.current;
       if (anchor) {
@@ -254,9 +255,23 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       setDisplayDate(approx.dateKey);
       setDisplayResetInMs(approx.resetInMs);
       setDisplayNowMs(clientNow);
-    }, 1000);
+    };
 
-    return () => clearInterval(id);
+    const id = setInterval(syncClockNow, 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncClockNow();
+      }
+    };
+    const onPageShow = () => syncClockNow();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onPageShow);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onPageShow);
+    };
   }, [enabled, refresh]);
 
   const stateRef = useRef<QuotaStateResponse | null>(state);

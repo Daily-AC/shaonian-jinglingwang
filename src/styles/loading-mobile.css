@@ -89,6 +89,7 @@
   gap: 8px;
   width: min(calc(100vw - 20px), 440px);
   margin: 0 auto;
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   z-index: 35;
   flex-shrink: 0;
 }

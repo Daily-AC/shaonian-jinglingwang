@@ -28,6 +28,7 @@ import { audio } from '../../engine/audio.ts';
 import {
   calcPetCp,
   calcStats,
+  canStoreInStorage,
   canUseItemOnPet,
   expForLevel,
   getDisplaySpeciesId,
@@ -478,6 +479,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const [evStat, setEvStat] = useState<StatKey>('atk');
   const [targetNature, setTargetNature] = useState<string>('固执Ⅱ');
   const [feedbackPop, setFeedbackPop] = useState<{ seq: number; text: string } | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
 
   const selected = useMemo(
     () => save.party.find((p) => p.uid === selectedUid) ?? save.party[0] ?? null,
@@ -486,6 +488,12 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 
   useEffect(() => {
     audio.playSfx('pageFlip');
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+    };
   }, []);
 
   // Sync pet-specific selections when switching party members
@@ -518,9 +526,14 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   );
 
   const popBadge = (text: string) => {
-    setFeedbackPop({ seq: Date.now(), text });
-    window.setTimeout(() => {
-      setFeedbackPop((cur) => (cur && cur.text === text ? null : cur));
+    const seq = Date.now();
+    setFeedbackPop({ seq, text });
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setFeedbackPop((cur) => (cur && cur.seq === seq ? null : cur));
     }, 1800);
   };
 
@@ -578,6 +591,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const isShowingBaby = hasEarlierStage && dispId === sp.baseStageId;
   const canEvolve = Boolean(sp.evolvesTo && selected.level >= (sp.evolveLevel ?? 999));
   const canMegaEvolve = Boolean(sp.megaTo && selected.level >= 40 && onRequestMegaEvo);
+  const storeCheck = canStoreInStorage(selected, save.party);
   const sixStar = computeV2SixStarChecklist(selected);
   const totalEv = getTotalEvs(selected.evs);
   const ivSum =
@@ -675,6 +689,38 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     audio.playSfx('evolve');
     popBadge(`进化为 ${res.nextName ?? ''}！`);
     onToast(res.message);
+  };
+
+  const handleQuickDeposit = () => {
+    const chk = canStoreInStorage(selected, save.party);
+    if (!chk.ok) {
+      audio.playSfx('errorBuzz');
+      onToast(chk.reason);
+      return;
+    }
+    const curIdx = save.party.findIndex((p) => p.uid === selected.uid);
+    const remainingParty = save.party.filter((p) => p.uid !== selected.uid);
+    const nextSelected =
+      remainingParty[Math.min(Math.max(0, curIdx), remainingParty.length - 1)] ??
+      remainingParty[0] ??
+      null;
+    const targetUid = selected.uid;
+    onUpdateSave((prev) => {
+      const idx = prev.party.findIndex((p) => p.uid === targetUid);
+      if (idx === -1 || prev.party.length <= 1) return prev;
+      const next = cloneV2Save(prev);
+      next.storage.unshift(...next.party.splice(idx, 1));
+      if (next.followUid === targetUid) {
+        next.followUid = next.party[0]?.uid;
+      }
+      return next;
+    });
+    if (nextSelected) {
+      setSelectedUid(nextSelected.uid);
+    }
+    setShowSixStar(false);
+    audio.playSfx('click');
+    onToast(`「${petName}」已放入精灵仓库！`);
   };
 
   // 1-step direct skill add or replace into highlighted slot
@@ -1285,25 +1331,36 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                         </div>
                       </div>
 
-                      {(canEvolve || canMegaEvolve) && (
-                        <div className="v2-pt-evolve-wrap">
-                          {canEvolve && (
-                            <ActionPlateButton
-                              tone="gold"
-                              size="sm"
-                              label={`立即进化 · ${getSpecies(sp.evolvesTo!).name}`}
-                              onClick={handleEvolve}
-                            />
-                          )}
-                          {!canEvolve && canMegaEvolve && sp.megaTo && onRequestMegaEvo && (
-                            <ActionPlateButton
-                              tone="gold"
-                              size="sm"
-                              label={`超进化觉醒 · ${getSpecies(sp.megaTo).name}`}
-                              dataAttrs={{ 'data-v2-mega-evo-btn': 'true' }}
-                              onClick={() => onRequestMegaEvo(selected)}
-                            />
-                          )}
+                      <div className="v2-pt-evolve-wrap">
+                        {canEvolve && (
+                          <ActionPlateButton
+                            tone="gold"
+                            size="sm"
+                            label={`立即进化 · ${getSpecies(sp.evolvesTo!).name}`}
+                            onClick={handleEvolve}
+                          />
+                        )}
+                        {!canEvolve && canMegaEvolve && sp.megaTo && onRequestMegaEvo && (
+                          <ActionPlateButton
+                            tone="gold"
+                            size="sm"
+                            label={`超进化觉醒 · ${getSpecies(sp.megaTo).name}`}
+                            dataAttrs={{ 'data-v2-mega-evo-btn': 'true' }}
+                            onClick={() => onRequestMegaEvo(selected)}
+                          />
+                        )}
+                        <ActionPlateButton
+                          tone="sapphire"
+                          size="sm"
+                          label={storeCheck.ok ? '放入仓库' : '需留 1 只出战'}
+                          disabled={!storeCheck.ok}
+                          dataAttrs={{ 'data-v2-party-deposit': 'true' }}
+                          onClick={handleQuickDeposit}
+                        />
+                      </div>
+                      {!storeCheck.ok && (
+                        <div className="v2-pt-deposit-hint" role="status">
+                          {storeCheck.reason}
                         </div>
                       )}
                     </div>
@@ -1641,6 +1698,13 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                             <div className="v2-pt-skill-strip-main">
                               <ElementOrbBadge element={inspectedSkill.type} size={20} />
                               <strong className="v2-pt-skill-strip-nm">{inspectedSkill.name}</strong>
+                              {Boolean(inspectedSkill.priority && inspectedSkill.priority !== 0) && (
+                                <span className="v2-pt-skill-detail-prio">
+                                  {inspectedSkill.priority! > 0
+                                    ? `先制+${inspectedSkill.priority}`
+                                    : `后制${inspectedSkill.priority}`}
+                                </span>
+                              )}
                               <span className="v2-pt-skill-strip-kv">
                                 {inspectedSkill.category} · 威{inspectedSkill.power > 0 ? inspectedSkill.power : '变化'} · 命
                                 {inspectedSkill.accuracy === 0 || inspectedSkill.accuracy >= 999
@@ -1649,26 +1713,23 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                                 · PP {selected.skillPps[inspectedSkill.id] ?? inspectedSkill.pp}/{inspectedSkill.pp}
                               </span>
                             </div>
-                            <div className="v2-pt-skill-strip-sub">
-                              {inspectedMatchups ? (
-                                <>
-                                  <span className="v2-pt-matchup-strong">
-                                    克制：
-                                    {inspectedMatchups.strongAgainst.length > 0
-                                      ? inspectedMatchups.strongAgainst.slice(0, 5).join('·')
-                                      : '无'}
-                                  </span>
-                                  <span className="v2-pt-matchup-weak">
-                                    微弱：
-                                    {inspectedMatchups.weakAgainst.length > 0
-                                      ? inspectedMatchups.weakAgainst.slice(0, 5).join('·')
-                                      : '无'}
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="v2-pt-skill-strip-desc">{inspectedSkill.description}</span>
-                              )}
-                            </div>
+                            <p className="v2-pt-skill-strip-desc">{inspectedSkill.description}</p>
+                            {inspectedMatchups && (
+                              <div className="v2-pt-skill-strip-sub">
+                                <span className="v2-pt-matchup-strong">
+                                  克制：
+                                  {inspectedMatchups.strongAgainst.length > 0
+                                    ? inspectedMatchups.strongAgainst.slice(0, 5).join('·')
+                                    : '无'}
+                                </span>
+                                <span className="v2-pt-matchup-weak">
+                                  微弱：
+                                  {inspectedMatchups.weakAgainst.length > 0
+                                    ? inspectedMatchups.weakAgainst.slice(0, 5).join('·')
+                                    : '无'}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         )}
 

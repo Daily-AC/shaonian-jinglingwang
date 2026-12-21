@@ -164,15 +164,18 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
     const firstNew = poolIds.find((id) => !sprite.skillIds.includes(id));
     return firstNew ?? poolIds[0] ?? '';
   });
+  const [inspectedSkillId, setInspectedSkillId] = useState<string>(() => {
+    const initEquipped = sprite.skillIds[Math.max(0, Math.min(3, initialSlot))];
+    return initEquipped ?? poolIds[0] ?? '';
+  });
 
   const canSwap = Boolean(selectedPoolId && !sprite.skillIds.includes(selectedPoolId));
-  const previewSkill: SkillDef | null = hoverSkillId
-    ? getSkill(hoverSkillId)
-    : selectedPoolId
-      ? getSkill(selectedPoolId)
-      : sprite.skillIds[activeSlot]
-        ? getSkill(sprite.skillIds[activeSlot]!)
-        : null;
+  const resolvedPreviewId =
+    hoverSkillId ??
+    (inspectedSkillId || sprite.skillIds[activeSlot] || selectedPoolId || poolIds[0] || '');
+  const previewSkill: SkillDef | null = resolvedPreviewId ? getSkill(resolvedPreviewId) : null;
+  const previewEquippedIdx = previewSkill ? sprite.skillIds.indexOf(previewSkill.id) : -1;
+  const previewPpLeft = previewSkill ? (sprite.skillPps[previewSkill.id] ?? previewSkill.pp) : 0;
 
   const executeSwap = (targetSid = selectedPoolId) => {
     if (!targetSid) return;
@@ -192,6 +195,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
     }
     if (nextPps[targetSid] === undefined) nextPps[targetSid] = sk.pp;
     onApplySkills(nextIds, nextPps);
+    setInspectedSkillId(targetSid);
     setPendingRemoveSlot(null);
     audio.playSfx('buff');
     onToast?.(`「${petName}」已装配【${sk.name}】！`);
@@ -211,7 +215,9 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
     }
     const nextIds = sprite.skillIds.filter((_, i) => i !== slot);
     onApplySkills(nextIds, { ...sprite.skillPps });
-    setActiveSlot(Math.max(0, Math.min(slot, nextIds.length - 1)));
+    const nextSlot = Math.max(0, Math.min(slot, nextIds.length - 1));
+    setActiveSlot(nextSlot);
+    if (nextIds[nextSlot]) setInspectedSkillId(nextIds[nextSlot]!);
     setPendingRemoveSlot(null);
     audio.playSfx('click');
     onToast?.(`已卸下【${getSkill(sid).name}】。`);
@@ -331,6 +337,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
                       onClick: () => {
                         audio.playSfx('click');
                         setActiveSlot(slotIdx);
+                        setInspectedSkillId(sid);
                       },
                       onHover: setHoverSkillId,
                       dataAttr: { 'data-v2-awaken-slot': String(slotIdx) },
@@ -381,6 +388,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
                       onClick: () => {
                         audio.playSfx('click');
                         setSelectedPoolId(sid);
+                        setInspectedSkillId(sid);
                       },
                       onHover: setHoverSkillId,
                       dataAttr: { 'data-v2-awaken-pool': sid },
@@ -391,12 +399,31 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
             </div>
 
             {previewSkill && (
-              <div className="v2-pt-skill-detail" style={getSunnyTile9SliceStyle(14, 10)}>
+              <div
+                className="v2-pt-skill-detail"
+                style={getSunnyTile9SliceStyle(14, 10)}
+                data-v2-awaken-detail="true"
+                data-v2-awaken-detail-id={previewSkill.id}
+              >
                 <div className="v2-pt-skill-detail-head">
-                  <strong>{previewSkill.name}</strong>
-                  <span>
+                  <div className="v2-pt-skill-detail-title">
+                    <ElementOrbBadge element={previewSkill.type} size={22} />
+                    <strong>{previewSkill.name}</strong>
+                    <span className="v2-pt-skill-detail-src">
+                      {previewEquippedIdx >= 0 ? `出战第 ${previewEquippedIdx + 1} 招` : '可学技能池'}
+                    </span>
+                    {Boolean(previewSkill.priority && previewSkill.priority !== 0) && (
+                      <span className="v2-pt-skill-detail-prio">
+                        {previewSkill.priority! > 0
+                          ? `先制 +${previewSkill.priority}`
+                          : `后制 ${previewSkill.priority}`}
+                      </span>
+                    )}
+                  </div>
+                  <span className="v2-pt-skill-detail-stats">
                     {previewSkill.type}系 · {previewSkill.category} · 威力{' '}
-                    {previewSkill.power > 0 ? previewSkill.power : '—'} · 命中{' '}
+                    {previewSkill.power > 0 ? previewSkill.power : '—'} · PP {previewPpLeft}/
+                    {previewSkill.pp} · 命中{' '}
                     {previewSkill.accuracy === 0 || previewSkill.accuracy >= 999
                       ? '必中'
                       : `${previewSkill.accuracy}%`}

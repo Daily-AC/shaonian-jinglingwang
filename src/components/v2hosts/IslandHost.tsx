@@ -9,6 +9,8 @@ import {
   applyTour,
   dayAt,
   dreamAt,
+  dreamCap,
+  dreamRemaining,
   progressAt,
   rareAt,
   type TourCommand,
@@ -46,6 +48,8 @@ interface HostProps {
   startDream: (opts: { speciesId: string; level: number; weakenRatio: number }) => void;
   canBattle: () => boolean;
   toast: (s: string) => void;
+  voucherBalance?: number | null;
+  voucherEnabled?: boolean;
 }
 
 const greetings: Record<string, string> = {
@@ -89,15 +93,34 @@ function Gym({ gym, start, won }: { gym: GymDef; start: () => void; won: boolean
 }
 
 export function IslandHost(
-  { save, now, mode, open, actions, update, startGym, startBattle, startDream, canBattle, toast }: HostProps,
+  {
+    save,
+    now,
+    mode,
+    open,
+    actions,
+    update,
+    startGym,
+    startBattle,
+    startDream,
+    canBattle,
+    toast,
+    voucherBalance = null,
+    voucherEnabled = false,
+  }: HostProps,
 ) {
   const root = useRef<HTMLDivElement>(null);
   const processing = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [at] = useState(now);
+  const [dreamRunActive, setDreamRunActive] = useState(false);
+  const runStartNowRef = useRef<number>(now);
+  if (!dreamRunActive) {
+    runStartNowRef.current = now;
+  }
+  const effectiveNow = dreamRunActive ? runStartNowRef.current : now;
   const map = save.mapId;
   const gym = TOUR_GYMS.find((g) => g.mapId === map);
-  const dream = dreamAt(mode ? at : now);
+  const dream = dreamAt(effectiveNow);
   const isDream = mode === 'dream';
   const title = isDream ? '幻梦空间' : gym ? '第 ' + gym.order + ' 馆 · ' + gym.name : ROAD_NAMES[map];
   const close = () => {
@@ -105,20 +128,36 @@ export function IslandHost(
   };
   useV2FocusTrap(root, !!mode);
   useV2EscapeHatch('tour', !!mode, close, 80);
-  useEffect(()=>{
-    if (isDream && map!==dream.map) {
+  useEffect(() => {
+    if (isDream && !dreamRunActive && map !== dream.map) {
       open(null);
       toast('红圈刚刚换了城镇，请从活动大厅重新进入。');
     }
-  },[isDream,map,dream.map,open,toast]);
+  }, [isDream, dreamRunActive, map, dream.map, open, toast]);
   if (!mode) {
+    const prog = progressAt(save, now);
+    const dreamLeft = dreamRemaining(prog);
+    const dreamTotal = dreamCap(prog);
     return (
       <>
-        {dream.map === map && progressAt(save, now).dream < 3 &&
-          <button className='tour-ring' data-town={map} onClick={() => open('dream')}>幻梦空间</button>}
-        {map === 'route18' && progressAt(save, now).week < weekAt(now) &&
+        {dream.map === map && (
+          <button
+            type='button'
+            className={'tour-ring' + (dreamLeft <= 0 ? ' tour-ring--done' : '')}
+            data-town={map}
+            data-dream-remaining={String(dreamLeft)}
+            onClick={() => open('dream')}
+          >
+            <span>幻梦空间</span>
+            <small className='tour-ring-tag'>
+              {dreamLeft > 0 ? `余 ${dreamLeft}/${dreamTotal}` : `今日 ${prog.dream}/${dreamTotal}`}
+            </small>
+          </button>
+        )}
+        {map === 'route18' && prog.week < weekAt(now) &&
           (
             <button
+              type='button'
               className='tour-weekly'
               onClick={() => open('site')}
             >
@@ -127,7 +166,7 @@ export function IslandHost(
             </button>
           )}
         {title && (
-          <button className='tour-beacon' onClick={() => open('site')}>
+          <button type='button' className='tour-beacon' onClick={() => open('site')}>
             {gym && <ElementOrbBadge element={gym.element} size={28} />}
             {title}
           </button>
@@ -135,13 +174,25 @@ export function IslandHost(
       </>
     );
   }
-  if (!title || (isDream && map !== dream.map)) return null;
-  const submit: TourPanel['submit'] = async (uid, sequence) => {
+  if (!title || (isDream && !dreamRunActive && map !== dream.map)) return null;
+  const submit: TourPanel['submit'] = async (uid, sequence, opts) => {
     if (processing.current || (map !== 'route14' && map !== 'route19' && !canBattle())) return null;
+    if (opts?.useVoucher && !actions.enabled) {
+      toast('联网登录后可使用活动重置券补充幻梦空间次数哦！');
+      return null;
+    }
     processing.current = true;
     setBusy(true);
     try {
-      const cmd: TourCommand = { map, uid, sequence, period: isDream ? dream.step : dayAt(at) };
+      const submitNow = now;
+      const liveDream = dreamAt(submitNow);
+      const cmd: TourCommand = {
+        map,
+        uid,
+        sequence,
+        period: isDream ? liveDream.step : dayAt(submitNow),
+        ...(opts?.useVoucher ? { useVoucher: true } : {}),
+      };
       if (actions.enabled) {
         const response = await actions.run((ctx) => actionTour({ ...ctx, ...cmd }));
         return response?.result ?? null;
@@ -149,7 +200,7 @@ export function IslandHost(
       let result: TourResult | null = null;
       update((prev) => {
         const copy = structuredClone(prev);
-        result = applyTour(copy, cmd, now);
+        result = applyTour(copy, cmd, submitNow);
         return result ? copy : prev;
       });
       if (!result) toast('请核对地点、伙伴和今天的剩余次数。');
@@ -187,7 +238,16 @@ export function IslandHost(
         : undefined,
     );
   };
-  const panel = { save, now: at, busy, submit, fight };
+  const panel: TourPanel = {
+    save,
+    now: effectiveNow,
+    busy,
+    submit,
+    fight,
+    voucherBalance,
+    voucherEnabled: actions.enabled && voucherEnabled,
+    onRunActiveChange: setDreamRunActive,
+  };
   return (
     <div className='tour-cover' ref={root} role='dialog' aria-modal='true' aria-label={title}>
       <section className='tour-panel' style={getSunnyTile9SliceStyle(35, 22)}>

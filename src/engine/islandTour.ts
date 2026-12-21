@@ -19,6 +19,8 @@ export const DREAM_TOWNS: MapId[] = [
   'longdong',
 ];
 export const DREAM_MS = 39000;
+export const DREAM_DAILY_FREE = 3;
+export const DREAM_MAX_BONUS = 999;
 export function dreamAt(now: number) {
   const step = Math.floor(now / 3600000);
   return {
@@ -53,6 +55,12 @@ export function constellation(now: number) {
   };
 }
 export const rareAt = (ms: number) => ['xiannvlong', 'caihongma', 'baoshilong', 'shuiyuehu'][weekAt(ms) % 4]!;
+export function dreamCap(p: IslandProgress): number {
+  return DREAM_DAILY_FREE + Math.max(0, Math.floor(p.dreamBonus ?? 0));
+}
+export function dreamRemaining(p: IslandProgress): number {
+  return Math.max(0, dreamCap(p) - p.dream);
+}
 export function progressAt(save: SaveSlot, ms: number): IslandProgress {
   const old = save.v4?.island;
   const day = dayAt(ms);
@@ -82,13 +90,22 @@ function emptyV4(): V4SaveExtension {
   };
 }
 
-export type TourCommand = { map: MapId; period: number; uid?: string; sequence?: string };
+export type TourCommand = {
+  map: MapId;
+  period: number;
+  uid?: string;
+  sequence?: string;
+  useVoucher?: boolean;
+  refillDream?: boolean;
+};
 export type TourResult = {
   message: string;
   species?: string;
   level?: number;
   bounty?: boolean;
   dream?: boolean;
+  dreamRefilled?: boolean;
+  vouchersSpent?: number;
   evolved?: string;
 };
 export const sequenceFor = (i: number) => [i % 3, (i + 1) % 3, (i + 2) % 3, (i + 1) % 3].join('');
@@ -112,8 +129,26 @@ export function roadRemaining(map: MapId, p: IslandProgress, now: number) {
     case 'route22':
       return Infinity;
     default:
-      return 3 - p.dream;
+      return dreamRemaining(p);
   }
+}
+
+/**
+ * Authoritative helper invoked by the server ONLY after atomically deducting 1 activity reset voucher.
+ * Grants +1 daily red-ring Dream Space attempt for the current day without mutating any client-supplied numbers.
+ */
+export function applyDreamRefill(save: SaveSlot, cmd: TourCommand, now: number): TourResult | null {
+  if (tourRank(save.badges) < 5) return null;
+  const dream = dreamAt(now);
+  if (cmd.map !== dream.map || cmd.period !== dream.step) return null;
+  if (!canVisit(dream.map, save.badges)) return null;
+  const p = progressAt(save, now);
+  if (p.day !== dayAt(now)) return null;
+  const nextBonus = Math.max(0, Math.floor(p.dreamBonus ?? 0)) + 1;
+  if (nextBonus > DREAM_MAX_BONUS || p.dream >= DREAM_DAILY_FREE + DREAM_MAX_BONUS) return null;
+  p.dreamBonus = nextBonus;
+  save.v4 = { ...(save.v4 ?? emptyV4()), island: p };
+  return { message: '已消耗 1 张活动重置券，幻梦空间今日次数 +1！', dreamRefilled: true, vouchersSpent: 1 };
 }
 // Operate only on a private transaction copy. No amounts, species or clocks from the client.
 export function applyTour(save: SaveSlot, cmd: TourCommand, now: number): TourResult | null {

@@ -271,7 +271,7 @@
 .v2-dlg-stage {
   position: absolute;
   left: 50%;
-  bottom: calc(18px + var(--v2-inset-y, 0px));
+  bottom: calc(18px + var(--v2-inset-y, 0px) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   width: min(976px, calc(100% - 2 * var(--v2-inset-x, 0px) - 88px));
   height: 138px;

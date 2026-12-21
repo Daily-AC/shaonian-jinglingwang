@@ -166,7 +166,12 @@ import {
   removeSlotFromMemoryStore,
   writeLastSlotPref,
 } from './engine/slotEntryFlow.ts';
-import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
+import {
+  computeReconnectGuardDelayMs,
+  WorldMultiplayerClient,
+  WS_RESUME_SILENT_GRACE_MS,
+  type MultiplayerSnapshot,
+} from './engine/multiplayer.ts';
 import { createTabLock, type TabLockController } from './engine/tabLock.ts';
 import type {
   BlessFriendHomeResponse,
@@ -798,6 +803,12 @@ export default function App() {
   const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
   );
+  const [pageHidden, setPageHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false,
+  );
+  const resumeGraceUntilRef = useRef<number>(0);
+  const [resumeGraceSeq, setResumeGraceSeq] = useState(0);
+  const [silentReconnectHint, setSilentReconnectHint] = useState(false);
   const [connectionLost, setConnectionLost] = useState(false);
   const connectionLostRef = useRef<boolean>(false);
   connectionLostRef.current = connectionLost;
@@ -808,7 +819,8 @@ export default function App() {
   const [reviewSplashInfo, setReviewSplashInfo] = useState<'fav' | 'desktop' | 'parents' | null>(null);
   const reviewBattleTimerRef = useRef<number | null>(null);
 
-  // 纯云端在线守卫：断网、同步失败或公共地图联机持续断开时暂停离线操作并提示重连（短暂抖动与滚动更新不打扰）
+  // 纯云端在线守卫：断网、同步失败或公共地图联机持续断开时暂停离线操作并提示重连
+  // 切后台/锁屏不触发阻断，回前台先给 12 秒静默自动重连宽限窗口，仅持续断网超时后才弹出重连面板
   const linkDown =
     !reviewSandboxActive &&
     screen === 'world' &&
@@ -822,14 +834,28 @@ export default function App() {
         save !== null &&
         !PRIVATE_SOLO_MAPS.has(save.mapId)));
   useEffect(() => {
-    if (!linkDown) return undefined;
-    const delayMs = !browserOnline ? 1200 : 4000;
-    const timer = window.setTimeout(() => setConnectionLost(true), delayMs);
+    const delayMs = computeReconnectGuardDelayMs({
+      linkDown,
+      pageHidden,
+      browserOnline,
+      nowMs: Date.now(),
+      resumeGraceUntilMs: resumeGraceUntilRef.current,
+    });
+    if (delayMs === null) {
+      setConnectionLost(false);
+      setSilentReconnectHint(false);
+      return undefined;
+    }
+    const hintDelayMs = Math.min(2500, Math.max(800, delayMs - 1000));
+    const hintTimer = window.setTimeout(() => setSilentReconnectHint(true), hintDelayMs);
+    const guardTimer = window.setTimeout(() => setConnectionLost(true), delayMs);
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(hintTimer);
+      window.clearTimeout(guardTimer);
+      setSilentReconnectHint(false);
       setConnectionLost(false);
     };
-  }, [linkDown, browserOnline]);
+  }, [linkDown, pageHidden, browserOnline, resumeGraceSeq]);
 
   const handleManualReconnect = useCallback(() => {
     if (reconnectingNow || sessionLockRef.current) return;
@@ -839,7 +865,7 @@ export default function App() {
       setBrowserOnline(navigator.onLine !== false);
     }
     saveSync.retryNow();
-    mpClient.reconnectNow();
+    mpClient.reconnectNow({ forceStale: true });
     void fetch('/api/health', { cache: 'no-store' })
       .then((res) => {
         if (res.ok && !sessionLockRef.current) {
@@ -1333,7 +1359,7 @@ export default function App() {
     saveSync.setUnauthorizedHandler(() => {
       if (sessionLockRef.current) return;
       handleReloginFromLock();
-      setToastMsg('离开太久啦，请重新登录继续冒险哦！');
+      showToastRef.current('离开太久啦，请重新登录继续冒险哦！', 4000);
     });
 
     saveSync.setAuthoritativeUpdateHandler((slotIdx, overrides) => {
@@ -1440,18 +1466,37 @@ export default function App() {
         ),
     );
 
-    const onHidden = () => {
+    const triggerForegroundSilentResume = () => {
+      setPageHidden(false);
       if (sessionLockRef.current) return;
+      resumeGraceUntilRef.current = Date.now() + WS_RESUME_SILENT_GRACE_MS;
+      setResumeGraceSeq((n) => n + 1);
+      if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+        setBrowserOnline(true);
+        setConnectionLost(false);
+      }
+      saveSync.retryNow();
+      mpClient.reconnectNow({ forceStale: true });
+    };
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        setPageHidden(true);
+        return;
+      }
+      triggerForegroundSilentResume();
+    };
+    const onPageShow = () => {
       if (document.visibilityState !== 'hidden') {
-        saveSync.retryNow();
-        mpClient.reconnectNow();
+        triggerForegroundSilentResume();
       }
     };
     const onOnline = () => {
       setBrowserOnline(true);
       if (sessionLockRef.current) return;
+      resumeGraceUntilRef.current = Date.now() + WS_RESUME_SILENT_GRACE_MS;
+      setResumeGraceSeq((n) => n + 1);
       saveSync.retryNow();
-      mpClient.reconnectNow();
+      mpClient.reconnectNow({ forceStale: true });
       void fetch('/api/health', { cache: 'no-store' })
         .then((res) => {
           if (res.ok && !sessionLockRef.current) {
@@ -1467,6 +1512,7 @@ export default function App() {
       mpClient.disconnect(1000, 'PAGE_UNLOAD');
     };
     window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', onHidden);
@@ -1478,6 +1524,7 @@ export default function App() {
       unsubMp();
       detachLifecycle();
       window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onHidden);
@@ -1638,16 +1685,24 @@ export default function App() {
       }
       setToastMsg(msg);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => setToastMsg(null), ms);
+      toastTimerRef.current = window.setTimeout(() => {
+        toastTimerRef.current = null;
+        setToastMsg(null);
+      }, ms);
     },
     [enqueueRewardCelebration],
   );
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   const showLootToast = useCallback((text: string, icon: UiIconKey = 'bag', ms = 3200) => {
     const id = lootSeqRef.current++;
     setLootToast({ id, icon, text });
     if (lootTimerRef.current) window.clearTimeout(lootTimerRef.current);
-    lootTimerRef.current = window.setTimeout(() => setLootToast(null), ms);
+    lootTimerRef.current = window.setTimeout(() => {
+      lootTimerRef.current = null;
+      setLootToast(null);
+    }, ms);
   }, []);
 
   const showPickupToast = useCallback((payload: V3PickupToastPayload, ms = 2600) => {
@@ -1655,14 +1710,41 @@ export default function App() {
     setPickupToast({ ...payload, id });
     audio.playSfx('pickupSweep');
     if (pickupTimerRef.current) window.clearTimeout(pickupTimerRef.current);
-    pickupTimerRef.current = window.setTimeout(() => setPickupToast(null), ms);
+    pickupTimerRef.current = window.setTimeout(() => {
+      pickupTimerRef.current = null;
+      setPickupToast(null);
+    }, ms);
   }, []);
 
   const showUnlockBanner = useCallback((text: string, ms = 2600) => {
     setUnlockBanner(text);
     audio.playSfx('questUnlock');
     if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
-    bannerTimerRef.current = window.setTimeout(() => setUnlockBanner(null), ms);
+    bannerTimerRef.current = window.setTimeout(() => {
+      bannerTimerRef.current = null;
+      setUnlockBanner(null);
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      if (lootTimerRef.current !== null) {
+        window.clearTimeout(lootTimerRef.current);
+        lootTimerRef.current = null;
+      }
+      if (pickupTimerRef.current !== null) {
+        window.clearTimeout(pickupTimerRef.current);
+        pickupTimerRef.current = null;
+      }
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = null;
+      }
+    };
   }, []);
 
   const flushSaveNow = useCallback(
@@ -6980,6 +7062,8 @@ export default function App() {
                   mode={activeModal?.mode??null} actions={authoritativeAction} update={updateSave}
                   open={mode=>setActiveModal(mode?{kind:'island',mode}:null)}
                   startGym={launchGymBattle} startDream={handleStartDreamBattle} toast={showToast}
+                  voucherBalance={quotaHook.state?.voucherBalance ?? null}
+                  voucherEnabled={authoritativeAction.enabled && quotaHook.status === 'ready'}
                   canBattle={()=> {
                     if (!save.party.some(p=>p.hp>0)) { showToast('先用治疗仪恢复伙伴体力吧！'); return false; }
                     return canEnterCapture();
@@ -8742,17 +8826,20 @@ export default function App() {
             </div>
           )}
 
-          {/* Compact non-blocking status bar for rolling server update or in-battle deferred update */}
+          {/* Compact non-blocking status bar for rolling server update, deferred update, or silent WS reconnect */}
           {screen === 'world' &&
             !sessionLock &&
             !showMandatoryUpdateModal &&
-            (mpSnap.serverUpdating || showBattleDeferredUpdatePill) && (
+            !showReconnectOverlay &&
+            (mpSnap.serverUpdating || showBattleDeferredUpdatePill || silentReconnectHint) && (
               <div role="status" aria-label="游戏状态提示" className="sguard-gh-pill">
                 <span className="sguard-gh-pill-dot" aria-hidden="true" />
                 <span>
                   {mpSnap.serverUpdating
                     ? '游戏正在更新，马上就好，先别关页面哦'
-                    : '新版本已上线，本场战斗结束后将自动提醒你重新进入'}
+                    : showBattleDeferredUpdatePill
+                      ? '新版本已上线，本场战斗结束后将自动提醒你重新进入'
+                      : '正在后台静默重连趣丸岛…'}
                 </span>
               </div>
             )}

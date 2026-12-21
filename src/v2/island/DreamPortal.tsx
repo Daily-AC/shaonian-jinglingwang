@@ -5,24 +5,41 @@ import { canVisit, isIsland, SITES, tourRank } from '../../data/exp1World.ts';
 import type { MapId, SaveSlot } from '../../data/types.ts';
 import { MAPS } from '../../data/world.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
-import { DREAM_MS, dreamAt, progressAt } from '../../engine/islandTour.ts';
+import { DREAM_MS, dreamAt, dreamCap, dreamRemaining, progressAt } from '../../engine/islandTour.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { ActionPlateButton, getSunnyTile9SliceStyle } from '../postbattle/OpticalSprite.tsx';
 import layout from '../data/islandChart.json';
 import './DreamPortal.css';
 
-export function DreamPortal({ save, now, travel, onRoutes, onClassic }: {
+export function DreamPortal({
+  save,
+  now,
+  travel,
+  onRoutes,
+  onClassic,
+  voucherBalance = null,
+  voucherEnabled = false,
+  refilling = false,
+  onRefillDream,
+}: {
   save: SaveSlot;
   now: number;
   travel: (id: MapId) => void;
   onRoutes: (target: IslandId) => void;
   onClassic: () => void;
+  voucherBalance?: number | null;
+  voucherEnabled?: boolean;
+  refilling?: boolean;
+  onRefillDream?: () => void;
 }) {
   const { map, species } = dreamAt(now);
   const target = MAPS[map];
   const open = tourRank(save.badges) >= 5 && canVisit(map, save.badges);
   const required = isIsland(map) ? SITES[map][1] : 5;
-  const remaining = 3 - progressAt(save, now).dream;
+  const prog = progressAt(save, now);
+  const remaining = dreamRemaining(prog);
+  const cap = dreamCap(prog);
+  const canRefill = Boolean(open && onRefillDream && voucherEnabled && typeof voucherBalance === 'number' && voucherBalance >= 1);
   const place = isIsland(map) && hasIslandFile('v2/world-map/island_tour_scroll_base.jpg')
     ? (layout as Partial<Record<IslandId, { x: number; y: number }>>)[map]
     : null;
@@ -48,17 +65,35 @@ export function DreamPortal({ save, now, travel, onRoutes, onClassic }: {
           )}
           <p>
             <Timer size={18} />
-            {DREAM_MS / 1000} 秒对抗 · 今日剩余 {remaining}/3 次
+            {DREAM_MS / 1000} 秒对抗 · {remaining > 0 ? `今日剩余 ${remaining}/${cap} 次` : `今日 ${prog.dream}/${cap} 已完成`}
           </p>
           <small>
-            {open ? '点按或按空格削弱精灵，再进入捕捉战。' : '集齐前 ' + required + ' 馆勋章后可直达。'}
+            {!open
+              ? '集齐前 ' + required + ' 馆勋章后可直达。'
+              : remaining > 0
+                ? '点按或按空格削弱精灵，再进入捕捉战。'
+                : typeof voucherBalance === 'number'
+                  ? `今日免费次数已满，可用重置券加次（持有 ${voucherBalance} 张）。`
+                  : '今日免费次数已满，前往城镇红圈可使用活动重置券加次。'}
           </small>
-          <ActionPlateButton
-            tone='gold'
-            label={!open ? '查看解锁路线' : remaining ? '直达' + target.name : '今日已完成'}
-            disabled={open && !remaining}
-            onClick={() => open ? travel(map) : onRoutes(isIsland(map) ? map : 'saifan')}
-          />
+          <div className='red-ring-actions'>
+            <ActionPlateButton
+              tone='gold'
+              size='sm'
+              label={!open ? '查看解锁路线' : remaining > 0 ? '直达' + target.name : '前往' + target.name}
+              onClick={() => open ? travel(map) : onRoutes(isIsland(map) ? map : 'saifan')}
+            />
+            {open && remaining <= 0 && onRefillDream && (
+              <ActionPlateButton
+                tone='sapphire'
+                size='sm'
+                label={refilling ? '补充中…' : '重置券 +1 次'}
+                disabled={refilling || !canRefill}
+                dataAttrs={{ 'data-v2-dream-portal-refill': 'true' }}
+                onClick={onRefillDream}
+              />
+            )}
+          </div>
         </div>
       </div>
       <div className='red-ring-classic'>

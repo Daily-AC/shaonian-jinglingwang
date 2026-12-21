@@ -420,6 +420,7 @@ export class AudioEngine {
   private blobFetchBySourceUrl = new Map<string, Promise<string | null>>();
   private warmedBgmRequested = false;
   private htmlPlayToken = 0;
+  private htmlPlayPending = false;
   private recentSfxLog: AnySfxId[] = [];
 
   private canUseBlobBgmCache(): boolean {
@@ -536,6 +537,7 @@ export class AudioEngine {
   /** Whether browser autoplay lock is still holding back BGM or WebAudio resume. */
   public needsGestureUnlock(): boolean {
     if (this.pendingTrack !== null) return true;
+    if (this.htmlPlayPending) return true;
     if (this.ctx && this.ctx.state === 'suspended') return true;
     if (
       this.activeHtmlAudio &&
@@ -614,9 +616,11 @@ export class AudioEngine {
       try {
         const playPromise = el.play();
         if (playPromise && typeof playPromise.then === 'function') {
+          this.htmlPlayPending = true;
           void playPromise
             .then(() => {
               if (this.activeHtmlAudio === el && this.htmlPlayToken === token) {
+                this.htmlPlayPending = false;
                 if (this.activeHtmlFade <= 0.01) {
                   this.startHtmlFadeIn(el, 0.14, token);
                 } else {
@@ -625,7 +629,9 @@ export class AudioEngine {
               }
             })
             .catch(() => {
-              // 忽略仍未解除的手势限制
+              if (this.activeHtmlAudio === el && this.htmlPlayToken === token) {
+                this.htmlPlayPending = false;
+              }
             });
         } else if (this.activeHtmlFade <= 0.01) {
           this.startHtmlFadeIn(el, 0.14, token);
@@ -958,14 +964,19 @@ export class AudioEngine {
           try {
             const playPromise = el.play();
             if (playPromise && typeof playPromise.then === 'function') {
+              this.htmlPlayPending = true;
               void playPromise
                 .then(() => {
                   if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+                    this.htmlPlayPending = false;
                     recordAssetLoadSuccess(targetUrl);
                     this.startHtmlFadeIn(el, fadeSec, token);
                   }
                 })
                 .catch((err: unknown) => {
+                  if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+                    this.htmlPlayPending = false;
+                  }
                   this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
                 });
             } else {
@@ -1036,6 +1047,7 @@ export class AudioEngine {
       try {
         const playPromise = el.play();
         if (playPromise && typeof playPromise.then === 'function') {
+          this.htmlPlayPending = true;
           void playPromise
             .then(() => {
               if (this.activeHtmlAudio !== el) {
@@ -1044,10 +1056,14 @@ export class AudioEngine {
               }
               // A newer scene still owns this stream and its fade.
               if (token !== this.htmlPlayToken) return;
+              this.htmlPlayPending = false;
               recordAssetLoadSuccess(targetUrl);
               this.startHtmlFadeIn(el, effectiveFadeSec, token);
             })
             .catch((err: unknown) => {
+              if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+                this.htmlPlayPending = false;
+              }
               this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
             });
         } else {
@@ -1081,7 +1097,12 @@ export class AudioEngine {
         : '';
     if (name === 'AbortError') return;
     if (name === 'NotAllowedError') {
-      // 等待首次用户点击 unlock() 后恢复原声播放
+      // 等待首次用户点击 unlock() 后恢复原声播放；确保元素回到 paused 状态以便下次手势重新调用 play()
+      try {
+        el.pause();
+      } catch {
+        // ignore
+      }
       this.pendingTrack = track;
       this.currentTrack = null;
       return;
@@ -1102,6 +1123,7 @@ export class AudioEngine {
 
   public stopBgm(fadeSec = 0.35): void {
     this.htmlPlayToken += 1;
+    this.htmlPlayPending = false;
     this.pendingTrack = null;
     this.currentTrack = null;
     this.fadeOutActiveHtmlAudio(fadeSec);

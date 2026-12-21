@@ -35,8 +35,10 @@ import {
   actionGachaDragonOrb,
   actionGachaFlipCard,
   actionGachaHuntDraw,
+  actionTour,
   type AuthoritativeActionBridge,
 } from '../engine/api.ts';
+import { dreamAt } from '../engine/islandTour.ts';
 import {
   addExp,
   createSpriteInstance,
@@ -1598,6 +1600,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   }, []);
   const [flipBusy, setFlipBusy] = useState(false);
   const [dreamBusy, setDreamBusy] = useState(false);
+  const [dreamRefillBusy, setDreamRefillBusy] = useState(false);
   const [dragonBusy, setDragonBusy] = useState(false);
 
   // Dream space timing-needle state
@@ -2546,6 +2549,34 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     });
   };
 
+  const handleRefillRedRingDream = async () => {
+    if (!portal || dreamRefillBusy) return;
+    if (!authoritativeAction?.enabled || quota?.status !== 'ready') {
+      audio.playSfx('errorBuzz');
+      onToast('联网登录后可使用活动重置券补充红圈幻梦空间次数哦！');
+      return;
+    }
+    const { map, step } = dreamAt(portal.now);
+    setDreamRefillBusy(true);
+    try {
+      const response = await authoritativeAction.run((ctx) =>
+        actionTour({
+          ...ctx,
+          map,
+          period: step,
+          refillDream: true,
+          useVoucher: true,
+        }),
+      );
+      if (response?.result?.dreamRefilled) {
+        audio.playSfx('buff');
+        onToast(response.result.message);
+      }
+    } finally {
+      if (activePanel.current) setDreamRefillBusy(false);
+    }
+  };
+
   const nextFlipIndex = Array.from({ length: 12 }, (_, index) => index).find((index) => !flip.flipped.includes(index)) ?? 0;
   const quotaKey = tab === 'king_road' ? 'king_road_300k' : tab === 'flip' ? 'flip_card'
     : tab === 'dream' && (!portal || classicDream) ? 'dream_space' : null;
@@ -2683,7 +2714,17 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             {dreamResult === 'weakened' && onStartDreamBattle && <button type="button" className="w3-daily-inline-button" disabled={dreamBusy || isDreamQuotaUnready} onClick={() => void handleEnterDreamBattle()}>进入虚弱对战</button>}
           </>
         ),
-        portal: portal && !classicDream ? <DreamPortal save={save} {...portal} onClassic={() => setClassicDream(true)} /> : undefined,
+        portal: portal && !classicDream ? (
+          <DreamPortal
+            save={save}
+            {...portal}
+            voucherBalance={quota?.state?.voucherBalance ?? null}
+            voucherEnabled={Boolean(authoritativeAction?.enabled && quota?.status === 'ready')}
+            refilling={dreamRefillBusy}
+            onRefillDream={() => void handleRefillRedRingDream()}
+            onClassic={() => setClassicDream(true)}
+          />
+        ) : undefined,
       }}
       kingRoad={{
         hero: <img src={assetUrl('./assets/v2/overworld/mini_rank.png')} width={112} height={112} alt="精灵王奖杯"

@@ -120,7 +120,7 @@
 
 .v2-wmap-ribbon--fallback {
   height: 40px;
-  bottom: calc(20px + var(--v2-inset-y, 0px));
+  bottom: calc(20px + var(--v2-inset-y, 0px) + env(safe-area-inset-bottom, 0px));
   width: auto;
   padding: 0 24px;
   border-radius: 20px;

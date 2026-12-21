@@ -317,7 +317,7 @@ export function calcTrainerCpBreakdown(save: SaveSlot): TrainerCpBreakdown {
   // 爱心大放生（每放生 1 只 +1 战力）
   const releasedCp = Math.max(0, Math.floor(save.v3?.releasedCount ?? 0));
 
-  // 每日活跃度宝箱战力
+  // 每日活跃度宝箱战力（每日零点清零，仅作当日活跃展示，不计入永久总战力，防止跨日登录总战力波动）
   let activityCp = 0;
   const claimed = save.v3?.dailyActivity?.claimedChests ?? [];
   for (const chest of DAILY_ACTIVITY_CHESTS) {
@@ -326,7 +326,7 @@ export function calcTrainerCpBreakdown(save: SaveSlot): TrainerCpBreakdown {
     }
   }
 
-  const total = partyCp + comboCp + costumeCp + constellationCp + releasedCp + activityCp;
+  const total = partyCp + comboCp + costumeCp + constellationCp + releasedCp;
   return { total, partyCp, comboCp, costumeCp, constellationCp, releasedCp, activityCp };
 }
 
