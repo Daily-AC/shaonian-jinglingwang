@@ -175,7 +175,6 @@ import type {
   PvpMatchEndReason,
   PvpMode,
   PvpRoomPhase,
-  S0CatchupMailPayload,
   StoryBattleHook,
   StoryEpisode,
   StoryProgressState,
@@ -205,7 +204,6 @@ import {
   resolveHeroCostumeSprite,
   UI_ICONS,
   UiIcon,
-  UnifiedModal,
   type UiIconKey,
 } from './components/FlashChrome.tsx';
 import {
@@ -317,7 +315,6 @@ const NormalEvoV2 = lazyComponent(withV2Base(() => import('./v2/postbattle/Norma
 const EvAllocatorV2 = lazyComponent(withV2Base(() => import('./v2/postbattle/EvAllocatorV2.tsx')), (m) => m.EvAllocatorV2, { prefetchMode: 'ondemand' });
 const PrologueV2 = lazyComponent(withV2Base(() => import('./v2/ceremony/PrologueV2.tsx')), (m) => m.PrologueV2, { prefetchMode: 'ondemand' });
 const PvpArenaModal = lazyComponent(loadPvpArena, (m) => m.PvpArenaModal, { prefetchMode: 'ondemand' });
-const IslandCalendarWidget = lazyComponent(loadQuotaUi, (m) => m.IslandCalendarWidget);
 const S0CatchupMailModal = lazyComponent(loadQuotaUi, (m) => m.S0CatchupMailModal);
 const QuizModal = lazyComponent(loadQuizAndMuseum, (m) => m.QuizModal, { prefetchMode: 'ondemand' });
 const SettingsModal = lazyComponent(loadQuizAndMuseum, (m) => m.SettingsModal, { prefetchMode: 'ondemand' });
@@ -8275,96 +8272,29 @@ export default function App() {
                 />
               )}
 
-              {activeModal?.kind === 'island_calendar' && (
-                <UnifiedModal
-                  title="趣丸岛日历与补给"
-                  icon="signin"
-                  modalId="island_calendar"
-                  variant="wood_parchment"
-                  width={620}
-                  onClose={() => setActiveModal(null)}
-                  bodyStyle={{ padding: '14px 16px' }}
-                >
-                  <IslandCalendarWidget
-                    serverDate={quotaHook.displayDate}
-                    resetInMs={quotaHook.displayResetInMs}
-                    doubleGrowthActive={Boolean(quotaHook.state?.doubleGrowthActive)}
-                    doubleGrowthUntil={quotaHook.state?.doubleGrowthUntil ?? null}
-                    nowMs={quotaHook.displayNowMs}
-                    voucherBalance={quotaHook.state?.voucherBalance ?? 0}
-                    hasUnclaimedCatchupMail={
-                      !authUser
-                        ? true
-                        : Boolean(quotaHook.catchupMail && !quotaHook.catchupMail.claimed)
+              {(activeModal?.kind === 'island_calendar' || activeModal?.kind === 's0_catchup') && (
+                <S0CatchupMailModal
+                  entry={activeModal.kind}
+                  quota={quotaHook}
+                  stamps={save.stamps}
+                  donuts={save.items.donut_small ?? 0}
+                  signedIn={Boolean(authUser)}
+                  statusText={catchupStatusMsg}
+                  onClaim={async () => {
+                    setCatchupStatusMsg(null);
+                    const result = await quotaHook.claimCatchupMail();
+                    if (!result) {
+                      setCatchupStatusMsg('暂未确认到账，请刷新查看');
+                    } else if (!result.alreadyClaimed) {
+                      audio.playSfx('pickupSweep');
                     }
-                    offlineHint={!authUser}
-                    onOpenCatchupMail={() => {
-                      setCatchupStatusMsg(null);
-                      setActiveModal({ kind: 's0_catchup' });
-                    }}
-                  />
-                </UnifiedModal>
+                  }}
+                  onClose={() => {
+                    setCatchupStatusMsg(null);
+                    setActiveModal(null);
+                  }}
+                />
               )}
-
-              {activeModal?.kind === 's0_catchup' && (() => {
-                const fallbackMail: S0CatchupMailPayload = {
-                  mailId: 's0-preview',
-                  season: 'S0',
-                  title: '趣丸岛冒险补给礼盒',
-                  date: quotaHook.displayDate,
-                  body: '欢迎回到趣丸岛！这是送给你的冒险补给礼物~',
-                  voucherCount: 20,
-                  doubleGrowthDays: 14,
-                  doubleGrowthUntil: null,
-                  boundaryNote: '你以前的精灵、珍珠和背包道具全部完整保留，放心冒险吧！',
-                  claimed: false,
-                };
-                const mailPayload = quotaHook.catchupMail ?? fallbackMail;
-                return (
-                  <S0CatchupMailModal
-                    mail={mailPayload}
-                    claiming={quotaHook.claimingMail}
-                    nowMs={quotaHook.displayNowMs}
-                    voucherBalance={quotaHook.state?.voucherBalance}
-                    statusText={
-                      catchupStatusMsg ??
-                      (!authUser ? '登录后即可领取这份免费补给礼物哦！' : quotaHook.errorMessage)
-                    }
-                    onClaim={async () => {
-                      if (!authUser) {
-                        showToast('请先登录账号领取补给礼物哦！');
-                        setCatchupStatusMsg('请先登录账号再领取哦！');
-                        return;
-                      }
-                      const res = await quotaHook.claimCatchupMail();
-                      if (res) {
-                        audio.playSfx('pickupSweep');
-                        setCatchupStatusMsg(
-                          res.alreadyClaimed ? '这份礼物你已经领过啦！' : '太棒啦！补给礼物已放进背包！',
-                        );
-                        if (!res.alreadyClaimed) {
-                          enqueueRewardCelebration({
-                            title: '冒险补给到手！',
-                            subtitle: '活动重置券已放进背包，快去开启更多冒险吧！',
-                            entries: [
-                              {
-                                kind: 'vouchers',
-                                label: '活动重置券',
-                                amount: '已入账',
-                                rarity: 'rare',
-                              },
-                            ],
-                            ctaLabel: '开心收下！',
-                          });
-                        } else {
-                          showToast('这份礼物你已经领过啦！', 2400);
-                        }
-                      }
-                    }}
-                    onClose={() => setActiveModal(null)}
-                  />
-                );
-              })()}
 
               {activeModal?.kind === 'story' && !storyFeatureMod && (
                 storyLoadError ? (

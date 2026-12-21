@@ -1,0 +1,101 @@
+.cal-leaf {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #642c0a;
+  text-shadow: 0 1px #ffecd1;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+.cal-print {
+  position: absolute;
+  left: 22.97%;
+  top: 44.44%;
+  width: 414px;
+  height: 451px;
+  translate: -50% -50%;
+  rotate: -4deg;
+  text-align: center;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cal-print > * { position: absolute; left: 50%; translate: -50% -50%; }
+.cal-print h2 {
+  top: 10.2%;
+  color: #84390e;
+  font: 900 38px/1 var(--sc-serif);
+  letter-spacing: 5px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+.cal-print h2 img { width: 19px; height: 19px; filter: var(--sc-shadow); }
+.cal-day { top: 29%; color: #b53c18; font: bold 108px/1 Georgia,serif; letter-spacing: -4px; }
+.cal-weekday { top: 48.8%; font-size: 29px; }
+.cal-rule { top: 57%; width: 61%; height: 6%; }
+.cal-caption { top: 64%; font-size: 22px; }
+.cal-count {
+  top: 74%;
+  font: 900 37px/1 "Arial Black", sans-serif;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: #953918;
+}
+.cal-print button {
+  top: 89%;
+  width: 59%;
+  height: 14%;
+  isolation: isolate;
+  pointer-events: auto;
+  font-size: 26px;
+  color: #fffbe7;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #054d41;
+  text-shadow: 0 2px #054d41;
+}
+.cal-print button img { position: absolute; z-index: -1; width: 100%; height: 100%; filter: var(--sc-shadow); }
+.cal-grid {
+  top: 49%;
+  width: 80%;
+  height: 61%;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 1fr;
+  align-items: center;
+  justify-items: center;
+  font: bold 24px Georgia, serif;
+  letter-spacing: 0;
+  color: #633012;
+}
+.cal-grid strong { color: #a3471d; font: 800 21px sans-serif; }
+.cal-grid [aria-current] {
+  color: #fff2c9;
+  text-shadow: none;
+  width: 1.55em;
+  line-height: 1.55;
+  border-radius: 50%;
+  background: #b53c18;
+  outline: 2px solid #b53c18;
+  outline-offset: 1px;
+}
+@media (orientation: portrait) {
+  /* Stack the two halves of the same illustration, keeping each print layer registered to its own woodwork. */
+  [data-scene]:has(.cal-leaf) {
+    --cal-safe: env(safe-area-inset-bottom, 0px);
+    --cal-leaf-height: calc(54% - var(--cal-safe) / 2);
+    background: url('/assets/v3-scenes/b2-cal-desk.webp') right bottom / 166% 125% no-repeat;
+  }
+  [data-scene] > [class~="sc-art-b2-cal-desk"] { z-index: -1; object-fit: fill; width: 241%; height: var(--cal-leaf-height); }
+  .cal-leaf { height: var(--cal-leaf-height); }
+  .cal-print { width: 75%; height: 62%; left: 53%; rotate: -4deg; }
+  .cal-print h2 { font-size: min(7vw, 3.2dvh); letter-spacing: 2px; gap: 12px; }
+  .cal-print h2 img { width: 14px; height: 14px; }
+  .cal-day { font-size: min(18vw, 8.7dvh); }
+  .cal-weekday { font-size: min(5vw, 2.4dvh); }
+  .cal-caption { font-size: min(4vw, 1.96dvh); }
+  .cal-count { font-size: min(6vw, 3dvh); }
+  .cal-print button { width: 65%; height: max(40px, 16%); font-size: min(5vw, 2.5dvh); }
+  .cal-grid { height: 58%; font-size: min(4.7vw, 2.1dvh); }
+  .cal-grid strong { font-size: min(4.3vw, 2dvh); }
+}
