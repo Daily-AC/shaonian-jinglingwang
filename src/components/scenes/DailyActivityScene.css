@@ -261,11 +261,11 @@
   .trail-chest[data-chest="25"] { left: 26%; top: 22%; width: min(37vw, 16dvh); }
   .trail-chest[data-chest="50"] { left: 69%; top: 36%; width: min(48vw, 21dvh); }
   .trail-chest[data-chest="75"] { left: 28%; top: 52%; width: min(40vw, 17dvh); }
-  .trail-chest[data-chest="100"] { left: 72%; top: 65%; width: min(40vw, 17dvh); }
+  .trail-chest[data-chest="100"] { left: 72%; top: calc(65% - var(--sc-bottom) * .74); width: min(40vw, 17dvh); }
   .trail-chest .trail-medal { top: 109%; width: min(18vw, 7.4dvh); padding-top: 5px; font-size: min(5.5vw, 2.7dvh); }
   .trail-chest[data-ready="true"] .trail-medal { width: min(19vw, 8.2dvh); font-size: min(6vw, 3dvh); }
   .trail-post {
-    bottom: max(1.2%, env(safe-area-inset-bottom));
+    bottom: var(--sc-bottom);
     left: 4%;
     width: min(72vw, 31dvh);
     height: 22%;

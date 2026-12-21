@@ -120,6 +120,10 @@
 .game-stage:has([data-scene]) { border: 0; outline: none; border-radius: 0; }
 .viewport-shell:has([data-scene]) .viewport-corner-tools { display: none; }
 @media (orientation: portrait) {
+  /* A focused control can scroll an overflow:hidden stage over the wider
+     world canvas underneath the scene. Clip it without a scroll container. */
+  .game-stage:has([data-scene]) { overflow: clip; }
+  html[data-mobile="1"] #root > div:first-child:has([data-scene]) { padding: 0; }
   .stage-scaler:has([data-scene]), .game-stage:has([data-scene]) {
     width: 100vw !important;
     height: 100dvh !important;

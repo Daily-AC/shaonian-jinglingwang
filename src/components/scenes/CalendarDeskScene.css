@@ -82,13 +82,22 @@
 @media (orientation: portrait) {
   /* Stack the two halves of the same illustration, keeping each print layer registered to its own woodwork. */
   [data-scene]:has(.cal-leaf) {
-    --cal-safe: env(safe-area-inset-bottom, 0px);
+    --cal-safe: max(0px, var(--sc-bottom) - 32px);
     --cal-leaf-height: calc(54% - var(--cal-safe) / 2);
     background: url('/assets/v3-scenes/b2-cal-desk.webp') right bottom / 166% 125% no-repeat;
   }
-  [data-scene] > [class~="sc-art-b2-cal-desk"] { z-index: -1; object-fit: fill; width: 241%; height: var(--cal-leaf-height); }
+  [data-scene] > [class~="sc-art-b2-cal-desk"] { z-index: -1; object-fit: fill; width: 222%; height: var(--cal-leaf-height); }
   .cal-leaf { height: var(--cal-leaf-height); }
-  .cal-print { width: 75%; height: 62%; left: 53%; rotate: -4deg; }
+  /* Use the wooden edge of the desk beyond the tilted page, keeping the
+     reward tray solely in the lower half of the screen. */
+  .cal-leaf::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url('/assets/v3-scenes/b2-cal-desk.webp') right bottom / 222% 100% no-repeat;
+    mask-image: linear-gradient(86deg, transparent 89.4%, black 90.4%);
+  }
+  .cal-print { width: 72%; height: 62%; left: 49%; rotate: -4deg; }
   .cal-print h2 { font-size: min(7vw, 3.2dvh); letter-spacing: 2px; gap: 12px; }
   .cal-print h2 img { width: 14px; height: 14px; }
   .cal-day { font-size: min(18vw, 8.7dvh); }

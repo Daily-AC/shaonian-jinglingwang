@@ -192,6 +192,45 @@ async function demo(page) {
   });
   await page.locator('.hud-map-pill').waitFor();
 }
+// The landscape world canvas stays mounted under full-screen activities.
+// Exercise real touch and focus restoration when switching via the album.
+async function portraitRooms(page) {
+  await demo(page);
+  await page.evaluate(() => window.__SNJLW__.gotoMap('home'));
+  const tap = name => page.getByRole('button', { name, exact: true }).tap();
+  const full = async selector => {
+    const root = page.locator(selector);
+    await root.waitFor();
+    assert.deepEqual(await root.boundingBox(), { x: 0, y: 0, ...page.viewportSize() });
+  };
+  await tap('前往精灵庄园（每日召唤）');
+  await full('.courtyard');
+  assert.equal(await page.locator('.mob-gh-portrait-wrap:visible').count(), 0);
+  const facilities = await page.locator('[data-manor]').evaluateAll(nodes => nodes.map(node => {
+    const { left, top, right, bottom } = node.getBoundingClientRect();
+    const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    return { left, top, right, bottom, hit: node.contains(hit) };
+  }));
+  assert.equal(facilities.length, 4);
+  for (const [i, a] of facilities.entries()) {
+    assert.ok(a.hit);
+    for (const b of facilities.slice(i + 1)) {
+      assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    }
+  }
+  await tap('返回我的小屋');
+  await tap('小屋百宝箱');
+  await tap('精彩活动');
+  await tap('切换活动');
+  await page.locator('[data-activity-tab="dragon"]').tap();
+  await page.locator('.dragon-altar').waitFor();
+  await full('.sc-scene');
+  const back = page.locator('.sc-back');
+  assert.ok((await back.boundingBox()).x >= 8);
+  await back.tap();
+  await page.locator('.dragon-altar').waitFor({ state: 'detached' });
+}
+
 async function springTravel(page, cancel) {
   await demo(page);
   await page.evaluate(() => window.__SNJLW__.gotoMap('home'));
@@ -459,6 +498,7 @@ try {
     legendWin: (p) => activity(p, 'meicaolu', 'win'),
     legendLoss: (p) => activity(p, 'meicaolu', 'lose'),
     legendHeal,
+    portraitRooms,
     springArrival: (p) => springTravel(p, false),
     springCancel: (p) => springTravel(p, true),
   })) {
@@ -466,7 +506,9 @@ try {
     const islandHour = (new Date().getUTCHours() + 8) % 24;
     const timezoneId = name !== 'blessing' ? 'Asia/Taipei' : islandHour < 20 ? 'Etc/GMT+12' : 'Pacific/Kiritimati';
     const page = await browser.newPage({
-      viewport: { width: 1280, height: 720 }, timezoneId,
+      viewport: name === 'portraitRooms' ? { width: 390, height: 844 } : { width: 1280, height: 720 },
+      hasTouch: name === 'portraitRooms',
+      timezoneId,
       // Route the first map download through Playwright instead of the service worker.
       serviceWorkers: name.startsWith('spring') ? 'block' : 'allow',
     });

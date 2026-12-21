@@ -186,10 +186,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 113px;
-  height: 110px;
+  width: var(--tool-width, 113px);
+  height: var(--tool-height, 110px);
   gap: 5px;
-  font: 900 18px/1.2 "PingFang SC", sans-serif;
+  font: 900 var(--tool-size, 18px)/1.2 "PingFang SC", sans-serif;
   color: #612907;
   text-shadow: 0 1px #ffedbf;
 }
@@ -216,7 +216,7 @@
 /* Leave the playable map at its native ratio and use the space beneath
    it for larger touch targets on an upright phone. */
 @media (orientation: portrait) {
-  [class~="game-stage"]:has(.courtyard) { overflow: visible; }
+  [class~="game-stage"]:has(.courtyard):not(:has([data-scene="manor"])) { overflow: visible; }
   .courtyard-title { transform-origin: top left; scale: 1.34; top: -24px; }
   .courtyard .courtyard-free { scale: 1.2; }
   .courtyard-sign { scale: 1.38; pointer-events: none; }
@@ -233,4 +233,151 @@
   bottom: auto !important;
   max-width: 550px;
   white-space: normal;
+}
+
+/* Upright phones: frame the clearing, then bring the two distant landmarks
+   and the foreground garden back into the crop. All four use the map art. */
+.courtyard-land {
+  --land: url('/assets/maps/map_manor.jpg');
+  position: absolute;
+  inset: 0;
+  background: var(--land) center 33% / 319% 83% no-repeat;
+}
+.courtyard-land::before, .courtyard-land::after,
+.courtyard-hills, .courtyard-garden {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--land) no-repeat;
+}
+.courtyard-land::before {
+  background-size: 170% 56%;
+  background-position: -6vw top;
+  mask-image: radial-gradient(ellipse 71% 41% at 1% 0%, black 91%, transparent), linear-gradient(black 31%, transparent 33%);
+  mask-composite: intersect;
+}
+.courtyard-hills {
+  background-size: 166% 56%;
+  background-position: calc(100% + 4vw) top;
+  mask-image: radial-gradient(ellipse 77% 23% at 95% 0%, black 92%, transparent);
+  clip-path: polygon(0 0, 100% 0, 100% 18%, 92% 19%, 91% 24%, 52% 24%, 52% 20%, 0 20%);
+}
+.courtyard-garden {
+  scale: -1 1;
+  background-position: right bottom;
+  background-size: 235% 58%;
+  mask-image: linear-gradient(transparent 70%, black 73%);
+}
+.courtyard-land::after {
+  scale: -1 1;
+  background-position: right bottom;
+  background-size: 235% 58%;
+  mask-image: radial-gradient(ellipse 84% 29% at 109% 89.5%, black 94%, transparent);
+  clip-path: polygon(100% 0, 71% 0, 70% 66%, 68% 67%, 67% 68%, 63% 69%, 60% 69%, 56% 70%, 0 73%, 0 100%, 100% 100%);
+}
+[data-scene="manor"] .courtyard-title {
+  top: max(14px, env(safe-area-inset-top));
+  left: 3%;
+  width: 54%;
+  height: clamp(34px, 9.3dvh - env(safe-area-inset-top), 6.8%);
+  scale: none;
+  font-size: min(6.2vw, 3dvh);
+}
+[data-scene="manor"] .courtyard-door { display: none; }
+[data-scene="manor"] .courtyard-glints { position: absolute; width: 1280px; height: 720px; top: 47%; left: 50%; translate: -50% -50%; scale: .54; }
+[data-scene="manor"] .courtyard [data-manor] {
+  width: 46%;
+}
+[data-scene="manor"] [data-manor="summon_altar"] { left: 1%; top: 14.5%; height: 20.5%; }
+[data-scene="manor"] [data-manor="manor_games"] { left: 53%; top: 10%; height: 14%; }
+[data-scene="manor"] [data-manor="manor_cook"] { left: 1%; top: 61%; height: 17%; }
+[data-scene="manor"] [data-manor="manor_farm"] { left: 53%; top: 70%; height: min(13.5%, calc(28.5% - var(--dock-gap) - var(--dock-height))); }
+[data-scene="manor"] .courtyard [data-manor] .courtyard-sign {
+  inset: auto auto 0 50%;
+  width: 74%;
+  height: 5.5dvh;
+  translate: -50%;
+  scale: none;
+  padding: 1dvh 0 0;
+  font-size: min(4.5vw, 2.25dvh);
+}
+[data-scene="manor"] .courtyard .courtyard-free {
+  left: 24%;
+  top: 12%;
+  width: 46%;
+  height: 5%;
+  padding: 0;
+  scale: none;
+  font-size: min(4.3vw, 2.2dvh);
+  -webkit-text-stroke-width: 3px;
+}
+[data-scene="manor"] .courtyard-free img { position: static; width: 25%; }
+[data-scene="manor"] .courtyard-free svg { left: 12%; top: 15%; }
+[data-scene="manor"] .courtyard-free svg:last-child { left: 26%; top: 75%; }
+[class~="game-stage"]:has([data-scene="manor"]) {
+  --dock-gap: max(24px, calc(16px + env(safe-area-inset-bottom)));
+  --dock-height: min(18vw, 8.6dvh);
+}
+[data-scene="manor"] .courtyard-dock {
+  top: auto;
+  bottom: var(--dock-gap);
+  left: 0;
+  width: 100%;
+  height: var(--dock-height);
+  scale: none;
+}
+[data-scene="manor"] .courtyard-dock button,
+[class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:not(:first-child,:last-child) {
+  width: 16%;
+  height: var(--dock-height);
+  top: auto;
+  bottom: calc(var(--dock-gap) + .6dvh);
+  scale: none;
+  gap: .5dvh;
+}
+[data-scene="manor"] .courtyard-dock button { left: 10%; bottom: .6dvh; }
+[data-scene="manor"] .courtyard-dock button:last-child { left: 74%; }
+[class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:nth-child(2) { left: 26%; }
+[class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:nth-child(3) { left: 42%; }
+[class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:nth-child(4) { left: 58%; }
+[class~="game-stage"]:has([data-scene="manor"]) :is(.courtyard-dock,[aria-label="庄园快捷栏"]) button:not(:last-child) img,
+[data-scene="manor"] .courtyard-dock button img { height: min(11vw, 5.6dvh); }
+[class~="game-stage"]:has([data-scene="manor"]) :is(.courtyard-dock,[aria-label="庄园快捷栏"]) button span {
+  font-size: min(3.8vw, 1.9dvh);
+  -webkit-text-stroke-width: 3px;
+}
+[class~="game-stage"]:has([data-scene="manor"]) button[aria-label="游戏设置"] {
+  width: 52px;
+  height: min(52px, 7dvh);
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  background-size: 46px;
+  scale: none;
+}
+[class~="game-stage"]:has([data-scene="manor"]) [class~="v2-ow-live-manor"] {
+  --tool-width: 25vw;
+  --tool-height: 11dvh;
+  --tool-size: min(3.5vw, 1.9dvh);
+  padding: 8dvh 10vw 14dvh;
+  gap: 1.4dvh 1vw;
+}
+[class~="game-stage"]:has([data-scene="manor"] .courtyard[data-tools="open"]) [class~="v2-ow-live-manor"]::before {
+  width: 99vw;
+  height: 77dvh;
+  rotate: none;
+}
+[class~="game-stage"]:has([data-scene="manor"]) [class~="festival-door"] {
+  left: auto;
+  right: 2%;
+  top: 24.5%;
+  scale: .75;
+  transform-origin: top right;
+}
+[class~="game-stage"]:has([data-scene="manor"] .courtyard[data-tools="open"]) [class~="festival-door"] { display: none; }
+[class~="game-stage"]:has([data-scene="manor"]) [class~="v2-ow-live-manor"] button [class~="flash-icon-label"] {
+  font-size: min(4vw, 2dvh);
+  -webkit-text-stroke-width: 3px;
+}
+[class~="game-stage"]:has([data-scene="manor"]) [class~="v2-ow-live-manor"] button [class~="h13-sub-tag"] {
+  font-size: min(3.2vw, 1.55dvh);
 }

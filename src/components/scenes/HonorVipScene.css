@@ -155,7 +155,9 @@
   .honor-ring div { -webkit-text-stroke-width: 2.5px; }
   .honor-case button.honor-press {
     left: 25%;
-    top: 88%;
+    top: auto;
+    bottom: var(--sc-bottom);
+    translate: -50% 0;
     width: 18.6dvh;
     height: 20dvh;
     font-size: 1.93dvh;

@@ -138,6 +138,7 @@ export interface WorldStageProps {
   onClickDisplaySprite?: (ds: MapDisplaySprite) => void;
   onPetFollower?: (speciesName: string) => void;
   tutorialStep?: number;
+  portraitManor?: boolean;
   captureGuideSpeciesId?: string;
   onHomeShortcut?: (kind: HomeShortcutKind) => void;
   onOpenHomeFeature?: (feature: HomeFeatureId) => void;
@@ -259,6 +260,33 @@ interface RemoteInterpState {
 const MANOR_ALTAR_DISC = { x: 206, y: 286 } as const;
 const MANOR_FREE_BADGE_POS = { x: 206, y: 85 } as const;
 const MANOR_STOVE_STEAM_POS = { x: 874, y: 210 } as const;
+
+// The upright courtyard keeps the original world and save coordinates. Give
+// the fire clearing more room than the two edges, in both draw and hit tests.
+const PORTRAIT_WIDTH = 780;
+const PORTRAIT_HEIGHT = 1688;
+const CLEARING_RADIUS = 120;
+const CLEARING_SCALE = 1.3;
+const LAWN_SCALE = .54;
+
+function courtyardPoint(x: number, y: number) {
+  const dx = x - 480;
+  const center = Math.max(-CLEARING_RADIUS, Math.min(CLEARING_RADIUS, dx));
+  return {
+    x: PORTRAIT_WIDTH / 2 + center * CLEARING_SCALE + (dx - center) * LAWN_SCALE,
+    y: 898 + (y - 348) * ENTITY_SCALE,
+  };
+}
+
+function courtyardWorld(x: number, y: number) {
+  const dx = x - PORTRAIT_WIDTH / 2;
+  const radius = CLEARING_RADIUS * CLEARING_SCALE;
+  const center = Math.max(-radius, Math.min(radius, dx));
+  return {
+    x: 480 + center / CLEARING_SCALE + (dx - center) / LAWN_SCALE,
+    y: 348 + (y - 898) / ENTITY_SCALE,
+  };
+}
 
 // Keep the pair clear of each other at the fire and turn the follower back
 // towards the lawn when the player crosses to the kitchen side.
@@ -2797,15 +2825,19 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       // ==================== 绘制阶段 (Native 1280x720 logical, DPR >= 2 backing buffer) ====================
-      const dpr = perf.effectiveDpr;
-      const targetW = Math.round(HD_WIDTH * dpr);
-      const targetH = Math.round(HD_HEIGHT * dpr);
+      const upright = p.portraitManor && !p.disabled;
+      const project = upright ? courtyardPoint : worldToHd;
+      const width = upright ? PORTRAIT_WIDTH : HD_WIDTH;
+      const height = upright ? PORTRAIT_HEIGHT : HD_HEIGHT;
+      const dpr = upright ? 1 : perf.effectiveDpr;
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, HD_WIDTH, HD_HEIGHT);
+      ctx.clearRect(0, 0, width, height);
 
       const s = ENTITY_SCALE;
       const bg = getCachedImage(p.map.bgImage);
@@ -2827,15 +2859,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       // 背景图与场景光照
       if (activeRenderer) {
         activeRenderer.drawBackgroundAndLight(sceneCtx);
-      } else if (bg.status === 'loaded') {
+      } else if (!upright && bg.status === 'loaded') {
         if (courtyard) ctx.drawImage(bg.img, 0, -13, HD_WIDTH, HD_HEIGHT + 26);
         else ctx.drawImage(bg.img, 0, 0, HD_WIDTH, HD_HEIGHT);
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, HD_HEIGHT);
+      } else if (!upright) {
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
         grad.addColorStop(0, '#6BC0F2');
         grad.addColorStop(1, '#79C455');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
+        ctx.fillRect(0, 0, width, height);
       }
 
       if (p.festival?.songs[0]) {
@@ -2845,7 +2877,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       if (courtyard && p.hasDailySummonReady) {
-        const altar = worldToHd(MANOR_ALTAR_DISC.x, MANOR_ALTAR_DISC.y);
+        const altar = upright ? { x: 180, y: 500 } : worldToHd(MANOR_ALTAR_DISC.x, MANOR_ALTAR_DISC.y);
         drawStarSparkle(ctx, altar.x, altar.y, 9 + 2 * Math.sin(st.time * 3), '#fffbd1');
       }
 
@@ -2881,6 +2913,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const fire = getCachedImage('./assets/v3-scenes/b2-manor-fire.webp');
         if (fire.status === 'loaded') drawables.push({ y: 361, draw: () => {
           ctx.save();
+          if (upright) ctx.translate(390 - 639, 944 - 415);
           const glow = ctx.createRadialGradient(639, 415, 10, 639, 415, 100);
           glow.addColorStop(0, '#ffac00bb');
           glow.addColorStop(1, '#ffac0000');
@@ -3002,7 +3035,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       // 地面绿色星点点击涟漪
       if (st.ripple) {
-        const ripHd = worldToHd(st.ripple.x, st.ripple.y);
+        const ripHd = project(st.ripple.x, st.ripple.y);
         const k = st.ripple.age / st.ripple.duration;
         const alpha = 1 - k;
         const rx = (8 + k * 28) * s;
@@ -3027,7 +3060,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       for (let i = 0; i < MAX_PARTICLES; i += 1) {
         const pt = st.particles[i];
         if (!pt.active || pt.kind !== 'ripple') continue;
-        const ptHd = worldToHd(pt.x, pt.y);
+        const ptHd = project(pt.x, pt.y);
         const a = pt.life / pt.maxLife;
         ctx.save();
         ctx.globalAlpha = a * 0.72;
@@ -3615,7 +3648,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawables.push({
           y: st.fy,
           draw: () => {
-            const fHd = worldToHd(st.fx, st.fy);
+            const fHd = project(st.fx, st.fy);
             const dispId = getDisplaySpeciesId(lead);
             const isHover = st.hover?.kind === 'follower';
             const leadShiny = isSpriteShiny(lead);
@@ -3664,7 +3697,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawables.push({
           y: st.py,
           draw: () => {
-            const pHd = worldToHd(st.px, st.py);
+            const pHd = project(st.px, st.py);
             const genderKey: 'boy' | 'girl' = p.save.gender === 'F' ? 'girl' : 'boy';
             const isDefaultCostume = !costume || costume === 'starter_cap';
             const wadeClip = p.map.id === 'route15' && st.inHotSpring;
@@ -3798,7 +3831,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const pt = st.particles[i];
         if (!pt.active || pt.kind === 'ripple') continue;
         if (perf.reduceParticles && pt.kind === 'ambient' && (i & 1) === 1) continue;
-        const ptHd = worldToHd(pt.x, pt.y);
+        const ptHd = upright && pt.kind === 'steam'
+          ? { x: 152 + pt.x - MANOR_STOVE_STEAM_POS.x, y: 1130 + pt.y - MANOR_STOVE_STEAM_POS.y }
+          : project(pt.x, pt.y);
         const a = Math.min(1, pt.life / pt.maxLife);
         if (pt.kind === 'heart') {
           drawHeart(ctx, ptHd.x, ptHd.y, pt.size * s, a);
@@ -3847,7 +3882,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const k = Math.min(1, st.mapFadeTimer / 0.18);
         ctx.save();
         ctx.fillStyle = `rgba(18, 7, 3, ${(k * k * 0.56).toFixed(3)})`;
-        ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
+        ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
 
@@ -3909,9 +3944,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   // 坐标换算（将 1280x720 缩放舞台坐标准确映射回 960x560 canonical 世界坐标）
   const toStageCoords = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const hx = ((e.clientX - rect.left) / (rect.width || HD_WIDTH)) * HD_WIDTH;
-    const hy = ((e.clientY - rect.top) / (rect.height || HD_HEIGHT)) * HD_HEIGHT;
-    return hdToWorld(hx, hy);
+    const x = (e.clientX - rect.left) / (rect.width || HD_WIDTH);
+    const y = (e.clientY - rect.top) / (rect.height || HD_HEIGHT);
+    return propsRef.current.portraitManor
+      ? courtyardWorld(x * PORTRAIT_WIDTH, y * PORTRAIT_HEIGHT)
+      : hdToWorld(x * HD_WIDTH, y * HD_HEIGHT);
   };
 
   const hitTest = (x: number, y: number): HoverTarget => {
@@ -3939,6 +3976,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     const isFtueHit = (p.tutorialStep ?? 6) < 6;
     const portal = p.map.portals.find((pt) => {
+      if (p.portraitManor && pt.id === 'p_manor_to_home') return false;
       if (p.map.id === 'home') {
         if (pt.id === 'p_home_to_manor') return false;
         if (isFtueHit && pt.id === 'p_home_to_bc') return false;
@@ -4039,8 +4077,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     j.pointerId = e.pointerId;
     j.startClientX = e.clientX;
     j.startClientY = e.clientY;
-    j.originHx = Math.max(64, Math.min(HD_WIDTH - 64, hx));
-    j.originHy = Math.max(64, Math.min(HD_HEIGHT - 64, hy));
+    j.originHx = propsRef.current.portraitManor ? e.clientX - rect.left : Math.max(64, Math.min(HD_WIDTH - 64, hx));
+    j.originHy = propsRef.current.portraitManor ? e.clientY - rect.top : Math.max(64, Math.min(HD_HEIGHT - 64, hy));
     j.vx = 0;
     j.vy = 0;
     j.dragging = false;
@@ -4059,7 +4097,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    const scaleX = HD_WIDTH / (rect.width || HD_WIDTH);
+    const scaleX = propsRef.current.portraitManor ? 1 : HD_WIDTH / (rect.width || HD_WIDTH);
     const dxScreen = e.clientX - j.startClientX;
     const dyScreen = e.clientY - j.startClientY;
     const distScreen = Math.hypot(dxScreen, dyScreen);
@@ -4286,6 +4324,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   const ringCirc = 2 * Math.PI * ringR;
   const ringDashOffset = ringCirc * (1 - soakRatio);
 
+  const upright = Boolean(props.portraitManor && !props.disabled);
   const overlayPointer: React.CSSProperties['pointerEvents'] = props.disabled ? 'none' : 'auto';
 
   const soakPosHd = worldToHd(HOT_SPRING_SOAK_POS.x, HOT_SPRING_SOAK_POS.y);
@@ -4294,19 +4333,24 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
   return (
     <div
+      data-scene={upright ? 'manor' : undefined}
       style={{
         position: 'absolute',
         inset: 0,
-        width: HD_WIDTH,
-        height: HD_HEIGHT,
+        width: upright ? '100%' : HD_WIDTH,
+        height: upright ? '100%' : HD_HEIGHT,
         zIndex: 'var(--z-stage, 1)',
         overflow: props.map.id === 'manor' ? 'visible' : 'hidden',
       }}
     >
+      {upright && <div className="courtyard-land" aria-hidden>
+        <div className="courtyard-hills" />
+        <div className="courtyard-garden" />
+      </div>}
       <canvas
         ref={canvasRef}
-        width={Math.round(HD_WIDTH * renderDpr)}
-        height={Math.round(HD_HEIGHT * renderDpr)}
+        width={upright ? PORTRAIT_WIDTH : Math.round(HD_WIDTH * renderDpr)}
+        height={upright ? PORTRAIT_HEIGHT : Math.round(HD_HEIGHT * renderDpr)}
         onMouseMove={handleMouseMove}
         onMouseLeave={() => {
           stateRef.current.hover = null;
@@ -4320,8 +4364,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         style={{
           position: 'absolute',
           inset: 0,
-          width: HD_WIDTH,
-          height: HD_HEIGHT,
+          width: upright ? '100%' : HD_WIDTH,
+          height: upright ? '100%' : HD_HEIGHT,
           display: 'block',
           touchAction: 'none',
         }}
@@ -4707,7 +4751,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         )}
 
         {props.map.id === 'manor' && !props.disabled && (
-          <ManorHud free={Boolean(props.hasDailySummonReady)}
+          <ManorHud upright={upright} free={Boolean(props.hasDailySummonReady)}
             badge={worldToHd(MANOR_FREE_BADGE_POS.x, MANOR_FREE_BADGE_POS.y)}
             onVisit={id => props.onTriggerManorHotspot?.(id)}
             onHome={() => triggerPortalDirect('p_manor_to_home')} />

@@ -148,6 +148,6 @@
   .wo-chamber .wo-plate { width: 83%; font-size: min(4vw,2.4dvh); height: 20%; }
   .wo-chamber[data-ready="true"] .wo-plate, .wo-chamber:disabled .wo-plate { width: 104%; font-size: min(3.65vw,2.2dvh); }
   .wo-reward, .wo-chamber[data-ready="true"]:not([data-wins="9"]) .wo-reward { width: 52%; height: auto; aspect-ratio: 1.15; }
-  .wo-hall .wo-action { left: 61%; top: auto; height: auto; width: min(69vw,40dvh); font-size: min(5.8vw,3.4dvh); bottom: 5%; }
+  .wo-hall .wo-action { left: 61%; top: auto; height: auto; width: min(69vw,40dvh); font-size: min(5.8vw,3.4dvh); bottom: max(6dvh, var(--sc-bottom)); }
   .wo-reward svg { width: 3vw; }
 }

@@ -6910,6 +6910,7 @@ export default function App() {
                 invitation={invitation?.epoch === slotEntryEpochRef.current ? invitation.guest : undefined}
                 onInvitationSettled={finishInvite}
                 map={currentMap}
+                portraitManor={save.mapId === 'manor' && tutorialStep >= 6 && isPortrait && HD_WIDTH * stageScale <= 600}
                 save={save}
                 activeQuest={activeQuest}
                 hideMode={hideMode}

@@ -20,7 +20,8 @@ function Picture({ path }: { path: string }) {
     onError={e => applyLocalAssetFallback(e.currentTarget)} />;
 }
 
-export function ManorHud({ free, badge, onVisit, onHome }: {
+export function ManorHud({ upright, free, badge, onVisit, onHome }: {
+  upright: boolean;
   free: boolean;
   badge: { x: number; y: number };
   onVisit: (id: Facility) => void;
@@ -45,13 +46,13 @@ export function ManorHud({ free, badge, onVisit, onHome }: {
       </div>
       <div inert={open}>
         {facilities.map(({id, name, hit: [left, top, width, height], sign: [x, y, w, h]}) =>
-          <button key={id} type="button" data-manor={id} style={{left, top, width, height}}
+          <button key={id} type="button" data-manor={id} style={upright ? undefined : {left, top, width, height}}
             onClick={() => onVisit(id)}>
-            <span className="courtyard-sign" style={{left: x - left, top: y - top, width: w, height: h}}>
+            <span className="courtyard-sign" style={upright ? undefined : {left: x - left, top: y - top, width: w, height: h}}>
               <Picture path="v3-scenes/b2-manor-sign.webp" />{name}
             </span>
           </button>)}
-        {free && <button className="courtyard-free" style={{ left: badge.x, top: badge.y }} type="button" onClick={() => onVisit('summon_altar')}>
+        {free && <button className="courtyard-free" style={upright ? undefined : { left: badge.x, top: badge.y }} type="button" onClick={() => onVisit('summon_altar')}>
           <Picture path="v3-scenes/b2-manor-star.webp" />今日免费宠
           <Sparkle size={13} aria-hidden /><Sparkle size={8} aria-hidden />
         </button>}

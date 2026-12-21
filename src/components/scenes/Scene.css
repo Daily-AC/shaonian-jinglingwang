@@ -139,6 +139,7 @@
   .sc-scene button { transition: none; }
 }
 @media (orientation: portrait) {
+  .sc-stage { --sc-bottom: max(24px, calc(16px + env(safe-area-inset-bottom, 0px))); }
   .sc-art { object-fit: cover; }
   .sc-back { left: 10px; top: max(14px, env(safe-area-inset-top)); width: 46px; height: 46px; }
   .sc-tools { top: max(9px, env(safe-area-inset-top)); right: 6px; }
