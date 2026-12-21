@@ -88,59 +88,7 @@ export function W3ActivityHubView({
   return <WeatherObservatoryScene event={weather} activities={activityTabs} select={onTabChange} onClose={onClose} />;
 }
 
-export function W3HotSpringView({
-  monthlyRemaining, pearls, expectedExp, totalSoaks, redEggCount, whiteEggCount, speedMode, entering,
-  quota, blockedLabel, onEnter, onSpeed, onExchange, onClose,
-}: DailyProps & {
-  monthlyRemaining: number;
-  pearls: number;
-  expectedExp: number;
-  totalSoaks: number;
-  redEggCount: number;
-  whiteEggCount: number;
-  speedMode: 'fast30s' | 'classic10m';
-  entering: boolean;
-  blockedLabel?: string;
-  onEnter: () => void;
-  onSpeed: (mode: 'fast30s' | 'classic10m') => void;
-  onExchange: (id: 'hotspring_egg_red' | 'hotspring_egg_white', all?: boolean) => void;
-}) {
-  const eggs = [
-    { id: 'hotspring_egg_red', name: '温泉红蛋', count: redEggCount, price: '2,500' },
-    { id: 'hotspring_egg_white', name: '温泉白蛋', count: whiteEggCount, price: '1,200' },
-  ] as const;
-  return (
-    <V2ModalFrame modalId="hotspring_sign" heading="15 号公路温泉" width={940} height={600} onClose={onClose}>
-      <V2TabsBar label="泡汤节奏" tabs={[
-        { id: 'fast30s', label: '快速 30 秒', disabled: entering },
-        { id: 'classic10m', label: '悠闲 10 分钟', disabled: entering },
-      ]} value={speedMode} onChange={onSpeed} />
-      {quota}
-      <div className="w3-daily-layout">
-        <V2PaperCard heading="温泉小黄鸭" meta={[`累计泡汤 ${totalSoaks} 次`]}
-          illustration={<Pedestal><Art src="./assets/npcs/yellow_duck.png" alt="小黄鸭" size={122} /></Pedestal>} />
-        <section className="w3-daily-control">
-          <h3>预计经验 +{expectedExp.toLocaleString()}</h3>
-          <p>本月剩余 {monthlyRemaining} 次 · 珍珠 {pearls.toLocaleString()}</p>
-          <V2GameButton onClick={onEnter} disabled={entering || !!blockedLabel}>
-            {entering ? '进入中…' : blockedLabel ?? '进入温泉'}
-          </V2GameButton>
-          <W3Disclosure label="泡汤说明与温泉蛋兑换">
-            <p>泡汤时有机会获得水果篮、珍珠和温泉蛋。提前离开也会消耗次数。</p>
-            {eggs.map((egg) => (
-              <div key={egg.id} className="w3-daily-egg">
-                <ItemSpriteIcon itemId={egg.id} size={42} alt="" />
-                <span>{egg.name} ×{egg.count}<br />每枚 {egg.price} 珍珠</span>
-                <button className="w3-daily-inline-button" type="button" onClick={() => onExchange(egg.id)} disabled={!egg.count}>换一枚</button>
-                {egg.count > 1 && <button className="w3-daily-inline-button" type="button" onClick={() => onExchange(egg.id, true)}>全换</button>}
-              </div>
-            ))}
-          </W3Disclosure>
-        </section>
-      </div>
-    </V2ModalFrame>
-  );
-}
+export { HotSpringScene as W3HotSpringView } from './scenes/HotSpringScene.tsx';
 
 export function W3HuntView({
   activeKind, onKindChange, quota, title, tierName, tierHint, tierIcon, cost, round, tempBoxCount,
@@ -215,50 +163,15 @@ function StarMap({ sign, lit, next }: { sign: ZodiacSignDef; lit: ReadonlySet<nu
   );
 }
 
-export function W3ConstellationView({
-  sign, signs, lit, nextStar, cost, blockedLabel, isLocked, isCompleted, allLit, hasNext,
-  lighting, quota, pearls, onSign, onLight, onAdvance, onClose,
-}: DailyProps & {
+import { ConstellationScene, type ConstellationProps } from './scenes/ConstellationScene.tsx';
+
+export function W3ConstellationView(props: ConstellationProps & {
   sign: ZodiacSignDef;
-  signs: readonly ZodiacSignDef[];
-  lit: ReadonlySet<number>;
   nextStar: ZodiacStarNode | null;
-  cost: number;
-  blockedLabel?: string;
-  isLocked: boolean;
-  isCompleted: boolean;
-  allLit: boolean;
-  hasNext: boolean;
-  lighting: boolean;
-  pearls: number;
-  onSign: (index: number) => void;
-  onLight: () => void;
-  onAdvance: () => void;
 }) {
-  const tabs = signs.map((item) => ({ id: item.id, label: item.name }));
-  return (
-    <V2ModalFrame modalId="constellation" heading="小屋 · 十二星座" width={940} height={600} onClose={onClose}>
-      <V2TabsBar label="星宫选择" tabs={tabs} value={sign.id} onChange={(id) => onSign(signs.findIndex((item) => item.id === id))} />
-      {quota}
-      <div className="w3-daily-layout" key={sign.id}>
-        <V2PaperCard heading={sign.name + '星图'} meta={[`圆满奖励 · 全队战力 +${sign.bonusCpComplete}`]}
-          illustration={<StarMap sign={sign} lit={lit} next={nextStar?.index} />} />
-        <section className="w3-daily-control">
-          <V2QuotaStrip label="星宫进度" value={lit.size} max={sign.stars.length} />
-          {isLocked ? <h3>请先点亮上一座星宫</h3>
-            : isCompleted || (allLit && !hasNext) ? <h3>本星宫已圆满</h3>
-              : allLit ? <V2GameButton onClick={onAdvance} disabled={lighting || !!blockedLabel}>{blockedLabel ?? (lighting ? '开启中…' : '开启下一星宫')}</V2GameButton>
-                : nextStar && <>
-                  <p>全队战力 +{nextStar.bonusCp} · 持有 {pearls.toLocaleString()} 珍珠</p>
-                  <V2GameButton onClick={onLight} disabled={lighting || !!blockedLabel || pearls < cost}>
-                    {blockedLabel ?? (lighting ? '点亮中…' : `点亮${nextStar.label}（${cost ? cost + ' 珍珠' : '免费'}）`)}
-                  </V2GameButton>
-                </>}
-          <W3Disclosure><p>{sign.description}</p><p>按星脉顺序点亮星辰，全部点亮后可开启下一星宫。</p></W3Disclosure>
-        </section>
-      </div>
-    </V2ModalFrame>
-  );
+  return <ConstellationScene {...props} emblem={
+    <StarMap sign={props.sign} lit={props.lit} next={props.nextStar?.index} />
+  } />;
 }
 
 export function W3QuwanTimesView({

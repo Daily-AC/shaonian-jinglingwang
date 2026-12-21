@@ -480,133 +480,198 @@ export interface HotSpringSignModalProps extends V3ModalBaseProps {
   ) => void;
 }
 
+// The world callback dismisses the scene and auto-claims. Here the player stays
+// in the pool until they explicitly collect, using the same slot timer.
+import { cancelServerTimer, claimServerTimer, fetchServerTimers, isApiError, startServerTimer } from '../engine/api.ts';
+import { HOT_SPRING_PEARL_REWARD } from '../data/economyConfig.ts';
+import { useV2ActionLock as useDailySceneLock } from '../v2/runtime/interactionGuards.ts';
+import type { ServerTimerRecord } from '../../shared/protocol.ts';
+
+type Soak = { until: number; total: number; online: boolean };
+
+function readSoak(timer: ServerTimerRecord, now: number): Soak {
+  return {
+    total: (timer.readyAtMs - timer.startedAtMs) / 1000,
+    until: performance.now() + timer.readyAtMs - now,
+    online: true,
+  };
+}
+
 export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
-  save,
-  onUpdateSave,
-  onToast,
-  onClose,
-  quota,
-  onEnterHotSpring,
+  save, onUpdateSave, onToast, onClose, quota,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
   const hs = hydrated.v3.hotSpring;
-  const vipLv = hydrated.v3.honorVip.level;
-  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
-  const expectedExp = calcHotSpringSoakExp(
-    hydrated.party[0]?.level ?? 10,
-    vipLv,
-    doubleGrowthActive,
-  );
-  const alreadySoaked = hs.lastSoakDay === day;
-  const noMonthlyLeft = hs.monthlyRemaining <= 0;
-  const [entering, setEntering] = useState(false);
+  const online = !!quota && quota.status !== 'guest';
+  const activity = quota?.status === 'ready' ? quota.state?.activities.hotspring : undefined;
+  const day = online ? quota.displayDate : getVirtualDayKey(hydrated);
+  const growth = Boolean(quota?.state?.doubleGrowthActive);
+  const expectedExp = calcHotSpringSoakExp(hydrated.party[0]?.level ?? 10, hydrated.v3.honorVip.level, growth);
+  const remaining = activity
+    ? activity.mode === 'unlimited' || activity.remaining === null ? Infinity : Math.max(0, activity.remaining)
+    : hs.lastSoakDay === day || hs.monthlyRemaining <= 0 ? 0 : 1;
+  const { runLocked, busy } = useDailySceneLock();
+  const [soak, setSoak] = useState<Soak>();
+  const [check, setCheck] = useState<'checking' | 'failed' | 'ready'>(online ? 'checking' : 'ready');
+  const [receipt, setReceipt] = useState('');
+  const timerKey = { slotIndex: save.slotIndex, kind: 'hotspring_soak', refKey: 'default' } as const;
+  const current = useRef(false);
 
-  const isQuotaBlocking = isQuotaSyncBlocking(quota);
-  const hotspringAct = quota?.status === 'ready' ? (quota.state?.activities.hotspring ?? null) : null;
-  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !hotspringAct);
-  const isUnlimited = Boolean(
-    hotspringAct && (hotspringAct.mode === 'unlimited' || hotspringAct.remaining === null),
-  );
-  const serverRemaining = hotspringAct
-    ? isUnlimited
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, hotspringAct.remaining ?? 0)
-    : null;
-  const isQuotaExhausted = hotspringAct
-    ? !isUnlimited && (serverRemaining ?? 0) <= 0
-    : isQuotaUnready
-      ? false
-      : alreadySoaked;
-  const blockedByMonthly = !hotspringAct && !isQuotaUnready && noMonthlyLeft;
-  const redEggCount = hydrated.items.hotspring_egg_red ?? 0;
-  const whiteEggCount = hydrated.items.hotspring_egg_white ?? 0;
+  useEffect(() => {
+    current.current = true;
+    return () => { current.current = false; };
+  }, [save.slotIndex, save.createdAt]);
 
-  const handleEnterSpring = async () => {
-    if (entering) return;
-    if (isQuotaUnready) {
-      audio.playSfx('errorBuzz');
-      onToast(getQuotaBlockingMessage(quota));
+  useEffect(() => {
+    if (!online || check !== 'checking') return;
+    let disposed = false;
+    void fetchServerTimers(save.slotIndex, 'hotspring_soak').then(({ timers, serverTime }) => {
+      if (disposed) return;
+      const found = timers.find(t => t.refKey === 'default' && !t.claimedAt);
+      if (found) setSoak(readSoak(found, serverTime));
+      setCheck('ready');
+    }).catch(() => { if (!disposed) setCheck('failed'); });
+    return () => { disposed = true; };
+  }, [online, check, save.slotIndex]);
+
+  const syncing = online && (check === 'checking' || quota?.status === 'loading');
+  const retry = online && !syncing && (!activity || check === 'failed');
+  const blocked = syncing ? '读取次数中…' : retry ? '重新同步' :
+    remaining > 0 ? undefined : !online && hs.monthlyRemaining <= 0 ? '本月次数已用完' :
+      (activity ? getPeriodLabel(activity.mode) : '今日') + '次数已用完';
+
+  const start = async () => {
+    if (retry) {
+      if (check === 'failed') setCheck('checking');
+      if (!activity) await quota?.refresh?.();
       return;
     }
-    if (blockedByMonthly) {
-      onToast('本月 30 次温泉泡汤额度已全部泡完啦！');
-      return;
-    }
-    if (isQuotaExhausted) {
-      audio.playSfx('errorBuzz');
-      onToast('今日温泉泡汤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
-      return;
-    }
-    if (hotspringAct) {
-      setEntering(true);
-      try {
-        const res = await quota!.consume('hotspring', 1);
-        if (!res) {
-          onToast('今日温泉泡汤次数不足，可使用重置券补充次数哦！');
-          return;
-        }
-      } finally {
-        setEntering(false);
+    if (soak || blocked) return;
+    setReceipt('');
+    const speedMode = hs.speedMode;
+    const total = speedMode === 'fast30s' ? 30 : 600;
+    if (online) {
+      const consumed = await quota.consume('hotspring', 1);
+      if (!current.current) return;
+      if (!consumed) {
+        onToast('未能确认泡汤次数，请稍后再试。');
+        return;
       }
+      try {
+        const { timer, serverTime } = await startServerTimer({ ...timerKey, durationMs: total * 1000, meta: { speedMode } });
+        if (!current.current) return;
+        setSoak(readSoak(timer, serverTime));
+      } catch {
+        setCheck('checking');
+        onToast('已消耗一次，正在重新核对温泉计时。');
+        return;
+      }
+    } else {
+      setSoak({ total, until: performance.now() + total * 1000, online: false });
     }
     audio.playSfx('splashDuck');
-    onEnterHotSpring(hs.speedMode, { quotaConsumed: Boolean(hotspringAct) });
+    trackEvent('hotspring_start', { mapId: 'route15', meta: { speedMode } });
   };
 
-  const setSpeedMode = (mode: 'fast30s' | 'classic10m') => {
-    audio.playSfx('click');
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      return {
-        ...h,
-        v3: {
-          ...h.v3,
-          hotSpring: { ...h.v3.hotSpring, speedMode: mode },
-        },
-      };
-    });
-  };
-
-  const handleExchangeEgg = (eggId: 'hotspring_egg_red' | 'hotspring_egg_white', all = false) => {
-    const unit = eggId === 'hotspring_egg_red' ? 2500 : 1200;
-    const label = eggId === 'hotspring_egg_red' ? '温泉红蛋' : '温泉白蛋';
-    const owned = hydrated.items[eggId] ?? 0;
-    if (owned <= 0) {
-      onToast(`背包里还没有${label}哦！泡温泉或点池畔小猴即可获得！`);
+  const finish = async (claim: boolean) => {
+    if (!soak || claim !== (performance.now() >= soak.until)) return;
+    if (soak.online) {
+      try {
+        if (claim) await claimServerTimer(timerKey);
+        else await cancelServerTimer(timerKey);
+      } catch (err) {
+        if (isApiError(err) && err.code === 'TIMER_NOT_READY') {
+          setSoak({ ...soak, until: performance.now() + (err.remainingMs ?? 1000) });
+        } else if (isApiError(err) && (err.code === 'TIMER_ALREADY_CLAIMED' || err.code === 'TIMER_NOT_FOUND')) {
+          setSoak(undefined);
+          onToast('这次泡汤已经结束。');
+        } else onToast('未能确认泡汤结果，请稍后再试。');
+        return;
+      }
+    }
+    if (!current.current) return;
+    setSoak(undefined);
+    if (!claim) {
+      onUpdateSave(prev => {
+        const h = ensureV3State(prev);
+        return { ...h, v3: { ...h.v3, hotSpring: { ...h.v3.hotSpring, lastSoakDay: day } } };
+      });
+      onToast('已提前离开，这次泡汤没有奖励。');
       return;
     }
-    const qty = all ? owned : 1;
-    const totalPearls = qty * unit;
-    onUpdateSave((prev) => {
-      const cur = prev.items[eggId] ?? 0;
-      const take = Math.min(cur, qty);
-      if (take <= 0) return prev;
-      return {
-        ...prev,
-        pearls: prev.pearls + take * unit,
-        items: { ...prev.items, [eggId]: cur - take },
-      };
+    const red = Math.random() < 0.5;
+    const egg = red ? 'hotspring_egg_red' : 'hotspring_egg_white';
+    const count = Math.random() < 0.45 ? 2 : 1;
+    const gift = Math.random() < 0.5 ? 'ev_fruit' : 'donut_mid';
+    // Keep world-soak party shares, drops and activity credit together in one save.
+    onUpdateSave(prev => {
+      if (prev.slotIndex !== save.slotIndex || prev.createdAt !== save.createdAt) return prev;
+      const h = ensureV3State(prev);
+      const party = h.party.map(cloneSprite);
+      const lead = party.length === 1 ? expectedExp : Math.round(expectedExp / 2);
+      const share = Math.max(100, Math.round((expectedExp - lead) / Math.max(1, party.length - 1)));
+      party.forEach((p, i) => addExp(p, i === 0 ? lead : share));
+      const spring = h.v3.hotSpring;
+      return recordDailyTask({
+        ...h, party, stamina: h.maxStamina, pearls: h.pearls + HOT_SPRING_PEARL_REWARD,
+        items: { ...h.items, [egg]: (h.items[egg] ?? 0) + count, [gift]: (h.items[gift] ?? 0) + 1 },
+        stats: { ...h.stats, hotSpringTicks: h.stats.hotSpringTicks + 1 },
+        v3: { ...h.v3, hotSpring: {
+          ...spring, lastSoakDay: day, totalSoaks: spring.totalSoaks + 1,
+          monthlyRemaining: Math.max(0, spring.monthlyRemaining - 1),
+        } },
+      }, 'act_hotspring', quota?.displayDate).save;
     });
-    audio.playSfx('coin');
-    onToast(`兑换成功！${label} ×${qty} → 获得 ${totalPearls.toLocaleString()} 珍珠！`);
+    trackEvent('hotspring_done', { mapId: 'route15', meta: { totalExp: expectedExp } });
+    audio.playSfx('victoryFanfare');
+    setReceipt(`全队 +${expectedExp.toLocaleString()} EXP · 珍珠 +${HOT_SPRING_PEARL_REWARD.toLocaleString()} · ${red ? '红蛋' : '白蛋'} ×${count} · ${gift === 'ev_fruit' ? '努力值果实' : '中甜甜圈'} ×1`);
   };
+
+  const eggs = [
+    { id: 'hotspring_egg_red', name: '温泉红蛋', count: hydrated.items.hotspring_egg_red ?? 0, price: 2500 },
+    { id: 'hotspring_egg_white', name: '温泉白蛋', count: hydrated.items.hotspring_egg_white ?? 0, price: 1200 },
+  ] as const;
 
   return (
     <W3HotSpringView
       monthlyRemaining={hs.monthlyRemaining}
+      remaining={syncing || retry ? null : remaining}
+      period={activity ? getPeriodLabel(activity.mode) : '今日'}
       pearls={hydrated.pearls}
       expectedExp={expectedExp}
       totalSoaks={hs.totalSoaks}
-      redEggCount={redEggCount}
-      whiteEggCount={whiteEggCount}
+      eggs={eggs}
       speedMode={hs.speedMode}
-      entering={entering}
+      busy={busy}
+      soak={soak}
+      receipt={receipt}
       quota={<ModalQuotaPanel quota={quota} activityKey="hotspring" onToast={onToast} showDoubleGrowth />}
-      blockedLabel={isQuotaUnready ? getQuotaBlockingButtonLabel(quota) : blockedByMonthly ? '本月次数已用完' : isQuotaExhausted ? '今日次数已用完' : undefined}
-      onEnter={() => void handleEnterSpring()}
-      onSpeed={setSpeedMode}
-      onExchange={handleExchangeEgg}
+      blockedLabel={blocked}
+      retry={retry}
+      onEnter={() => void runLocked(start)}
+      onFinish={claim => void runLocked(() => finish(claim))}
+      onSpeed={mode => {
+        audio.playSfx('click');
+        setReceipt('');
+        onUpdateSave(prev => {
+          const h = ensureV3State(prev);
+          return { ...h, v3: { ...h.v3, hotSpring: { ...h.v3.hotSpring, speedMode: mode } } };
+        });
+      }}
+      onExchange={(egg, all) => {
+        const count = all ? egg.count : 1;
+        if (egg.count < count || count < 1) return;
+        onUpdateSave(prev => {
+          const owned = prev.items[egg.id] ?? 0;
+          if (owned < count) return prev;
+          return {
+            ...prev, pearls: prev.pearls + count * egg.price,
+            items: { ...prev.items, [egg.id]: owned - count },
+          };
+        });
+        audio.playSfx('coin');
+        onToast(`换掉 ${count} 枚${egg.name}，珍珠 +${(count * egg.price).toLocaleString()}`);
+      }}
       onClose={onClose}
     />
   );
@@ -1065,7 +1130,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   );
 };
 
-// ==================== 6. ConstellationModal（小屋 · 十二星座） ====================
+// ==================== 6. ConstellationModal（小屋 · 星座占卜） ====================
 
 export type ConstellationModalProps = V3ModalBaseProps;
 
@@ -1084,11 +1149,8 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
   const [viewIndex, setViewIndex] = useState<number>(() =>
     Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)),
   );
-  const [lighting, setLighting] = useState(false);
-
-  useEffect(() => {
-    setViewIndex(Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)));
-  }, [cons.signIndex]);
+  // Stay on the completed constellation so the player can see the last edge.
+  const { busy: lighting, runLocked } = useDailySceneLock();
 
   const sign = ZODIAC_SIGNS[viewIndex] ?? ZODIAC_SIGNS[0];
   const isCompletedPast = viewIndex < cons.signIndex;
@@ -1122,62 +1184,34 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       : cons.todayFreeLeft;
   const hasFreeStar = !isQuotaUnready && (isConstUnlimited || freeLeft > 0);
 
-
-  const handleLightStar = async (starIdx?: number) => {
+  const handleLightStar = async (price: number) => {
     if (!isCurrentSign || !nextStar || lighting) return;
     if (isQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
       return;
     }
-    if (starIdx !== undefined && starIdx !== nextStar.index) {
-      onToast(`请按星脉顺序点亮下一颗星：【${nextStar.label}】！`);
-      return;
-    }
     const useFree = hasFreeStar;
-    if (!useFree && hydrated.pearls < EXTRA_STAR_COST_PEARLS) {
-      onToast(
-        `今日免费星光已用完，加点需要 ${EXTRA_STAR_COST_PEARLS} 珍珠，也可用重置券补充或等每日 00:00 刷新！`,
-      );
-      return;
-    }
+    if (price !== (useFree ? 0 : EXTRA_STAR_COST_PEARLS) || hydrated.pearls < price) return;
     if (authoritativeAction?.enabled) {
-      setLighting(true);
-      try {
-        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
-          actionGachaConstellationDraw({
-            slotIndex,
-            expectedVersion,
-            action: 'light',
-            signIndex: cons.signIndex,
-            starIndex: nextStar.index,
-            usePearls: !useFree,
-          }),
-        );
-        if (!res) return;
-        const r = res.result;
-        audio.playSfx(r.completedSign ? 'evolve' : 'buff');
-        onToast(
-          r.completedSign
-            ? `星宫圆满！【${r.signName}】全部点亮，全队额外获得 +${r.signCompleteBonusCp} 战力！`
-            : `点亮【${r.starLabel ?? nextStar.label}】！全队战力 +${r.bonusCp}！`,
-        );
-      } finally {
-        setLighting(false);
-      }
+      const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+        actionGachaConstellationDraw({
+          slotIndex, expectedVersion, action: 'light',
+          signIndex: cons.signIndex, starIndex: nextStar.index, usePearls: !useFree,
+        }),
+      );
+      if (!res) return;
+      const r = res.result;
+      audio.playSfx(r.completedSign ? 'evolve' : 'buff');
+      onToast(r.completedSign
+        ? `${r.signName}圆满！全队额外获得 +${r.signCompleteBonusCp} 战力！`
+        : `点亮【${r.starLabel ?? nextStar.label}】！全队战力 +${r.bonusCp}！`);
+      if (r.completedSign && hasNextZodiac) await advance();
       return;
     }
-    if (useFree && constAct) {
-      setLighting(true);
-      try {
-        const res = await quota!.consume('constellation', 1);
-        if (!res) {
-          onToast('今日免费星光次数不足，可使用重置券或珍珠继续点亮！');
-          return;
-        }
-      } finally {
-        setLighting(false);
-      }
+    if (useFree && constAct && !(await quota!.consume('constellation', 1))) {
+      onToast('今日免费星光次数不足，可使用重置券或珍珠继续点亮！');
+      return;
     }
     const targetIdx = nextStar.index;
     const targetLabel = nextStar.label;
@@ -1187,7 +1221,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const cur = h.v3.constellation;
-      if (cur.litStars.includes(targetIdx)) return prev;
+      if (cur.signIndex !== viewIndex || cur.litStars.includes(targetIdx)) return prev;
       if (!useFree && h.pearls < EXTRA_STAR_COST_PEARLS) return prev;
       const nextLit = [...cur.litStars, targetIdx];
       return recordDailyTask(
@@ -1212,6 +1246,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
           },
         },
         'act_constellation',
+        quota?.displayDate,
       ).save;
     });
     audio.playSfx(willComplete ? 'evolve' : 'buff');
@@ -1220,31 +1255,23 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
         ? `星宫圆满！【${sign.name}】全部点亮，全队额外获得 +${sign.bonusCpComplete} 战力！`
         : `点亮【${targetLabel}】！全队战力 +${targetCp}！`,
     );
+    if (willComplete && hasNextZodiac) await advance();
   };
 
-  const handleAdvanceSign = async () => {
-    if (!allCurLit || !hasNextZodiac || lighting) return;
+  const advance = async () => {
     if (authoritativeAction?.enabled) {
-      setLighting(true);
-      try {
-        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
-          actionGachaConstellationDraw({
-            slotIndex,
-            expectedVersion,
-            action: 'advance',
-          }),
-        );
-        if (!res) return;
-        audio.playSfx('badge');
-        onToast(`踏入新星宫：【${res.result.signName}】已开启！`);
-      } finally {
-        setLighting(false);
-      }
+      const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+        actionGachaConstellationDraw({ slotIndex, expectedVersion, action: 'advance' }),
+      );
+      if (!res) return;
+      audio.playSfx('badge');
+      onToast(`${sign.name}圆满！已开启${res.result.signName}！`);
       return;
     }
     const nextDef = ZODIAC_SIGNS[cons.signIndex + 1];
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
+      if (h.v3.constellation.signIndex !== viewIndex || new Set(h.v3.constellation.litStars).size < sign.stars.length) return prev;
       return {
         ...h,
         v3: {
@@ -1263,7 +1290,10 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
 
   return (
     <W3ConstellationView
+      key={sign.id}
       sign={sign}
+      freeLeft={freeLeft}
+      currentIndex={cons.signIndex}
       signs={ZODIAC_SIGNS}
       lit={litSet}
       nextStar={nextStar}
@@ -1272,13 +1302,12 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       isLocked={isLockedFuture}
       isCompleted={isCompletedPast}
       allLit={allCurLit}
-      hasNext={hasNextZodiac}
       lighting={lighting}
-      quota={<ModalQuotaPanel quota={quota} activityKey="constellation" onToast={onToast} />}
+      quota={<ModalQuotaPanel quota={quota} activityKey="constellation" onToast={onToast} showRemaining={false} />}
       pearls={hydrated.pearls}
       onSign={setViewIndex}
-      onLight={() => void handleLightStar()}
-      onAdvance={() => void handleAdvanceSign()}
+      onLight={price => void runLocked(() => handleLightStar(price))}
+      onAdvance={() => { if (allCurLit && hasNextZodiac) void runLocked(advance); }}
       onClose={onClose}
     />
   );
