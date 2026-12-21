@@ -258,9 +258,9 @@ async function heal(page) {
     for (const p of api.getSave().party) p.hp = 0;
     api.openModal('activities_hub', 'weather');
   });
-  await page.locator('.w3-daily-control button').filter({ hasText: /^挑战/ }).click();
+  await page.locator('[aria-label="绝版气象馆操作"] .sc-action').click();
   await page.locator('[data-v2-screen="heal"]').waitFor();
-  assert.equal(await page.locator('.w3-daily-control').count(), 0);
+  assert.equal(await page.locator('.w3-daily-control, [data-modal="activities_hub"]').count(), 0);
   await page.waitForFunction(() => window.__SNJLW__.getSave().party.every((p) => p.hp > 0));
   await page.getByLabel('关闭精灵治疗仪').click();
   await page.locator('[aria-label="绝版气象馆操作"]').waitFor();
@@ -351,7 +351,7 @@ async function activity(page, tab, outcome) {
   const legend = tab === 'meicaolu';
   const start = legend
     ? page.locator(grove).getByRole('button', { name: '挑战美草鹿', exact: true })
-    : page.locator('.w3-daily-control button').filter({ hasText: /^挑战|开启本周精灵王历练/ }).first();
+    : page.locator('[data-scene="activities_hub"] [data-challenge] .sc-action');
   await start.click();
   await page.locator(skill).first().waitFor();
   if (legend) {
@@ -394,7 +394,7 @@ async function activity(page, tab, outcome) {
     outcome,
     'returned to',
     await page
-      .locator('.w3-daily-control')
+      .locator('[data-scene="activities_hub"] [data-challenge]')
       .getAttribute('aria-label', { timeout: 1000 })
       .catch(() => null),
   );
@@ -403,7 +403,7 @@ async function activity(page, tab, outcome) {
     assert.equal(await page.evaluate(() => window.__SNJLW__.getSave().v3.weatherHall.wins), outcome === 'win' ? 1 : 0);
   }
   assert.equal(
-    await page.locator('.w3-daily-control').getAttribute('aria-label'),
+    await page.locator('[data-scene="activities_hub"] [data-challenge]').getAttribute('aria-label'),
     { weather: '绝版气象馆操作', king_road: '精灵王之路操作' }[tab],
   );
   assert.equal(await page.locator('[data-v2-screen="heal"]').count(), 0);

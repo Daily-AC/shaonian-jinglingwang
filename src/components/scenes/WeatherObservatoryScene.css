@@ -1,0 +1,153 @@
+.wo-hall h2 { left: 478px; top: 47px; --ink: #184256; --aura: #1842567f; }
+.wo-score, .wo-plate {
+  position: absolute;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+}
+.wo-score img, .wo-plate img {
+  position: absolute;
+  inset: -1% -.25%;
+  width: 100.5%;
+  height: 102%;
+  z-index: -1;
+  filter: var(--trail-lift);
+}
+.wo-score {
+  left: 144px;
+  top: 119px;
+  width: 224px;
+  height: 57px;
+  color: #fff3bc;
+  -webkit-text-stroke: 3.6px #69240d;
+  text-shadow: 0 2px #69240d, 0 3px 5px #2b0b0866;
+}
+.wo-hall .wo-sky {
+  position: absolute;
+  left: calc(64.375% - 344px);
+  top: 0;
+  width: 688px;
+  height: 194px;
+  font-size: 26px;
+  color: #fff0b3;
+  -webkit-text-stroke: 4px #763510;
+  text-shadow: 0 2px #763510, 0 3px 5px #2b0b0866;
+}
+.wo-sky span { position: absolute; top: 37px; left: 316px; }
+.wo-hall .wo-star { position: absolute; width: 360px; height: 253px; left: 50%; translate: -50%; top: 97px; }
+.wo-star i { bottom: 2.6%; }
+.wo-rack, .wo-rack > img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wo-rack .wo-floor, .wo-rack .wo-table { display: none; }
+/* Lid variants are windows onto the same hand-painted copper fittings. */
+.wo-rack .wo-shut, .wo-rack .wo-unlatched {
+  scale: -1 1;
+  transform-origin: 51.15% 50%;
+  mask-image: linear-gradient(to top, transparent 12%, black 14%, black 60%, transparent 63%),
+    linear-gradient(var(--edge), black 30%, transparent 34%);
+  mask-composite: intersect;
+}
+.wo-rack .wo-shut { --edge: to left; }
+.wo-rack .wo-unlatched { --edge: to right; }
+.wo-rack .wo-plinth {
+  width: 260%;
+  left: -45%;
+  clip-path: inset(51% 59.6% 27% 32.65%);
+  mask-image: linear-gradient(to right,transparent 32.65%,black 33.2%,black 39.95%,transparent 40.4%);
+}
+.wo-rack .wo-hinge {
+  translate: 28.36%;
+  clip-path: polygon(4.65% 58%,5% 53%,6.5% 49%,8% 46.8%,10.5% 47.8%,13% 51%,15% 56%,16.5% 63%,16% 69%,14% 71%,20% 68%,26% 69%,30% 71%,31.3% 74%,31.5% 79%,32% 83%,30% 85%,25% 86%,18% 86%,12% 84%,12.7% 73%,13.8% 70%,10% 69%,7% 65%);
+}
+.wo-rim { clip-path: polygon(44% 64%,47.2% 64.86%,50% 65%,53.4% 64.86%,56% 64.16%,55.86% 65.28%,53.4% 65.83%,50% 66.1%,47.27% 66%,44% 65.14%); }
+.wo-rack .wo-chamber {
+  position: absolute;
+  pointer-events: auto;
+  top: 44.44%;
+  translate: -50%;
+  width: 20.31%;
+  height: 40%;
+}
+.wo-chamber[data-wins="3"] { left: 21.64%; }
+.wo-chamber[data-wins="3"][data-ready="false"] .wo-reward { top: 54.5%; }
+.wo-chamber[data-wins="6"] { left: 50%; }
+.wo-chamber[data-wins="9"] { left: 80.63%; }
+.wo-chamber .wo-plate {
+  top: 92%;
+  left: 50%;
+  width: 52%;
+  height: 16.66%;
+  font-size: 22px;
+  color: #fffce6;
+  -webkit-text-stroke: 3px #111d4f;
+  text-shadow: 0 2px #111d4f, 0 3px 5px #2b0b0866;
+}
+.wo-chamber[data-ready="true"] .wo-plate {
+  width: 73.5%;
+  color: #fff8c0;
+  -webkit-text-stroke-color: #782901;
+  text-shadow: 0 2px #782901, 0 3px 5px #2b0b0866;
+}
+.wo-chamber:disabled .wo-plate { width: 83%; }
+.wo-rack .wo-chamber:disabled { filter: none; }
+.wo-chamber:disabled .wo-plate img { filter: grayscale(.65) var(--trail-lift); }
+.wo-reward {
+  position: absolute;
+  left: 50%;
+  top: 65%;
+  width: min(41%,106px);
+  height: 31%;
+  translate: -50% -50%;
+  isolation: isolate;
+  pointer-events: none;
+}
+.wo-reward > img {
+  position: absolute;
+  width: 116.4%;
+  height: 133.3%;
+  top: -16.67%;
+  left: -8.2%;
+  filter: saturate(.81) drop-shadow(0 2px 2px #052436a4);
+  opacity: .9;
+}
+.wo-chamber[data-wins="9"] .wo-reward { width: 52%; height: 39%; top: 54.5%; }
+.wo-chamber[data-ready="false"] .wo-reward > span { filter: brightness(.12) sepia(1) hue-rotate(164deg) saturate(4) drop-shadow(0 0 6px #bff); opacity: .9; }
+.wo-reward i, .wo-reward > span > span::before { display: none; }
+.wo-chamber[data-ready="true"] .wo-reward { top: 47.57%; }
+.wo-chamber[data-ready="true"]:not([data-wins="9"]) .wo-reward { width: min(37%,96px); height: 29.16%; }
+.wo-chamber[data-ready="true"] .wo-reward > img { opacity: 1; filter: drop-shadow(0 0 3px #fff8d8) drop-shadow(0 0 10px #ff9707); }
+.wo-reward::before, .wo-reward::after, .wo-chamber[data-ready="true"] .wo-plate::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+}
+.wo-reward::after { inset: 75% -16% -2%; background: radial-gradient(closest-side,#0f39509f 18%,transparent); }
+.wo-chamber[data-ready="true"] .wo-reward::before { inset: -94% -87%; background: radial-gradient(closest-side,#fffbaaef,transparent); }
+.wo-chamber[data-ready="true"] .wo-reward::after { inset: 123% -18% -61%; background: radial-gradient(closest-side,#ae460ba6 18%,transparent); }
+.wo-chamber[data-ready="true"] .wo-plate::before { inset: -52% -19%; background: radial-gradient(closest-side,#ffcc44db,transparent); }
+.wo-reward svg { translate: -50% -50%; }
+.wo-hall .wo-action { left: calc(50% + 26px); top: 660px; height: 91px; font-size: 31px; letter-spacing: normal; }
+.wo-action .wo-bell { width: 40.3%; height: 139%; left: -34.6%; top: -41%; z-index: 1; filter: var(--trail-lift); }
+@media (prefers-reduced-motion: no-preference) {
+  .wo-chamber[data-ready="true"] .wo-reward { animation: wo-rise .26s ease-out; }
+  @keyframes wo-rise {
+    from { transform: translateY(64%) scale(.6); opacity: .4; }
+    to { transform: none; opacity: 1; }
+  }
+}
+@media (orientation: portrait) {
+  .wo-hall h2 { top: max(14%,85px); left: 50%; }
+  .wo-hall .wo-score { left: 75%; top: max(37px,calc(env(safe-area-inset-top) + 23px)); width: 46%; height: 44px; font-size: min(4.4vw,20px); }
+  .wo-hall .wo-sky { left: 15%; top: 17%; width: 70%; height: 9%; font-size: min(6vw,3dvh); }
+  .wo-sky span { position: static; }
+  [data-scene] .sc-art-b3-weather-glasshouse { height: 121%; }
+  .wo-hall .wo-star { top: 25%; width: 72%; height: 30%; z-index: 1; }
+  .wo-chamber[data-wins="9"] .wo-reward { width: 63%; }
+  .wo-rack { top: 29%; left: -9%; width: 116%; height: 56%; }
+  .wo-rack .wo-table { display: block; top: auto; bottom: -27%; height: 270%; object-fit: cover; object-position: bottom; mask-image: linear-gradient(transparent 88%,black 89%); }
+  .wo-rack .wo-floor { display: block; mask-image: linear-gradient(transparent 35%,#000 45%,#000 96%,transparent); }
+  .wo-rack .wo-chamber { width: 22.6%; }
+  .wo-chamber .wo-plate { width: 83%; font-size: min(4vw,2.4dvh); height: 20%; }
+  .wo-chamber[data-ready="true"] .wo-plate, .wo-chamber:disabled .wo-plate { width: 104%; font-size: min(3.65vw,2.2dvh); }
+  .wo-reward, .wo-chamber[data-ready="true"]:not([data-wins="9"]) .wo-reward { width: 52%; height: auto; aspect-ratio: 1.15; }
+  .wo-hall .wo-action { left: 61%; top: auto; height: auto; width: min(69vw,40dvh); font-size: min(5.8vw,3.4dvh); bottom: 5%; }
+  .wo-reward svg { width: 3vw; }
+}

@@ -7,6 +7,8 @@ import { V2GameButton, V2ModalFrame, V2PaperCard, V2QuotaStrip, V2TabsBar } from
 import type { ActivityHubTab } from './V3DailyModals.tsx';
 import { MeicaoluScene, type DeerEvent } from './scenes/MeicaoluScene.tsx';
 import { ExpFlipScene, type FlipEvent } from './scenes/ExpFlipScene.tsx';
+import { KingRoadScene, type KingRoadEvent } from './scenes/KingRoadScene.tsx';
+import { WeatherObservatoryScene, type WeatherEvent } from './scenes/WeatherObservatoryScene.tsx';
 import './W3DailyViews.css';
 
 type DailyProps = { quota?: ReactNode; onClose: () => void };
@@ -71,10 +73,10 @@ export function W3ActivityHubView({
   onTabChange: (tab: ActivityHubTab) => void;
   meicaolu: DeerEvent;
   dragon: Activity;
-  weather: Activity;
+  weather: WeatherEvent;
   flip: FlipEvent;
   dream: Activity & { portal?: ReactNode };
-  kingRoad: Activity;
+  kingRoad: KingRoadEvent;
 }) {
   if (tab === 'meicaolu') {
     return <MeicaoluScene event={meicaolu} activities={activityTabs} select={onTabChange} onClose={onClose} />;
@@ -82,7 +84,13 @@ export function W3ActivityHubView({
   if (tab === 'flip') {
     return <ExpFlipScene event={flip} activities={activityTabs} select={onTabChange} onClose={onClose} />;
   }
-  const current = { dragon, weather, dream, king_road: kingRoad }[tab];
+  if (tab === 'king_road') {
+    return <KingRoadScene event={kingRoad} activities={activityTabs} select={onTabChange} onClose={onClose} />;
+  }
+  if (tab === 'weather') {
+    return <WeatherObservatoryScene event={weather} activities={activityTabs} select={onTabChange} onClose={onClose} />;
+  }
+  const current = { dragon, dream }[tab];
   const { action, progress, max } = current;
   const info = activityTabs.find((item) => item.id === tab)!;
   return (
