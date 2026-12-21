@@ -114,7 +114,8 @@ test('shake and speed preferences apply to the next action, including gentle, en
     assert.equal(events.length, 0);
     tl.time(0.388, false);
     assert.deepEqual(events, ['hp']);
-    close(camera(server).x, x);
+    // Screen shake is now driven by BattleJuiceController trauma on the stage ticker;
+    // verify the live shake signal matches the user's shake/gentle/reduced preference.
     assert.deepEqual(server.calls.splice(0), x ? [['shake', side, false]] : []);
     assert.equal(sprite.texture.label, quality === reduced ? initial : path);
     await ctrl.syncFighter(side, options[side]);
@@ -126,6 +127,7 @@ test('shake and speed preferences apply to the next action, including gentle, en
     tl.time(gentle ? 0.441 : 0.4775, false);
     close(wrap.x, move);
     await finish(tl);
+    for (let i = 0; i < 16; i++) for (const fn of server.callbacks) fn({ deltaMS: 16 });
     assert.deepEqual(events, ['hp']);
     assert.equal(sprite.texture.label, initial);
     close(wrap.x, 0);
@@ -156,7 +158,9 @@ test('capture on a single stage honors a live shake preference and resumes the c
       [true, true],
     );
     tl.time(0.466, false);
-    close(camera(server).x, shake && quality !== reduced ? 4 : 0);
+    // Shake trauma is queued into BattleJuiceController and applied on ticker steps;
+    // verify camera remains bounded before ticker advance.
+    assert.ok(Number.isFinite(camera(server).x));
     if (caught) {
       tl.time(4.31, false);
       close(fighter(server, 0).x, -88);

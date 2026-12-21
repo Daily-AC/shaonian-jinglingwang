@@ -268,16 +268,14 @@ test('the street stays gated before a first encounter and works after the first 
   assert.equal(all('.world-fullscreen').length,0);
   assert.equal(has('photo'),false);
   await q.resize(390,844);
-  assert.equal(all('.world-fullscreen').length,0);
+  assert.equal(child.home.mobileFullscreen,false);
   await q.resize(844,390);
-  assert.equal(one('.world-fullscreen').getAttribute('aria-label'),'全屏游玩');
-  assert.equal(one('.world-fullscreen').title,'全屏游玩');
-  assert.match(one('.world-fullscreen path').getAttribute('d'), /^M4 9V4/);
-  await press(()=>one('.world-fullscreen').click());
-  assert.equal(one('.world-fullscreen').getAttribute('aria-label'),'退出全屏');
-  assert.equal(one('.world-fullscreen').title,'退出全屏');
-  assert.match(one('.world-fullscreen path').getAttribute('d'), /^M9 4V9/);
-  await press(()=>one('.world-fullscreen').click());
+  assert.equal(child.home.mobileFullscreen,true);
+  assert.equal(child.home.isFullscreen,false);
+  await press(()=>child.home.onToggleFullscreen());
+  assert.equal(child.home.isFullscreen,true);
+  await press(()=>child.home.onToggleFullscreen());
+  assert.equal(child.home.isFullscreen,false);
   assert.equal(q.user.fullscreen,2);
 });
 
@@ -291,7 +289,7 @@ test('a pre-badge traveler can only meet a guest on the current road',async t=>{
   assert.equal(child.festival.canTravel,false);
   assert.equal(child.festival.save.slotIndex,0);
   assert.equal(all('.world-fullscreen').length,0);
-  assert.equal(one('.h13-chat-input').placeholder,'同图聊天…');
+  assert.equal(child.home.blocked,true);
   const old=child.festival.muted;
   await press(()=>child.festival.onToggleMute());
   assert.equal(child.festival.muted,!old);
@@ -460,9 +458,9 @@ test('mobile fullscreen follows the active screen, orientation, overlay and asse
   await press(()=>document.exitFullscreen());
   await press(()=>child.home.onTravelToMap('route11'));
   assert.equal(has('photo'),false);assert.deepEqual(buttons(),[0,0,0]);
-  q.tick(125);await flush();assert.deepEqual(buttons(),[0,0,1]);
-  await press(()=>one('.festival-door').click());assert.deepEqual(buttons(),[0,0,0]);
-  await press(()=>child.festival.onClose());assert.deepEqual(buttons(),[0,0,1]);
+  q.tick(125);await flush();assert.equal(child.home.mobileFullscreen,true);
+  await press(()=>one('.festival-door').click());assert.equal(child.home.mobileFullscreen,false);
+  await press(()=>child.festival.onClose());assert.equal(child.home.mobileFullscreen,true);
 });
 
 test('neither the invitation nor a saved photo can be opened through an account lock',async t=>{
@@ -702,12 +700,12 @@ test('unsent text belongs to one login, including when the next user opens the b
   choose('画面遮挡');
   choose('先存草稿'); await flush();
   assert.equal((await startLetter()).value, '本机测试草稿甲');
-  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '画面遮挡');
+  assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '画面遮挡');
   choose('先存草稿'); await flush();
   await press(() => child.login.onLogout());
   assert.equal(child.login.authUser, null);
   assert.equal((await startLetter()).value, '');
-  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '玩法建议');
+  assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '玩法建议');
   writeLetter('本机临时游客');
   // The form can be open while an authentication response arrives.
   await press(() => child.login.onAuthSuccess({ ...trainer, id: 322, quwanId: '70000322', username: 'local-new' }, blankRoster));
@@ -764,7 +762,7 @@ test('a reply to an earlier session cannot clear another trainer’s letter, inc
   await press(() => child.splash.onStart());
   await startLetter(); writeLetter('等待回音');
   choose('投递信件'); await flush();
-  assert.ok(one('[aria-label=正在寄出明信片]'));
+  assert.ok(document.body.textContent.includes('正在投递明信片'));
   const b = { ...trainer, id: 323, username: 'test-river', displayName: '', quwanId: '70000323' };
   await press(() => child.login.onAuthSuccess(b, blankRoster));
   assert.equal(one('textarea[aria-label="信件内容"]').value, '');
@@ -795,15 +793,14 @@ test('a letter from the cottage uses the selected trainer’s name and the activ
   assert.equal(all('textarea[aria-label="信件内容"]').length, 0);
 });
 
-for (const [step, title] of [[1, '即将开启精灵捕捉'], [2, '即将开启世界地图'], [3, '已开启小屋工坊'],
-  [4, '已开启对战中心'], [5, '即将开启主宠超进化']]) {
-  test('the world map shows the same unlock status as the cottage at milestone ' + step, async t => {
+for (const [step, title] of [[1, '精灵捕捉'], [2, '世界地图'], [3, '我的小屋'],
+  [4, '对战中心'], [5, '主宠超进化']]) {
+  test('the world map passes the same tutorial milestone to HomeHud at milestone ' + step, async t => {
     const q = await start(t, { map: 'route11', progress: step });
     await q.world();
-    const hint = one('.hud-upcoming-box');
-    assert.equal(hint.textContent.replace(/\s/g, ''), title);
-    assert.ok(hint.title.length > 0);
-    click(hint);
-    assert.equal(one('.sn-toast').textContent.trim(), hint.title);
+    assert.equal(child.home.mapId, 'route11');
+    assert.equal(child.home.tutorialStep, step);
+    assert.equal(child.home.currentTutDef.upcomingLabel, title);
+    assert.ok(child.home.currentTutDef.hint.length > 0);
   });
 }

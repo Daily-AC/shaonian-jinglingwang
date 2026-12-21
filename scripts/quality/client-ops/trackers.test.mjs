@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BreadcrumbTracker } from '../../../src/features/ops/breadcrumbs.ts';
 import {
-  BreadcrumbTracker, ModalTelemetryTracker, extractSafeHost, trackAssetCdnPick, trackAssetFallback,
+  ModalTelemetryTracker, extractSafeHost, trackAssetCdnPick, trackAssetFallback,
   trackPvpQueue, trackPvpDisconnect, trackPvpMatchEnd, trackQuotaHit,
-} from '../../../src/features/ops/index.ts';
+} from '../../../src/features/ops/trackers.ts';
 
 function recorder() {
   const events = [];

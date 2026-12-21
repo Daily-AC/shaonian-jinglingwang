@@ -430,6 +430,7 @@ export class AudioEngine {
   private blobFetchBySourceUrl = new Map<string, Promise<string | null>>();
   private warmedBgmRequested = false;
   private htmlPlayToken = 0;
+  private htmlPlayAttemptId = 0;
   private htmlPlayPending = false;
   private recentSfxLog: AnySfxId[] = [];
 
@@ -623,13 +624,14 @@ export class AudioEngine {
     ) {
       const el = this.activeHtmlAudio;
       const token = this.htmlPlayToken;
+      const attemptId = ++this.htmlPlayAttemptId;
       try {
         const playPromise = el.play();
         if (playPromise && typeof playPromise.then === 'function') {
           this.htmlPlayPending = true;
           void playPromise
             .then(() => {
-              if (this.activeHtmlAudio === el) {
+              if (this.activeHtmlAudio === el && attemptId === this.htmlPlayAttemptId) {
                 this.htmlPlayPending = false;
                 if (this.htmlPlayToken === token) {
                   if (this.activeHtmlFade <= 0.01) {
@@ -981,13 +983,14 @@ export class AudioEngine {
         watchPlayback(this.activeHtmlAudio);
         if (this.activeHtmlAudio.paused) {
           const el = this.activeHtmlAudio;
+          const attemptId = ++this.htmlPlayAttemptId;
           try {
             const playPromise = el.play();
             if (playPromise && typeof playPromise.then === 'function') {
               this.htmlPlayPending = true;
               void playPromise
                 .then(() => {
-                  if (this.activeHtmlAudio === el) {
+                  if (this.activeHtmlAudio === el && attemptId === this.htmlPlayAttemptId) {
                     this.htmlPlayPending = false;
                     recordAssetLoadSuccess(targetUrl);
                     if (token === this.htmlPlayToken) {
@@ -996,7 +999,7 @@ export class AudioEngine {
                   }
                 })
                 .catch((err: unknown) => {
-                  if (this.activeHtmlAudio === el) {
+                  if (this.activeHtmlAudio === el && attemptId === this.htmlPlayAttemptId) {
                     this.htmlPlayPending = false;
                     this.handleHtmlPlayError(err, targetUrl, this.currentTrack ?? track, fadeSec, this.htmlPlayToken, el);
                   }
@@ -1073,6 +1076,7 @@ export class AudioEngine {
 
       watchPlayback(el);
 
+      const attemptId = ++this.htmlPlayAttemptId;
       try {
         const playPromise = el.play();
         if (playPromise && typeof playPromise.then === 'function') {
@@ -1083,6 +1087,7 @@ export class AudioEngine {
                 this.disposeHtmlElement(el);
                 return;
               }
+              if (attemptId !== this.htmlPlayAttemptId) return;
               // Even if a same-URL scene transition bumped htmlPlayToken while this promise was
               // in flight, el is still the active playing element — clear htmlPlayPending now.
               this.htmlPlayPending = false;
@@ -1091,7 +1096,7 @@ export class AudioEngine {
               this.startHtmlFadeIn(el, effectiveFadeSec, token);
             })
             .catch((err: unknown) => {
-              if (this.activeHtmlAudio === el) {
+              if (this.activeHtmlAudio === el && attemptId === this.htmlPlayAttemptId) {
                 this.htmlPlayPending = false;
                 this.handleHtmlPlayError(err, targetUrl, this.currentTrack ?? track, fadeSec, this.htmlPlayToken, el);
               }

@@ -14,7 +14,7 @@ test('warmup buffers each underlying file once, retries failed media and reuses 
   engine.prewarmBgmTracks(['boss', 'town', 'hotspring', 'victory']);
   assert.deepEqual(
     elements.map((el) => el.src),
-    ['./assets/audio/bgm_battle.mp3', './assets/audio/bgm_overworld.mp3'],
+    ['./assets/audio/bgm_battle.mp3', './assets/audio/bgm_town.mp3'],
   );
   assert.ok(
     elements.every(
@@ -216,11 +216,11 @@ test('legacy synchronous playback and paused same-source transitions support old
   const { elements, responses, tick } = silentMedia(t);
   const engine = new AudioEngine();
   responses.push('legacy', 'legacy', 'legacy');
-  engine.playBgm('town', 0);
+  engine.playBgm('battle', 0);
   const el = elements[0];
   assert.equal(el.volume, 0.48);
   el.pause();
-  engine.playBgm('route', 0.1);
+  engine.playBgm('boss', 0.1);
   tick(100);
   assert.equal(el.paused, false);
   assert.equal(el.plays, 2);
@@ -236,7 +236,7 @@ test('legacy synchronous playback and paused same-source transitions support old
   engine.unlock();
   await settle();
   assert.equal(el.paused, false);
-  engine.playBgm('route', 0.1);
+  engine.playBgm('boss', 0.1);
   assert.equal(el.plays, 5);
   engine.stopBgm(0);
 });
@@ -255,22 +255,22 @@ for (const failure of ['load', 'promise', 'constructor', 'throw', 'paused']) {
         };
       if (failure === 'promise') responses.push({ reject: 'NotSupportedError' });
       if (failure === 'throw') responses.push('throw');
-      engine.playBgm('town', 0);
+      engine.playBgm('battle', 0);
       await settle();
       if (failure === 'load') elements[0].fail();
       if (failure === 'paused') {
         elements[0].pause();
         responses.push('throw');
-        engine.playBgm('route', 0);
+        engine.playBgm('boss', 0);
       }
       await settle();
       tick(50);
-      assert.equal(engine.getState().track, failure === 'paused' ? 'route' : 'town');
+      assert.equal(engine.getState().track, failure === 'paused' ? 'boss' : 'battle');
       assert.equal(contexts.length, 1);
       assert.ok(oscillators.length > 0);
       if (elements.length) assert.equal(elements[0].paused, true);
       const count = elements.length;
-      engine.playBgm('gym', 0);
+      engine.playBgm('boss', 0);
       assert.equal(elements.length, count);
       engine.stopBgm(0);
     },
@@ -374,12 +374,12 @@ test('resuming the audio context after an autoplay rejection wakes the still-pen
 test('interrupted playback on a reused stream can resume via a gesture; stopping during the fade leaves the element silent', async (t) => {
   const { elements, responses, tick } = silentMedia(t);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0);
+  engine.playBgm('battle', 0);
   await settle();
   const stream = elements[0];
   stream.pause();
   responses.push({ reject: 'NotAllowedError' });
-  engine.playBgm('route', 0.1);
+  engine.playBgm('boss', 0.1);
   await settle();
   assert.equal(stream.paused, true);
   assert.equal(stream.plays, 2);
@@ -413,18 +413,18 @@ test('a decoder with no error object still falls back locally without a speaker'
   const { responses, oscillators, tick } = silentMedia(t);
   const engine = new AudioEngine();
   responses.push(Promise.reject(null));
-  engine.playBgm('town', 0);
+  engine.playBgm('gym', 0);
   await settle();
   tick(40);
   assert.ok(oscillators.length > 0);
-  assert.equal(engine.getState().track, 'town');
+  assert.equal(engine.getState().track, 'gym');
   engine.stopBgm(0);
 });
 
 test('a delayed resume on the same file freezes the old fade until playback is ready', async (t) => {
   const { responses, elements, tick } = silentMedia(t);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0.2);
+  engine.playBgm('splash', 0.2);
   await settle();
   tick(50);
   const el = elements[0];
@@ -432,7 +432,7 @@ test('a delayed resume on the same file freezes the old fade until playback is r
   el.pause();
   const gate = Promise.withResolvers();
   responses.push(gate.promise);
-  engine.playBgm('route', 0.2);
+  engine.playBgm('home', 0.2);
   tick(100);
   close(el.volume, 0.12);
   gate.resolve();
@@ -449,13 +449,13 @@ test('a delayed resume on the same file freezes the old fade until playback is r
 test('a superseded resume is harmless after moving from the overworld into battle', async (t) => {
   const { responses, elements, tick } = silentMedia(t);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0);
+  engine.playBgm('splash', 0);
   await settle();
   const prior = elements[0];
   prior.pause();
   const gate = Promise.withResolvers();
   responses.push(gate.promise);
-  engine.playBgm('route', 0.2);
+  engine.playBgm('home', 0.2);
   engine.playBgm('battle', 0.1);
   gate.resolve();
   await settle();

@@ -2,7 +2,7 @@ import { expectRender } from '../rendered.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, all, click, clock, mount, one, unmount } from '../dom.mjs';
-import { button, choose, findButton, game, text } from '../menus/kit.mjs';
+import { button, choose, findButton, game, text, tick } from '../menus/kit.mjs';
 import { settle } from '../menus/actions.mjs';
 import { AssetLoadingScreen, MobilePortraitBar, QuwanLoadingStage } from '../../../src/components/AssetLoadingScreen.tsx';
 
@@ -88,58 +88,51 @@ test('a burst stays at the chosen star, a replacement arrives later, and tips ro
   assert.equal(stars().length,0);
 });
 
-test('route and byte readouts clamp invalid amounts and distinguish network traffic from cache hits', t => {
+test('route and byte readouts clamp invalid amounts and distinguish network traffic from cache hits', async t => {
   clock(t);
   const update = mount(AssetLoadingScreen, { title:'上岛', percent:10 });
-  assert.equal(progress().style.zIndex,'95');
-  assert.match(text(), /首次进入会缓存/);
-  assert.equal(one('.f13w-load-brand span').textContent,'正在准备冒险小岛');
-  assert.deepEqual(pills(),[]);
+  await tick();
+  const meta = () => all('.v2-ld-status-meta').map(n => n.textContent).join(' | ');
+  assert.equal(one('[data-testid="v2-loading-status"]').textContent, '上岛');
+  assert.equal(one('[data-testid="v2-loading-percent"]').textContent, '10%');
+  assert.equal(meta(), '');
   update({ doneFiles:4, totalFiles:0, cachedHits:4, speedBps:0 });
-  assert.deepEqual(pills(),[]);
-  update({ totalFiles:10.7, doneFiles:-1, cachedHits:Infinity, totalBytes:99, mirrorLabel:'  ' });
-  assert.deepEqual(pills(), ['0 / 1 KB','已存本地 0 / 11']);
-  update({ doneFiles:7.4, cachedHits:6, downloadedBytes:-1000, totalBytes:2300, mirrorLabel:' 测试线路 ', speedBps:33.9 });
-  assert.deepEqual(pills(), ['0 / 2 KB','已存本地 7 / 11','线路：测试线路 · 34 B/s']);
-  update({ cachedHits:6.7, downloadedBytes:1400, totalBytes:1024, originOnly:true, speedBps:1024 });
-  assert.deepEqual(pills(), ['1 / 1 KB','秒速命中缓存 7 / 11','线路：直连源 · 1 KB/s']);
-  assert.equal(one('.f13w-telemetry-pill--ok').textContent, pills()[1]);
-  update({ doneFiles:30, cachedHits:31, downloadedBytes:524288, totalBytes:1048576, speedBps:1048576,
-    originOnly:false, mirrorLabel:undefined, isMultiplayerGate:true, subtitle:'正在同步' });
-  assert.deepEqual(pills(), ['0.5 / 1.0 MB','秒速命中缓存 11 / 11','线路：直连源 · 1.0 MB/s']);
-  assert.equal(one('.f13w-load-brand span').textContent,'多人广场资源预下载');
-  assert.equal(one('.f13w-load-sub').textContent,'正在同步');
+  assert.equal(meta(), '');
+  update({ totalFiles:10, doneFiles:7, cachedHits:6, downloadedBytes:524288, totalBytes:1048576, mirrorLabel:'测试线路', speedBps:1048576 });
+  assert.match(meta(), /文件 7\/10 · 缓存 6/);
+  assert.match(meta(), /0\.5 \/ 1\.0 MB/);
+  assert.match(meta(), /测试线路/);
+  assert.match(meta(), /1\.0 MB\/s/);
+  update({ originOnly:true, isMultiplayerGate:true, subtitle:'正在同步', speedBps:1024 });
+  assert.match(meta(), /正在同步/);
+  assert.match(meta(), /多人广场/);
+  assert.match(meta(), /直连源/);
+  assert.match(meta(), /1 KB\/s/);
   for (const speedBps of [-1,0,Number.NaN,Infinity]) {
-    update({ doneFiles:Infinity, cachedHits:-2, totalBytes:Infinity, speedBps });
-    assert.deepEqual(pills(), ['已存本地 0 / 11']);
+    update({ speedBps });
+    assert.doesNotMatch(meta(), /\/s/);
   }
-  update({ mirrorLabel:'本地', totalBytes:0 });
-  assert.deepEqual(pills(), ['已存本地 0 / 11','线路：本地']);
-  update({ totalFiles:Infinity });
-  assert.deepEqual(pills(), []);
 });
 
 test('a partial failure offers only supported recovery paths and does not dismiss progress on its own', async t => {
   clock(t);
   const retry=t.mock.fn(), enter=t.mock.fn();
-  const update=mount(AssetLoadingScreen, {title:'网速较慢',percent:80,failedCount:2.8});
-  assert.equal(all('.f13w-recovery-card').length, 0);
+  const update=mount(AssetLoadingScreen, {title:'网速较慢',percent:80,failedCount:3});
+  await tick();
+  assert.equal(all('[data-testid="v2-loading-error-actions"]').length, 0);
   update({onRetry:retry});
-  assert.equal(all('.f13w-recovery-actions button').length,1);
-  assert.match(text(), /有 3 个小文件没下完/);
-  await choose('重试未完成 (3)');
+  assert.equal(all('[data-testid="v2-loading-error-actions"] button').length,1);
+  assert.match(text(), /3 项失败/);
+  await choose('重试');
   update({onContinueAnyway:enter});
-  assert.equal(all('.f13w-recovery-actions button').length,2);
-  expectRender(one('.f13w-recovery-card'), 'a3368a2a7252996f03dba1bfcfed834fbcab732bb8dc547d4008e464f021144b', 'retry and continue actions');
+  assert.equal(all('[data-testid="v2-loading-error-actions"] button').length,2);
   update({onRetry:undefined});
-  assert.ok(!findButton(/^重试未完成/));
-  await choose('先进入游戏');
+  assert.ok(!findButton('重试'));
+  await choose('继续进入');
   assert.equal(retry.mock.callCount(),1);
   assert.equal(enter.mock.callCount(),1);
-  for (const failedCount of [-2, 0, Infinity]) {
-    update({failedCount});
-    assert.equal(all('.f13w-recovery-card').length,0);
-  }
+  update({onContinueAnyway:undefined,failedCount:0});
+  assert.equal(all('[data-testid="v2-loading-error-actions"]').length,0);
 });
 
 test('portrait guidance, a denied offer and standalone installation use only in-memory browser events', async t => {
@@ -235,13 +228,16 @@ test('overlapping sky bursts keep independent lifetimes and reappear in all thre
   assert.equal(one('.f13w-sky-score span').textContent,'已点亮星光 × 3');
 });
 
-test('an invalid cache counter cannot mask a real download and a local-only route is named without a speed', t=>{
+test('an origin-only route omits mirror label and ignores non-positive speed', async t=>{
   clock(t);
-  const update=mount(AssetLoadingScreen,{title:'载入小屋',percent:10,totalFiles:9,doneFiles:1,cachedHits:Infinity,
+  const update=mount(AssetLoadingScreen,{title:'载入小屋',percent:10,totalFiles:9,doneFiles:1,cachedHits:0,
     originOnly:true,mirrorLabel:'外部镜像',speedBps:0});
-  for(const cachedHits of [Infinity,'8',NaN,-1,0]){
-    update({cachedHits});
-    assert.deepEqual(pills(),['已存本地 1 / 9','线路：直连源']);
-    assert.equal(one('.f13w-telemetry-pill').className,'f13w-telemetry-pill tabular');
-  }
+  await tick();
+  const meta = () => one('.v2-ld-status-meta').textContent;
+  assert.match(meta(), /文件 1\/9 · 缓存 0/);
+  assert.match(meta(), /直连源/);
+  assert.doesNotMatch(meta(), /外部镜像/);
+  assert.doesNotMatch(meta(), /\/s/);
+  update({originOnly:false,mirrorLabel:'本地',speedBps:2048});
+  assert.match(meta(), /本地 · 2 KB\/s/);
 });

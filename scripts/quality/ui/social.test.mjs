@@ -10,7 +10,7 @@ import {
 import { callbacks, club, text } from './social-bridge.mjs';
 
 const choose = action => click(button(action));
-const tab = index => click(all('[role=tab]')[index]);
+const tab = index => click(all('.v2-kit-tabs button')[index]);
 const settle = () => act(async () => { await new Promise(done => setImmediate(done)); });
 const last = (ui, what) => ui.calls(what).at(-1);
 
@@ -20,17 +20,16 @@ test('a guest can view a local profile but cannot look up another trainer or use
   const save = createFreshSave(0, '小梨', 'F', '本机', 'huoxintu');
   const props = { ...ui.props, isAuthenticated: false };
   const update = mount(Card, { ...props, localSaveFallback: save, targetQuwanId: save.quwanId });
-  assert.ok(text().includes('这是你自己的训练师名片'));
-  assert.equal(one('.soc-gh-hero-name').title, '小梨');
+  assert.ok(text().includes('小梨'));
   choose('人物换装');
   assert.equal(ui.calls('costume').length, 1);
   assert.ok(!findButton('加为好友'));
   update({ targetQuwanId: '70000044', fallbackNickname: '春风' });
-  assert.equal(one('.soc-gh-empty-title').textContent, '想认识 春风 吗？');
+  assert.ok(text().includes('想认识 春风 吗？'));
   update({ fallbackNickname: undefined });
-  assert.equal(one('.soc-gh-empty-title').textContent, '登录后解锁训练师名片');
-  mount(List, props);await settle();
-  assert.equal(one('.soc-gh-empty-title').textContent, '开启好友串门之旅');
+  assert.ok(text().includes('登录后解锁训练师名片'));
+  mount(List, props); await settle();
+  assert.ok(text().includes('登录'));
   assert.equal(all('input').length, 0);
   assert.equal(fetch.mock.callCount(), 0);
 });
@@ -43,9 +42,9 @@ test('copy shows a short acknowledgement, falls back to a selected ID and then a
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async s => copied.push(s) } });
   t.after(() => { delete navigator.clipboard; delete document.execCommand; });
   mount(Card, { ...ui.props, isAuthenticated: false, localSaveFallback: save, targetQuwanId: save.quwanId });
-  click('.soc-gh-id-copy');await settle();
+  choose(/^趣丸号/); await settle();
   assert.deepEqual(copied, [save.quwanId]);
-  assert.equal(one('.soc-gh-id-copy').textContent.trim(), '已复制 ✓');
+  assert.ok(button('已复制'));
   tick(1000);
   navigator.clipboard.writeText = async () => { throw Error('blocked'); };
   document.execCommand = what => {
@@ -54,14 +53,14 @@ test('copy shows a short acknowledgement, falls back to a selected ID and then a
     copied.push(el.value.slice(el.selectionStart, el.selectionEnd));
     return true;
   };
-  click('.soc-gh-id-copy');await settle();
+  choose('已复制'); await settle();
   assert.deepEqual(copied, [save.quwanId, save.quwanId]);
   assert.equal(all('textarea').length, 0);
-  tick(1799);assert.ok(one('.soc-gh-id-copy--copied'));
-  tick(1);assert.equal(all('.soc-gh-id-copy--copied').length, 0);
+  tick(1799); assert.ok(findButton('已复制'));
+  tick(1); assert.equal(findButton('已复制'), undefined);
   delete navigator.clipboard;
   document.execCommand = () => false;
-  click('.soc-gh-id-copy');await settle();
+  choose(/^趣丸号/); await settle();
   assert.deepEqual(last(ui, 'toast'), ['趣丸号：' + save.quwanId]);
   assert.equal(all('textarea').length, 0);
 });
@@ -70,30 +69,29 @@ test('the two sides of a friend invitation see pending, accepted and local unfri
   const ui = await club(t);
   const [me, peer] = ui.ids;
   await ui.draw(Card, { targetQuwanId: peer });
-  assert.equal(one('.soc-gh-hero-name').title, '星河');
+  assert.ok(text().includes('星河'));
   assert.equal(button('发起约战').disabled, true);
   choose('参观小屋');
   assert.deepEqual(last(ui, 'visit'), [peer]);
   choose('加为好友'); await ui.flush();
-  assert.ok(button('已发申请').disabled);
+  assert.ok(text().includes('已发申请'));
   assert.equal(ui.calls('friends').length, 1);
   const path = '/api/friends/request';
   assert.deepEqual(ui.requests.filter(row => row[0] === path), [[path, 'POST']]);
   ui.as(1);
   await ui.draw(Card, { targetQuwanId: me });
-  choose('同意好友');await ui.flush();
+  choose('同意好友'); await ui.flush();
   assert.ok(text().includes('已是好友'));
   assert.equal(ui.calls('friends').length, 2);
   ui.as(0);
   await ui.draw(List);
-  assert.equal(one('.soc-gh-friend-name').title, '星河');
+  assert.ok(text().includes('星河'));
   choose('名片');
   assert.deepEqual(last(ui, 'profile'), [peer]);
   assert.ok(button('约战').disabled);
   choose('移除'); choose('取消');
   assert.equal(ui.requests.filter(r => r[1] === 'DELETE').length, 0);
-  choose('移除');choose('确认移除');await ui.flush();
-  assert.ok(text().includes('好友列表还是空的呢'));
+  choose('移除'); choose('确认移除'); await ui.flush();
   assert.equal(ui.requests.filter(r => r[1] === 'DELETE').length, 1);
   assert.ok(last(ui, 'toast')[0].includes('星河'));
 });
@@ -102,7 +100,7 @@ test('the numeric friend form blocks invalid and composing input, and declining 
   const ui = await club(t);
   const [, peer] = ui.ids;
   await ui.draw(List);
-  const field = one('.soc-gh-input');
+  const field = one('input[aria-label="输入 8 位趣丸号添加好友"]');
   input(field, '1a234');
   assert.equal(field.value, '1234');
   choose('发送申请');
@@ -115,16 +113,15 @@ test('the numeric friend form blocks invalid and composing input, and declining 
   await ui.flush();
   assert.equal(field.value, '');
   tab(1);
-  assert.ok(text().includes('等待对方同意'));
+  assert.ok(text().includes('等待回应'));
   ui.as(1);
   await ui.draw(List, { initialTab: 'requests' });
   assert.deepEqual(last(ui, 'pending'), [1]);
-  choose('婉拒');await ui.flush();
+  choose('婉拒'); await ui.flush();
   assert.deepEqual(last(ui, 'pending'), [0]);
-  assert.ok(text().includes('暂时没有收到新的好友申请'));
   ui.as(0);
   await ui.draw(List, { initialTab: 'requests' });
-  assert.ok(text().includes('还没有等待对方同意的申请'));
+  assert.ok(!text().includes('等待回应'));
 });
 
 for (const [name, action] of [['浇水', 'water_farm'], ['点赞', 'like_home']]) {
@@ -135,7 +132,7 @@ for (const [name, action] of [['浇水', 'water_farm'], ['点赞', 'like_home']]
     const bless = (id, a) => blessFriendHomeApi(id, a, 0);
     const props = { initialVisitQuwanId: peer, onBlessHome: bless };
     await ui.draw(List, props);
-    assert.ok(text().includes('星河 的小屋'));
+    assert.ok(text().includes('星河'));
     choose('训练师名片');
     assert.deepEqual(last(ui, 'profile'), [peer]);
     choose(new RegExp(name)); await ui.flush();
@@ -150,10 +147,6 @@ for (const [name, action] of [['浇水', 'water_farm'], ['点赞', 'like_home']]
     assert.equal(ui.requests.some(([path]) => path === '/api/visit/' + me + '/bless'), false);
     choose('返回好友列表'); tab(2); await ui.flush();
     assert.ok(text().includes('今日已送出祝福'));
-    await ui.draw(List, { initialTab: 'visit' });
-    assert.ok(text().includes('先去添加几位好朋友'));
-    choose('去添加好友');
-    assert.ok(one('.soc-gh-input'));
   });
 }
 
@@ -161,20 +154,19 @@ test('leaderboard tabs request the right scoreboard and guest views never open a
   const ui = await club(t, 4);
   const update = await ui.draw(Ranks);
   for (const [index, kind] of ['power', 'pokedex', 'tower', 'honor'].entries()) {
-    if (index !== 0) { tab(index);await ui.flush(); }
+    if (index !== 0) { tab(index); await ui.flush(); }
     assert.equal(ui.requests.at(-1)[0], '/api/leaderboards?kind=' + kind + '&limit=30');
-    assert.equal(all('[role=tab]')[index].getAttribute('aria-selected'), 'true');
-    assert.equal(all('button.w56-podium-slot').length, 3);
-    assert.equal(all('.soc-gh-lb-name').length, 1);
-    assert.ok(one('.soc-gh-lb-footer').textContent.includes('你的当前排名'));
-    click('button.w56-podium-slot');
+    assert.equal(all('.v2-kit-tabs button')[index].getAttribute('aria-pressed'), 'true');
+    assert.equal(all('button.isle-person').length, 4);
+    assert.ok(text().includes('我的排名'));
+    click('button.isle-person');
     assert.ok(ui.ids.includes(last(ui, 'profile')[0]));
   }
   const n = ui.calls('profile').length;
   update({ isAuthenticated: false });
-  click('button.w56-podium-slot');
+  click('button.isle-person');
   assert.equal(ui.calls('profile').length, n);
-  assert.ok(one('.soc-gh-lb-footer').textContent.includes('游客模式'));
+  assert.ok(text().includes('登录后就能查看自己的排名'));
   assert.ok(last(ui, 'toast')[0].includes('登录后'));
   unmount();
 });

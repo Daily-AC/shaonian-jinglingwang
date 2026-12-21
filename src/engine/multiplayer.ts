@@ -826,6 +826,7 @@ export class WorldMultiplayerClient {
 
   /** 网络恢复、切回前台或玩家手动点击重连时跳过退避计时立刻重连 */
   reconnectNow(opts?: { forceStale?: boolean }): void {
+    if (typeof WebSocket === 'undefined') return;
     if (this.intentionalClose || this.status === 'evicted') return;
     if (!this.currentJoin && !this.currentPresence) return;
     if (this.ws?.readyState === WebSocket.OPEN) return;

@@ -4,7 +4,7 @@ import {
   BreadcrumbTracker, DEFAULT_MAX_BREADCRUMBS, MAX_BREADCRUMB_MESSAGE_LEN, MAX_BREADCRUMB_DATA_KEYS,
   MAX_BREADCRUMB_KEY_LEN, MAX_BREADCRUMB_VALUE_LEN, collapseControlChars, sanitizeBreadcrumbData,
   sanitizeBreadcrumbEntry, stripSensitiveTokens,
-} from '../../../src/features/ops/index.ts';
+} from '../../../src/features/ops/breadcrumbs.ts';
 
 // These are invented strings, never request headers or real session data.
 test('diagnostics retain printable text, remove ASCII controls and preserve only requested line breaks', () => {

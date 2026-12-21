@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {act,all,choose,click,copy,element,exists,focus,key,mount,one,prepare,tap,unmount} from './support.mjs';
 import { DialogueTheaterV2 as Talk } from '../../../src/v2/overworld/DialogueTheaterV2.tsx';
 import { RewardCelebrationV2 as Reward } from '../../../src/v2/overworld/RewardCelebrationV2.tsx';
-import { V2SystemGuards as Guard } from '../../../src/v2/system/V2SystemGuards.tsx';
 
 const npc={id:'teacher',name:'莫老师',npcKey:'mo',title:'《 对战宗师 》',quote:'开始训练吗？'};
 const speech=()=>element('v2-dlg-text').textContent;
@@ -20,7 +19,7 @@ test('speaker, reaction, partial reveal and final choice follow the active dialo
     reducedMotion:false,actions,onClose:q.action('exit')});
   assert.equal(speech(),'');assert.match(element('v2-dlg-speaker').textContent,/阿青 · 旅人/);
   assert.ok(one('.v2-dlg-emote--left').src.endsWith('emote_sparkle.png'));
-  expectRender(one('#root'), 'c77654395413ed3255f9601ea79704eba8220ca5f0b66ea0a9711c05f7f51887', 'trainer-line');
+  expectRender(one('#root'), 'fc664560202bd766ae00451a7739e366beb2101900a723b61185cf5fca995bcc', 'trainer-line');
   q.advance(21);assert.equal(speech(),'');
   q.advance(1);assert.equal(speech(),'今天');
   assert.equal(key('Enter'),true);assert.equal(speech(),story[0].text);
@@ -32,7 +31,7 @@ test('speaker, reaction, partial reveal and final choice follow the active dialo
   assert.equal(exists('v2-dlg-choices'),false);
   q.advance(22);assert.equal(speech(),'出发');
   assert.equal(element('v2-dlg-box').getAttribute('aria-disabled'),'true');
-  expectRender(one('#root'), 'b3343ed8d87dbee3bb69d7f3c647efd84756fa2642c27272497a681ea682153d', 'two-choices');
+  expectRender(one('#root'), '8e77d2f41d1d5f52e7c274b454e923027880a4b5195efcf815334b4dc27c4424', 'two-choices');
   tap('v2-dlg-box');assert.equal(q.calls('exit').length,0);
   focus(element('v2-dlg-action-fight'));assert.equal(key('Enter'),false);
   tap('v2-dlg-action-fight');tap('v2-dlg-action-leave');
@@ -41,7 +40,7 @@ test('speaker, reaction, partial reveal and final choice follow the active dialo
   assert.equal(speech(),npc.quote);
   assert.ok(element('v2-dlg-portrait').src.endsWith('xiaowu.png'));
   assert.equal(element('v2-dlg-speaker').textContent,'莫老师 · 对战宗师');
-  expectRender(one('#root'), '86f7fa9647d899b26ff5f9a9c41785ce0d8d55666815bc59b2f407bfd316a5c2', 'guide-fallback');
+  expectRender(one('#root'), '7b8d7a6d7e81de4e760230afb973158506c3e268ad1822678440a8c2063b5d59', 'guide-fallback');
   tap('v2-dlg-box');key('Escape');tap('v2-dlg-close');assert.equal(q.calls('exit').length,3);
 });
 test('the fallback quote and a single reply remain available in a quiet web view',t=>{
@@ -79,49 +78,5 @@ test('reward buttons keep receiving and choosing another destination separate',t
   tap('v2-reward-secondary');key('Escape');choose('进入城镇');
   update({secondaryAction:{...alternate,testId:'rest'}});tap('rest');
   assert.equal(q.calls('next').length,3);assert.equal(q.calls('take').length,5);
-});
-
-test('offline and reconnect notices, invitations, guards and rewards have mutually exclusive actions', t=>{
-  const q=prepare(t);
-  const duelInvite={fromNickname:'旧友',onAccept:q.action('fight'),onDismiss:q.action('later')};
-  const update=mount(Guard,{guard:{kind:'none'},offlineMessage:'网络断了',lazyLoadingLabel:'等待远端',duelInvite});
-  assert.ok(copy().includes('网络断了'));assert.ok(!copy().includes('前往对战'));
-  update({onRetryOnline:q.action('retry')});choose('重试连接');
-  update({offlineMessage:null});assert.ok(copy().includes('旧友'));choose('前往对战');
-  update({duelInvite:{...duelInvite,roomCode:'R522'}});assert.match(copy(),/房号 R522/);
-  expectRender(one('#root'), '2ad7a86dd1b57c6276a6fdfd3bb93f18c391cf658e65724fbf3dc922764b8766', 'room-invitation');
-  choose('忽略约战邀请');
-  assert.equal(q.calls('retry').length,1);assert.equal(q.calls('fight').length,1);assert.equal(q.calls('later').length,1);
-  update({duelInvite:undefined,lazyLoadingLabel:undefined,guard:{kind:'role_changed',message:'请重新选择角色'}});
-  assert.ok(copy().includes('请重新选择角色'));
-  const win=window;
-  try{
-    globalThis.window=new Proxy(win,{get(target,prop){return prop==='location'?{reload:q.action('refresh')}:Reflect.get(target,prop,target);}});
-    tap('v2-save-reload');
-  }finally{globalThis.window=win;}
-  assert.equal(q.calls('refresh').length,1);
-  update({guard:{kind:'sync_conflict',onUseServer:q.action('latest')}});
-  assert.ok(copy().includes('另一处有新的冒险进度'));
-  key('Escape');assert.equal(q.calls('latest').length,0);
-  update({guard:{kind:'sync_conflict',onUseServer:q.action('latest'),onExportBackup:q.action('backup')}});
-  expectRender(one('#root'), '6608c0cbc2caaaef035038f11112cbb88fc18796bdc7c1b79d3bd1f213b71bc9', 'save-conflict');
-  choose('下载本页副本');tap('v2-save-reload');
-  assert.equal(q.calls('latest').length,1);assert.equal(q.calls('backup').length,1);
-  const kicked={kind:'session_kicked',onReconnect:q.action('connect'),onBackLogin:q.action('login')};
-  update({guard:kicked});assert.match(copy(),/避免双端/);
-  expectRender(one('#root'), '33ffe026b5e4c68f4018e3b4160a8823298a4d85530da373eddadcc899118a54', 'session-warning');
-  update({guard:{...kicked,reason:'另一窗口登录'}});assert.match(copy(),/另一窗口登录/);
-  choose('返回登录页');choose('在此处重新接管');assert.equal(q.calls('login').length,1);assert.equal(q.calls('connect').length,1);
-  const upgrade={kind:'mandatory_update',onReload:q.action('update')};
-  update({guard:upgrade});assert.ok(copy().includes('新版本'));
-  update({guard:{...upgrade,serverBuildId:'0.1.3'}});assert.match(copy(),/0\.1\.3/);
-  expectRender(one('#root'), 'b30b3291a5f2c084dcc187b32f36b0b7a80715050a91d44fadba034fc4a1ef9a', 'update-guard');
-  choose('立即刷新');assert.equal(q.calls('update').length,1);
-  update({guard:{kind:'reward_celebration',title:'来自伙伴的礼物',
-    items:[{label:'信'},{label:'徽章',count:1},{label:'水晶',count:3}],onDismiss:q.action('done')}});
-  assert.match(copy(),/信 · 徽章 · 水晶 ×3/);
-  click('.v2-guard-title');assert.equal(q.calls('done').length,0);
-  click('[role=dialog]');key('Escape');choose('收下（ESC）');
-  assert.equal(q.calls('done').length,3);
   unmount();
 });

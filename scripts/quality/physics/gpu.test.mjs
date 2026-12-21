@@ -305,9 +305,9 @@ test('the cache evicts the least recently used texture at the 161st distinct key
   });
   assert.ok((await load('tile-0')) === list[0]);
   await load('tile-160');
-  assert.deepEqual(destroy.mock.calls[0].arguments, [false]);
+  assert.deepEqual(destroy.mock.calls[0].arguments, [true]);
   assert.equal(second.destroyed, true);
-  assert.equal(source.destroyed, false);
+  assert.equal(source.destroyed, true);
   assert.equal(list[0].destroyed, false);
   await load('tile-161');
   assert.equal(fail.mock.callCount(), 1);

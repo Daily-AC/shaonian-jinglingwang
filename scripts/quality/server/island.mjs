@@ -10,9 +10,15 @@ export function clearCredentials() {
 }
 clearCredentials();
 
-export async function island(t, { persistent = false, configured = false } = {}) {
+export async function island(t, { persistent = false, configured = false, telemetrySink = 'sqlite' } = {}) {
+  const prevSink = process.env.SNJLW_TELEMETRY_SINK;
+  process.env.SNJLW_TELEMETRY_SINK = telemetrySink;
   clearCredentials();
-  t.after(clearCredentials);
+  t.after(() => {
+    clearCredentials();
+    if (prevSink === undefined) delete process.env.SNJLW_TELEMETRY_SINK;
+    else process.env.SNJLW_TELEMETRY_SINK = prevSink;
+  });
   const local = await localFestival(t, persistent);
   const url = 'http://127.0.0.1:' + local.http.address().port;
   const admin = randomBytes(18).toString('hex');

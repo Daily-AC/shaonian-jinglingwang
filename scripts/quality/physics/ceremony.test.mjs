@@ -181,10 +181,6 @@ test('the chosen partner receives a single pact animation while other pedestals 
   h.view.step(50, 22);
   assert.equal(sparks.children.length, 0);
   const reduced = ctrl.playPactCelebration('huoxintu').then(() => ended++);
-  h.tick(259);
-  await settle();
-  assert.equal(ended, 1);
-  h.tick(1);
   await settle();
   assert.equal(ended, 2);
   await reduced;

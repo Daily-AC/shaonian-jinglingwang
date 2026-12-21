@@ -1,15 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EvWheelModal, IvUpgradeModal, NatureModal } from '../../../src/components/HomeWorkshopModal.tsx';
 import { HotSpringSignModal } from '../../../src/components/V3DailyModals.tsx';
-import { button, fresh, game } from '../menus/kit.mjs';
+import { button, choose, fresh, game, tick } from '../menus/kit.mjs';
 import { settle } from '../menus/actions.mjs';
 import { readyQuota } from '../menus/quota.mjs';
 
 for (const [Panel, key, counter] of [
-  [EvWheelModal, 'ev_wheel'],
-  [IvUpgradeModal, 'iv_upgrade', 'ivAttemptsLeft'],
-  [NatureModal, 'nature_roll', 'natureAttemptsLeft'],
   [HotSpringSignModal, 'hotspring'],
 ]) {
   test(key + ': batch vouchers honor per-play prices, busy status and confirmed balances', async t => {
@@ -20,7 +16,11 @@ for (const [Panel, key, counter] of [
     Object.assign(activity, { allowVoucher:true, voucherCost:2 });
     api.state.voucherBalance = 21;
     const before = structuredClone(b.save);
+    b.transport.mock.mockImplementation(async () => Response.json({ ok: true, timers: [] }));
     const patch = b.open(Panel, { quota:api, onEnterHotSpring:b.action('enter') });
+    await tick();
+    choose('温泉蛋兑换');
+    choose(/^使用重置券/);
 
     assert.equal(button(/^×50 连刷/).ariaDisabled, 'true');
     await settle(/^×50 连刷/);

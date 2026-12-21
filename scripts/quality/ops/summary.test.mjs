@@ -92,7 +92,7 @@ test('the health threshold distinguishes critical rates from low-volume errors a
     assert.equal(health.status, status);
     assert.equal(health.ok, status !== 'critical');
   };
-  for (const [n, status] of [[256, 'healthy'], [256.01, 'degraded'], [512, 'degraded'], [512.01, 'critical']]) {
+  for (const [n, status] of [[279.99, 'healthy'], [280, 'degraded'], [329.99, 'degraded'], [330, 'critical']]) {
     rss = n;
     health(status);
   }

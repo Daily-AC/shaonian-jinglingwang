@@ -2,7 +2,8 @@ import { act, mount, unmount } from '../dom.mjs';
 import { fresh, game } from '../menus/kit.mjs';
 import { audio } from '../../../src/engine/audio.ts';
 import { bindPageAccount } from '../../../src/engine/pageAccount.ts';
-import { PvpArenaModal, PvpClientController } from '../../../src/features/pvp/index.ts';
+import { PvpArenaModal } from '../../../src/features/pvp/PvpArenaModal.tsx';
+import { PvpClientController } from '../../../src/features/pvp/pvpClient.ts';
 
 export const ranked = 'ranked_fair';
 export const casual = 'casual_free';

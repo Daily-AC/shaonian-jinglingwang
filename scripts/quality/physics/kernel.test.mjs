@@ -165,7 +165,7 @@ test('the quantity picker caps healing, food, EV points and unstackable items be
   p.evs.spd = 28;
   assert.equal(qty('ev_fruit'), 1);
   assert.equal(qty('dish_levelup'), 1);
-  assert.equal(qty('donut_small'), 20);
+  assert.equal(qty('donut_small'), 40);
   assert.equal(qty('donut_small', 8), 8);
   assert.equal(qty('quality_capsule'), 1);
   assert.equal(qty('quality_capsule', 0), 0);

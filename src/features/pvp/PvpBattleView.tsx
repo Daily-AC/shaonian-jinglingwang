@@ -32,6 +32,7 @@ import {
 import { getBattleHurtPath } from '../../engine/battleSetup.ts';
 import { resolveBattleSpriteFlip } from '../../v2/battle/battleTypes.ts';
 import { useTraumaShake } from '../../components/battle/useTraumaShake.ts';
+import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
 import type { DamageTone } from '../../components/battle/types.ts';
 import {
   PVP_TURN_TIMEOUT_MS,
@@ -1017,6 +1018,12 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     snapshot.turn,
     snapshot.yourSide,
   ]);
+
+  // Close forfeit confirm or log drawer before PvpArenaModal's battle Escape handler (priority 76)
+  useV2EscapeHatch('pvp-battle-classic-overlay', confirmForfeit || showLogDrawer, () => {
+    if (confirmForfeit) setConfirmForfeit(false);
+    else if (showLogDrawer) setShowLogDrawer(false);
+  }, 82);
 
   // Hotkeys 1-4 for skills, Escape cancels inline forfeit confirm / log drawer
   useEffect(() => {

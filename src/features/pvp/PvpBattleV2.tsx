@@ -37,6 +37,7 @@ import {
   getV2QualityState,
   subscribeV2Quality,
 } from '../../v2/runtime/qualityManager.ts';
+import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
 import { mountBattleStage, type BattleStageController } from '../../v2/battle/battleStagePixi.ts';
 import {
   resolveSafeV2HurtAssetPath,
@@ -777,6 +778,12 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
     connectionStatus !== 'connected' ||
     hasSubmittedThisTurn ||
     waitingOppSwitch;
+
+  // Close forfeit confirm or log drawer before PvpArenaModal's battle Escape handler (priority 76)
+  useV2EscapeHatch('pvp-battle-v2-overlay', confirmForfeit || showLogDrawer, () => {
+    if (confirmForfeit) setConfirmForfeit(false);
+    else if (showLogDrawer) setShowLogDrawer(false);
+  }, 82);
 
   // Keyboard shortcuts: 1-4 skills, Escape closes forfeit confirm / log drawer
   useEffect(() => {

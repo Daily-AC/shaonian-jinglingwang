@@ -11,7 +11,7 @@ import {ActionPlateButton} from '../../../src/v2/postbattle/OpticalSprite.tsx';
 
 const slot=n=>pick('awaken-slot',n);
 const pool=id=>pick('awaken-pool',id);
-const setup=(t,skills=['zhuanao','huomiao','shandian_hudun'])=>{
+const setup=(t,skills=['zhuanao','huomiao','shandian_hudun','shouxialiuqing'])=>{
   const p=preview(t);
   const sprite={...p.read().party[0],speciesId:'huoxintu',level:1,skillIds:skills,learnedSkillIds:skills,skillPps:{zhuanao:2}};
   return {...p,sprite,ui:{sprite,onApplySkills:p.action('apply'),onToast:p.action('toast'),onClose:p.action('exit')}};
@@ -22,7 +22,7 @@ test('an equipped pool is read-only and a guaranteed status move uses its comple
   const update=p.draw(Skills,{...p.ui,initialSlot:1});
   const action=()=>by('awaken-confirm','true');
   assert.ok(action().disabled);
-  expectRender(one('#root'), '1aeb8289b34af20eb9a413ec2b4ba466500c6ff578338d5771757d8a19ee5752', 'equipped-pool');
+  expectRender(one('#root'), '5558459b1bce537c45177f51a4927cf0cc1eb1eb58c81094b037619c502cd3e0', 'equipped-pool');
   hover(by('awaken-slot',2));assert.match(one('.v2-pt-skill-detail-head').textContent,/必中/);
   trigger(by('awaken-slot',2),'mouseout');
   assert.equal(by('awaken-slot',0).textContent.includes('2/'),true);
@@ -42,7 +42,7 @@ test('an equipped pool is read-only and a guaranteed status move uses its comple
 test('a move removed before confirmation cannot consume a different slot',t=>{
   const p=setup(t);
   p.draw(Skills,p.ui);
-  slot(2);choose('卸下招式');
+  slot(3);choose('卸下招式');
   p.sprite.skillIds.pop();
   choose('确认卸下');
   assert.equal(p.calls('apply').length,0);
@@ -56,9 +56,10 @@ test('a species record with no learnset presents a safe empty pool until a move 
   try {
     data.learnset=[];
     const update=p.draw(Skills,p.ui);
-    assert.equal(all('.v2-pt-skill-detail-head').length,0);
-    assert.ok(by('awaken-confirm','true').disabled);
+    // Universal shouxialiuqing is always available in the pool even with empty learnset
+    assert.equal(all('.v2-pt-skill-detail-head').length,1);
     update({sprite:{...p.sprite,skillIds:['shandian_hudun']}});
+    slot(0);
     assert.ok(one('.v2-pt-skill-detail-head').textContent.includes(SKILLS.shandian_hudun.name));
   } finally { data.learnset=old; }
 });
@@ -69,7 +70,7 @@ test('a controller refuses empty or already-equipped skills even when the contro
   const data=getSpecies(p.sprite.speciesId);const old=data.learnset;
   try{
     data.learnset=[];
-    for(const assigned of [[],['zhuanao']]){
+    for(const assigned of [['zhuanao','shouxialiuqing']]){
       const sprite={...p.sprite,learnedSkillIds:assigned,skillIds:assigned};
       let instance;
       act(()=>{instance=renderer.create(createElement(Skills,{...p.ui,sprite}));});

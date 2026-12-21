@@ -90,7 +90,7 @@ test('new partners keep saved traits, round IVs, clamp level, and copy gear and 
   );
   assert.deepEqual(partner.skillIds, ['zhuangji', 'hudun', 'judu', 'huohua']);
   assert.deepEqual(partner.learnedSkillIds, ['zhuanao', 'huomiao', 'huohua', 'xuqi', 'lieyan_chongfeng',
-    'huoyan_youhuo', 'diyu_zhanche', 'zhuangji', 'hudun', 'judu']);
+    'huoyan_youhuo', 'diyu_zhanche', 'shouxialiuqing', 'zhuangji', 'hudun', 'judu']);
   assert.equal(partner.skillPps.judu, 10);
   assert.equal(partner.skillPps.diyu_zhanche, 5);
 });
@@ -100,7 +100,7 @@ test('legacy and incomplete skill lists preserve level gates, order and a usable
   assert.deepEqual([base.level, base.caughtDate, base.friendship, base.nature], [1, '214-03-03', 1, '平常']);
   assert.deepEqual(base.charms, Array(6).fill(null));
   assert.deepEqual(base.skillIds, ['zhuangji', 'xiaoye_xiqu']);
-  assert.deepEqual(base.skillPps, { zhuangji: 25, xiaoye_xiqu: 25 });
+  assert.deepEqual(base.skillPps, { zhuangji: 25, xiaoye_xiqu: 25, shouxialiuqing: 15 });
   assert.deepEqual(getUnlockedSkillsAtLevel('youyalu', 0), ['zhuangji']);
   const starter = pet('youyalu', 13.9, { isStarter: true, customSkills: [], charms: ['charm_def_1'] });
   assert.equal(starter.friendship, 3);
@@ -165,9 +165,9 @@ test('trainer CP counts each unlocked combo once across bag, storage and dex, in
       dailyActivity: { claimedChests: [75, 100, 100] } },
   };
   assert.deepEqual(calcTrainerCpBreakdown(save), {
-    total: 2687, partyCp: 1275, comboCp: 780, costumeCp: 102, constellationCp: 430, releasedCp: 5, activityCp: 95,
+    total: 2587, partyCp: 1275, comboCp: 780, costumeCp: 102, constellationCp: 430, releasedCp: 5, activityCp: 95,
   });
-  assert.equal(calcTrainerCp(save), 2687);
+  assert.equal(calcTrainerCp(save), 2587);
   assert.equal(calcTrainerCp({ ...base, party: [pet(), pet()], v3: {releasedCount: -2} }), 2530);
   const constellation = (signIndex, litStars) => calcTrainerCpBreakdown({
     ...base, v3: { constellation: {signIndex, litStars} },

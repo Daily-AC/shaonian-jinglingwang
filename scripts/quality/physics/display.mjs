@@ -84,6 +84,8 @@ export async function createV2PixiStage(host, opts) {
     render() {
       surface.rendered++;
     },
+    start() {},
+    stop() {},
   };
   surface.app = app;
   s.surfaces.push(surface);

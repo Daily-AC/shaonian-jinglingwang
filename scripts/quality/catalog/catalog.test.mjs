@@ -34,18 +34,18 @@ test('existing saves keep the same species, learnsets, rewards, story and map ru
 });
 
 test('every catalog entry resolves through its public index without ID collisions', () => {
-  for (const [list, index] of [
-    [ALL_SPECIES, SPECIES], [ALL_SKILLS, SKILLS], [ALL_MAPS, MAPS],
-    [world.ALL_ITEMS, ITEMS], [world.ALL_GYMS, world.GYMS],
-    [world.CHARMS, world.CHARMS_BY_ID], [world.COSTUMES, world.COSTUMES_BY_ID],
-    [dex.FULL_DEX_ARCHIVE, dex.FULL_DEX_BY_ID], [STORY_EPISODES, story.STORY_EPISODE_BY_ID],
+  for (const [list, index, exactIndexSize] of [
+    [ALL_SPECIES, SPECIES, 206], [ALL_SKILLS, SKILLS, 217], [ALL_MAPS, MAPS, 34],
+    [world.ALL_ITEMS, ITEMS, world.ALL_ITEMS.length], [world.ALL_GYMS, world.GYMS, 13],
+    [world.CHARMS, world.CHARMS_BY_ID, world.CHARMS.length], [world.COSTUMES, world.COSTUMES_BY_ID, world.COSTUMES.length],
+    [dex.FULL_DEX_ARCHIVE, dex.FULL_DEX_BY_ID, dex.FULL_DEX_ARCHIVE.length], [STORY_EPISODES, story.STORY_EPISODE_BY_ID, STORY_EPISODES.length],
   ]) {
-    assert.equal(Object.keys(index).length, list.length);
+    assert.equal(Object.keys(index).length, exactIndexSize);
     for (const row of list) assert.equal(index[row.id], row);
   }
   assert.equal(dex.FULL_DEX_TOTAL, 462);
   assert.equal(ALL_SPECIES.length, 166);
-  assert.equal(ALL_SKILLS.length, 144);
+  assert.equal(ALL_SKILLS.length, 145);
   for (const row of dex.FULL_DEX_ARCHIVE) {
     if (row.playableKey) assert.ok(Object.hasOwn(SPECIES, row.playableKey));
   }

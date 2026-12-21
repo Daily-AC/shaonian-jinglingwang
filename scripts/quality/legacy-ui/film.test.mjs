@@ -4,110 +4,28 @@ import { test } from 'node:test';
 import { act, all, click, clock, key, mount, one, unmount } from '../dom.mjs';
 import { choose, game, text, tick } from '../menus/kit.mjs';
 import { configuredModule, moduleUrl } from '../media/load-router.mjs';
-import { LoadingBarOverlay, MegaEvoCinema, PrologueCinema } from '../../../src/components/EntryScreens.tsx';
+import { LoadingBarOverlay, MegaEvoCinema } from '../../../src/components/EntryScreens.tsx';
 
 const error=el=>act(()=>{el.dispatchEvent(new Event('error'));});
-const intro=async (t,play,muted=false,Component=PrologueCinema)=>{
-  const b=game(t);
-  const observed=t.mock.method(window.HTMLMediaElement.prototype,'play',play);
-  const done=t.mock.fn();
-  let update;
-  await act(async()=>{update=mount(Component,{muted,onFinish:done});});
-  return {b,done,observed,update};
-};
 const evolution={fromSpeciesId:'huoxintu',toSpeciesId:'huobaotu',spriteName:'小火',
   statDelta:{hp:8,atk:4,def:-2,spatk:0,spd:1},muted:true};
 
-test('prologue typing, skipping and automatic completion use the latest callback just once',async t=>{
-  const {b,done,observed,update}=await intro(t,()=>undefined);
-  assert.equal(observed.mock.callCount(),1);
-  assert.match(one('video').src,/video\/prologue_earth\.mp4$/);
-  assert.match(text(),/趣丸岛物语 · 1 \/ 3/);
-  b.advance(27);
-  assert.doesNotMatch(text(),/50 年前/);
-  b.advance(1);
-  assert.match(text(),/1 \/ 35点击/);
-  assert.equal(key('ArrowLeft'),false);
-  assert.equal(key(' '),true);
-  assert.match(text(),/50 年前.*发明了精灵球/);
-  expectRender(one('[aria-label=开场动画]'), '3aaeddb81c892f688efba6513cd9adcb48aa6ff23f535c2a308653dba2e69c17', 'intro first caption');
-  b.advance(3099);
-  assert.match(text(),/1 \/ 3/);
-  b.advance(1);
-  assert.match(text(),/2 \/ 3/);
-  await click('[aria-label=开场动画]');
-  assert.match(text(),/人们和精灵相亲相爱/);
-  expectRender(one('[aria-label=开场动画]'), 'fd93f1178b73c77c61ac2040a9715a6a2a3242d0d9ac78f04258f3f15dc627d3', 'second chapter indicator');
-  assert.equal(key('Enter'),true);
-  assert.match(text(),/3 \/ 3/);
-  assert.deepEqual(b.effects,['dialogue']);
-  const replacement=t.mock.fn();
-  update({onFinish:replacement});
-  key('Enter');
-  assert.match(text(),/冠军进发/);
-  expectRender(one('[aria-label=开场动画]'), '53c5c248bfe69ac277bf0bbf144e5bbc3a309db6fb1c3fa5cf41dd7cc5ab8309', 'final chapter indicator');
-  b.advance(3100);
-  assert.equal(done.mock.callCount(),0);
-  assert.equal(replacement.mock.callCount(),1);
-  key('Escape');
-  await choose(/^跳过动画/);
-  await click('[aria-label=开场动画]');
-  assert.equal(replacement.mock.callCount(),1);
-  unmount();
-  assert.equal(key('Enter'),false);
-});
-
-test('skip and Escape finish the intro immediately and keep the illustration when video playback fails',async t=>{
-  const {done}=await intro(t,()=>{throw Error('older player');});
-  error(one('video'));
-  assert.equal(all('video').length,0);
-  const poster=one('img[alt=趣丸岛星空]');
-  error(poster);
-  assert.equal(poster.dataset.cdnFallbackApplied,'1');
-  await choose(/^跳过动画/);
-  assert.equal(done.mock.callCount(),1);
-  assert.equal(key('Escape'),true);
-  assert.equal(done.mock.callCount(),1);
-  const second=t.mock.fn();
-  mount(PrologueCinema,{onFinish:second,muted:true});
-  assert.equal(key('Escape'),true);
-  assert.equal(second.mock.callCount(),1);
-});
-
-for (const [muted,second] of [[false,'denied'],[false,'throws'],[false,'legacy'],[true,'denied']]){
-  test('an autoplay refusal retries silently at most once with ' + second + ' support, muted=' + muted,async t=>{
-    let count=0;
-    const recorded=[];
-    const {observed}=await intro(t,function(){
-      recorded.push(this.muted);
-      ++count;
-      if(count>1 && second==='legacy')return undefined;
-      if(count>1 && second==='throws')throw Error('disabled');
-      return Promise.reject(Error('autoplay disabled'));
-    },muted);
-    assert.equal(observed.mock.callCount(), muted?1:2);
-    assert.deepEqual(recorded,muted?[true]:[false,true]);
-    assert.ok(one('video').muted);
-    await choose(/^跳过动画/);
-  });
-}
-
-test('both movies fall back to the local copy before their poster',async t=>{
+test('mega evo movie falls back to the local copy before its poster',async t=>{
   const route=moduleUrl('../../../src/utils/assetUrl.ts');
   await configuredModule(route,{ VITE_ASSET_MIRRORS:'edge|Local|https://media.invalid|range' });
-  const { PrologueCinema:Prologue, MegaEvoCinema:Mega }=await configuredModule(
+  const { MegaEvoCinema:Mega }=await configuredModule(
     moduleUrl('../../../src/components/EntryScreens.tsx'),{}, { '../utils/assetUrl.ts':route });
-  const {done}=await intro(t,async()=>{},true,Prologue);
-  for (const title of ['prologue_earth','mega_evo']){
-    if(title==='mega_evo')mount(Mega,{...evolution,onClose:done});
-    assert.equal(one('video').src,'https://media.invalid/video/'+title+'.mp4');
-    error(one('video'));
-    await tick();
-    assert.equal(one('video').src,'http://127.0.0.1/assets/video/'+title+'.mp4');
-    error(one('video'));
-    assert.equal(all('video').length,0);
-    assert.ok(one('img').isConnected);
-  }
+  game(t);
+  t.mock.method(window.HTMLMediaElement.prototype,'play',async()=>{});
+  const done=t.mock.fn();
+  await act(async()=>{mount(Mega,{...evolution,onClose:done});});
+  assert.equal(one('video').src,'https://media.invalid/video/mega_evo.mp4');
+  error(one('video'));
+  await tick();
+  assert.equal(one('video').src,'http://127.0.0.1/assets/video/mega_evo.mp4');
+  error(one('video'));
+  assert.equal(all('video').length,0);
+  assert.ok(one('img').isConnected);
   assert.equal(done.mock.callCount(),0);
 });
 

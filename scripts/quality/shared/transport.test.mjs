@@ -20,7 +20,7 @@ test('wire data includes every supported scene, game mode, quota activity and ev
   const words = text => text.split(' ');
   assert.deepEqual([STAGE_WIDTH, STAGE_HEIGHT, FEEDBACK_MAX_IMAGES, FEEDBACK_MAX_IMAGE_BYTES], [960, 560, 3, 819200]);
   assert.deepEqual([PVP_MAX_EV_SINGLE, PVP_MAX_EV_TOTAL, PVP_MAX_IV, PVP_TURN_TIMEOUT_MS, PVP_RECONNECT_GRACE_MS], [255, 510, 31, 20000, 30000]);
-  assert.deepEqual([...VALID_MAP_IDS], words('home manor route11 shanbei gym_victory lanxing qijie chunlei gym_forest route15 eco_bamboo eco_ice battle_center gym_steel shenshou'));
+  assert.deepEqual([...VALID_MAP_IDS], words('home manor route11 shanbei gym_victory lanxing qijie chunlei gym_forest route15 eco_bamboo eco_ice battle_center gym_steel shenshou saifan route14 xiying route16 baijin gym_wave route18 kongzhi route19 yuandu gym_fighter route20 shenyang gym_bug route21 feixue feixue_suburb route22 longdong'));
   assert.deepEqual([...PRIVATE_SOLO_MAPS], ['home', 'manor']);
   assert.deepEqual([...VALID_PVP_MODES], ['ranked_fair', 'casual_free']);
   assert.deepEqual([...VALID_QUOTA_POLICY_MODES], words('unlimited daily_cap weekly_cap'));

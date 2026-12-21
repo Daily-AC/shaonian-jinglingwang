@@ -12,9 +12,10 @@ export function subscribeV2Quality(fn) {
 }
 export async function mountOnboardingHallPixi(opts) {
   state.stages.push(opts);
-  opts.onBackendReady('canvas');
+  opts.onBackendReady?.('canvas');
   if (state.delay) await state.delay;
   return {
+    backend: 'canvas',
     destroy() { state.destroyed++; },
     setQuality(q) { state.motion.push(q); },
     setSpotlightSlot(i) { state.selected.push(i); },
@@ -33,8 +34,9 @@ export const fetchChannelStats = () => call('stats');
 export async function mountLoadingPixiStage(opts) {
   state.stages.push(opts);
   if (state.delay) await state.delay;
-  opts.onBackendReady('webgl');
+  opts.onBackendReady?.('webgl');
   return {
+    backend: 'webgl',
     destroy() { state.destroyed++; },
     setProgress(...values) { state.motion.push(values); },
     setQuality(q) { state.quality=q; },
@@ -68,8 +70,9 @@ export const STARTER_PEDESTAL_ANCHORS = {
 export async function mountProloguePixi(opts){
   state.stages.push(opts);
   if(state.delay)await state.delay;
-  opts.onBackendReady('webgl');
+  opts.onBackendReady?.('webgl');
   return {
+    backend: 'webgl',
     destroy(){state.destroyed++;},
     setQuality(q){state.motion.push(q);},
     setAct(i){state.selected.push(i);},

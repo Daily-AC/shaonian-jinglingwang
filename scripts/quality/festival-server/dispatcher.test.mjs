@@ -12,12 +12,15 @@ test('the action dispatcher rejects a changed user even if the new page hint mat
   const ids = [1, 2];
   const sent = [];
   const handle = createActionsRouteHandler({
-    engine: { completeFestivalPlay: () => assert.fail('must not commit under a new user') },
+    engine: {
+      withSessionTokenHash: (_hash, fn) => fn(),
+      completeFestivalPlay: () => assert.fail('must not commit under a new user'),
+    },
     requireAuthUser: () => ({ id: ids.shift() }),
     sendJson: (_response, status, body) => sent.push([status, body.error]),
   });
   assert.equal(await handle(req, {}, '/api/' + songPath), true);
-  assert.deepEqual(sent, [[400, 'INVALID_FESTIVAL']]);
+  assert.deepEqual(sent, [[401, 'SESSION_REPLACED']]);
 });
 
 test('both authenticated actions claim their route once and send a single response', async () => {
@@ -34,6 +37,7 @@ test('both authenticated actions claim their route once and send a single respon
       const calls = [];
       const dispatch = createActionsRouteHandler({
         engine: {
+          withSessionTokenHash: (_hash, fn) => fn(),
           completeFestivalPlay: (...args) => { calls.push(['song', ...args]); return receipt; },
           setFestivalPhoto: (...args) => { calls.push(['photo', ...args]); return receipt; },
         },

@@ -78,8 +78,8 @@ const families={
 test('all twelve forms preview their own artwork, changing family clears the preview and never grants an evolution',async t=>{
   const p=setup(t);
   mount(StarterSelectV2,p.props);await flush();
-  assert.equal(choice(),'huoxintu');assert.ok(copy().includes('星焰少年'));
-  expectRender(one('#root'), '2261cf3d1293a77888a6dddd71940eac7b3d7c90f046703ed61b7d20de6ffdd3', 'starter-begin');
+  assert.equal(choice(),'huoxintu');assert.ok(copy().includes('火芯兔') || copy().includes('挑选初始伙伴'));
+  expectRender(one('#root'), 'c7e2dc7b95ee2b295ff3152c74067059ed2323a09df4b2b45bd52b7979321a0a', 'starter-begin');
   assert.deepEqual(p.calls('stage'),[[{backend:'webgl'}]]);
   for(const [id,family] of Object.entries(families)){
     pick(id);assert.equal(choice(),id);assert.equal(stage(),0);
@@ -90,9 +90,9 @@ test('all twelve forms preview their own artwork, changing family clears the pre
       assert.equal(element('v2-starter-evo-'+i).ariaSelected,'true');
       assert.ok(element('v2-starter-pick-'+id).querySelector('img[src*="'+species+'"]'));
     }
-    if(id==='huoxintu')expectRender(one('#root'), '13de717b3aba498e20b9711e5b57ddedca0a0da47bd77ee33514a27be75d0a1f', 'fire-mega');
-    if(id==='boboxiong')expectRender(one('#root'), 'e5fcdd1eab2e643beefb73d74bf7fc181d776672474a15b6949efc90970772c0', 'water-mega');
-    if(id==='youyalu')expectRender(one('#root'), '6bb6cd2164c89a08b4f68041d151a7ff3b35bd0c7762cb13b7148bfc1d4bc3e0', 'grass-mega');
+    if(id==='huoxintu')expectRender(one('#root'), 'd90bd686067da79c1185eeca98cad2601eefdbf092404cc7150b8e005c08e103', 'fire-mega');
+    if(id==='boboxiong')expectRender(one('#root'), '1105c15ab2d2d12c7559f3fe4e09df567a13ce01c04c061aaa9f3ffeca2ad60f', 'water-mega');
+    if(id==='youyalu')expectRender(one('#root'), '25e6b9063404b66c5ad12c7f6b79e40d6eec2ddf938005ef8a235be5cfcc2b47', 'grass-mega');
     pick(id);assert.equal(stage(),0);
   }
   assert.equal(p.calls('confirm').length,0);
@@ -110,16 +110,17 @@ test('a pending pact handles double clicks and rejects family, form or back chan
   const fail=()=>{throw Error('blocked');};p.bgm.mock.mockImplementation(fail);p.sounds.mock.mockImplementation(fail);
   const fireworks=Promise.withResolvers(),persist=Promise.withResolvers();
   state.celebration=fireworks.promise;
-  mount(StarterSelectV2,{...p.props,trainerName:'雨虹',initialStarter:'youyalu',onConfirmStarter:async id=>{
-    p.action('sent')(id);await persist.promise;
+  const update=mount(StarterSelectV2,{...p.props,trainerName:'雨虹',initialStarter:'youyalu',submitting:false,onConfirmStarter:id=>{
+    p.action('sent')(id);
+    update({submitting:true});
   }});await flush();
   tap('v2-starter-back');assert.equal(p.calls('back').length,1);
   trigger(element('v2-starter-pick-huoxintu'),'dblclick');assert.equal(state.requests.length,0);
   pick('boboxiong');preview(3);
   const target=element('v2-starter-pick-boboxiong');
-  act(()=>{target.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));element('v2-starter-confirm').click();});
+  await act(async()=>{target.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));element('v2-starter-confirm').click();});
   assert.deepEqual(state.requests,['boboxiong']);
-  expectRender(one('#root'), '6c63f375df766c8ca512323d17ba92974eafdaa2e2b699e952a521586615a388', 'starter-confirm');
+  expectRender(one('#root'), '012e54d86dac610a2ef59247b59b56d6512ac1d2584797c397ce7c5a65f4f3ea', 'starter-confirm');
   assert.equal(stage(),0);
   pick('youyalu');preview(2);tap('v2-starter-back');key('Escape');
   assert.equal(choice(),'boboxiong');assert.equal(stage(),0);
@@ -128,7 +129,7 @@ test('a pending pact handles double clicks and rejects family, form or back chan
   await act(async()=>fireworks.resolve());
   assert.deepEqual(p.calls('sent'),[['boboxiong']]);
   trigger(target,'dblclick');assert.deepEqual(state.requests,['boboxiong']);
-  await act(async()=>persist.resolve());
+  update({submitting:false});
   assert.ok(!element('v2-starter-confirm').disabled);
   pick('huoxintu');assert.equal(choice(),'huoxintu');
 });
@@ -137,9 +138,8 @@ test('a cold renderer uses the brief fallback and both stages dispose a controll
   const delayed=Promise.withResolvers();
   const p=setup(t,delayed.promise);
   mount(StarterSelectV2,p.props);
-  tap('v2-starter-confirm');
-  p.advance(319);await flush();assert.equal(p.calls('confirm').length,0);
-  p.advance(1);await flush();assert.deepEqual(p.calls('confirm'),[['huoxintu']]);
+  await act(async()=>{tap('v2-starter-confirm');});
+  assert.deepEqual(p.calls('confirm'),[['huoxintu']]);
   unmount();mount(PrologueV2,p.props);unmount();
   await act(async()=>delayed.resolve());
   assert.equal(state.destroyed,2);
