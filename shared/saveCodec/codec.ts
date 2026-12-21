@@ -2119,6 +2119,24 @@ function pickCanonicalStarterLoc(
   return { pool: keep.pool, idx: keep.idx, uid: keep.pet.uid };
 }
 
+/**
+ * Returns the cloud starter pet UID if `stored` already holds an `isStarter === true` companion
+ * that was completely removed from `candidate.party` + `candidate.storage` (e.g. a legacy client
+ * releasing a deposited low-level starter). Normal save writes MUST reject this with 409.
+ */
+export function findDeletedStoredStarterUid(
+  candidate: SaveSlot,
+  stored: SaveSlot | null,
+): string | null {
+  if (!stored || !Array.isArray(stored.party) || !Array.isArray(stored.storage)) return null;
+  const storedStarter = pickCanonicalStarterLoc(stored.party, stored.storage, stored.starterId);
+  if (!storedStarter) return null;
+  const stillPresent =
+    (Array.isArray(candidate.party) && candidate.party.some((p) => p?.uid === storedStarter.uid)) ||
+    (Array.isArray(candidate.storage) && candidate.storage.some((p) => p?.uid === storedStarter.uid));
+  return stillPresent ? null : storedStarter.uid;
+}
+
 export function sanitizePetInvariants(save: SaveSlot): { save: SaveSlot; changed: boolean } {
   let changed = false;
 

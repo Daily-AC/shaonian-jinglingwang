@@ -177,7 +177,7 @@ export interface CreateSaveResponse {
 }
 
 export interface SaveConflictResponse {
-  error: 'VERSION_CONFLICT' | 'BASE_HASH_MISMATCH' | 'IDEMPOTENCY_CONFLICT';
+  error: 'VERSION_CONFLICT' | 'BASE_HASH_MISMATCH' | 'IDEMPOTENCY_CONFLICT' | 'STARTER_PROTECTED';
   serverVersion: number;
   updatedAt: string;
   serverHash?: string;

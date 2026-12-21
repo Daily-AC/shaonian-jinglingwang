@@ -1876,6 +1876,44 @@ export interface DeferredDrainGuard {
   createdAt?: string;
 }
 
+export interface DeferredQueuePartitionResult {
+  readyToReplay: DeferredSaveUpdater[];
+  retained: DeferredSaveUpdater[];
+}
+
+/**
+ * Partitions deferred local updaters given current runtime readiness:
+ * - Entries from another (epoch, slotIndex, createdAt) are always discarded.
+ * - If `sessionLocked` is true, all entries are discarded.
+ * - If temporarily paused (e.g. `connectionLost` during a transient WS drop, or an authoritative
+ *   action is still in flight), matching entries for the active role are RETAINED so they replay
+ *   automatically once connectivity recovers instead of being lost.
+ */
+export function takeDrainableDeferredUpdaters(
+  queued: readonly DeferredSaveUpdater[],
+  state: {
+    canDrainNow: boolean;
+    sessionLocked: boolean;
+    epoch: number;
+    slotIndex: 0 | 1 | 2;
+    createdAt: string;
+  },
+): DeferredQueuePartitionResult {
+  if (state.sessionLocked || queued.length === 0) {
+    return { readyToReplay: [], retained: [] };
+  }
+  const matching = queued.filter(
+    (item) =>
+      item.epoch === state.epoch &&
+      item.slotIndex === state.slotIndex &&
+      item.createdAt === state.createdAt,
+  );
+  if (!state.canDrainNow) {
+    return { readyToReplay: [], retained: matching };
+  }
+  return { readyToReplay: matching, retained: [] };
+}
+
 /**
  * Replays local `updateSave` mutations that arrived while an authoritative server action was in flight
  * on top of the adopted authoritative save so neither the server mutation nor local writes are lost.

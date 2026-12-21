@@ -337,7 +337,8 @@ async function requestJson<T>(
       obj &&
       (obj.error === 'VERSION_CONFLICT' ||
         obj.error === 'BASE_HASH_MISMATCH' ||
-        obj.error === 'IDEMPOTENCY_CONFLICT')
+        obj.error === 'IDEMPOTENCY_CONFLICT' ||
+        obj.error === 'STARTER_PROTECTED')
     ) {
       const conflict = obj as unknown as SaveConflictResponse;
       const headerHash = res.headers.get('x-state-hash');
@@ -347,7 +348,10 @@ async function requestJson<T>(
       throw new ApiError({
         status: 409,
         code: obj.error,
-        message: '你在别的地方玩过这个角色啦，选一个继续吧',
+        message:
+          obj.error === 'STARTER_PROTECTED'
+            ? '伴生主宠受永久保护不可放生，已为你保留云端最新存档'
+            : '你在别的地方玩过这个角色啦，选一个继续吧',
         conflict,
       });
     }

@@ -54,10 +54,15 @@ const afterFirstReturn = hostBody.slice(firstReturnIdx);
 const hookAfterReturn = afterFirstReturn.match(/\b(useState|useRef|useEffect|useCallback|useMemo|useV2FocusTrap|useV2EscapeHatch)\s*\(/);
 assert.equal(hookAfterReturn, null, `React Hook called after early return in IslandHost.tsx: ${hookAfterReturn?.[0]}`);
 
-// [Round 2 Blocker 4] Ensure ZERO stale-closure `onUpdateSave(() =>` remain in src/v2/party/
-for (const rel of ['src/v2/party/PartyV2.tsx', 'src/v2/party/SpriteStorageV2.tsx', 'src/v2/party/SkillAwakenV2.tsx']) {
-  const src = read(rel);
-  assert.equal(/onUpdateSave\(\s*\(\s*\)\s*=>/.test(src), false, `Found stale-closure onUpdateSave(() => ...) in ${rel}`);
+// [Round 3 Blocker 2] Ensure ZERO stale-closure `onUpdateSave(() =>` remain anywhere in src/v2/
+for (const absPath of v2Files) {
+  if (!absPath.endsWith('.ts') && !absPath.endsWith('.tsx')) continue;
+  const src = fs.readFileSync(absPath, 'utf8');
+  assert.equal(
+    /onUpdateSave\(\s*\(\s*\)\s*=>/.test(src),
+    false,
+    `Found stale-closure onUpdateSave(() => ...) in ${path.relative(ROOT, absPath)}`,
+  );
 }
 
 // [Round 2 Blocker 5] Ensure DreamPortal disables navigation buttons while refilling
@@ -106,7 +111,11 @@ import {
   WS_SERVER_UPDATING_TIMEOUT_MS,
   WS_STALE_CONNECTING_THRESHOLD_MS,
 } from './src/engine/multiplayer.ts';
-import { SaveSyncManager, drainDeferredSaveUpdaters } from './src/engine/saveSync.ts';
+import {
+  SaveSyncManager,
+  drainDeferredSaveUpdaters,
+  takeDrainableDeferredUpdaters,
+} from './src/engine/saveSync.ts';
 import {
   applyAuthoritativeOverrides,
   decodeSnapshot,
@@ -1266,6 +1275,181 @@ assert.ok(tmpDir);
   assert.equal(row.total_power, realCp, 'Backfill must clear inflated orphan score after ops restore');
   appDb.close();
   console.log('PASS [Round 2 Suggestion 7] backfillLeaderboardScores force-syncs ops-restored lower saves.version');
+}
+
+// --- Test X: [Round 3 Blocker 1] Legacy client releasing stored Lv.5 3★ starter rejected on JSON/SNJW/SNJD ---
+{
+  const dbPath = path.join(tmpDir, 'r3-blocker1.sqlite');
+  const appDb = new AppDatabase(dbPath);
+  const reg = appDb.createUser({ username: 'r3b1_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const lv5Starter = createSpriteInstance('youyalu', 5, {
+    isStarter: true,
+    isShiny: false,
+    crownTarget: 3,
+    nickname: '初始小鹿',
+  });
+  const mate = createSpriteInstance('kelebing', 20, { isStarter: false, crownTarget: 3 });
+  const base = ensureV3State(createDemoMemorySave(0));
+  delete base.isDemoMemory;
+  base.starterId = 'youyalu';
+  base.party = [mate];
+  base.storage = [lv5Starter];
+  base.v3.releasedCount = 0;
+
+  const seeded = appDb.upsertSaveSlot(user.id, 0, base, 0);
+  assert.equal(seeded.ok, true);
+  const cloud0 = appDb.getSaveSlot(user.id, 0);
+  assert.ok(cloud0);
+
+  // Legacy client releases the Lv.5 3★ starter from storage (uid disappears + releasedCount + 1)
+  const releasedCandidate = structuredClone(cloud0.save);
+  releasedCandidate.storage = [];
+  releasedCandidate.v3.releasedCount = 1;
+
+  // 1) JSON PUT rejected with 409 STARTER_PROTECTED
+  const putRes = appDb.upsertSaveSlot(user.id, 0, releasedCandidate, seeded.version, 'put');
+  assert.equal(putRes.ok, false);
+  assert.equal(putRes.conflict?.error, 'STARTER_PROTECTED');
+  assert.equal(putRes.conflict?.save.storage[0]?.uid, lv5Starter.uid);
+
+  // 2) Binary SNJW PUT rejected with 409 STARTER_PROTECTED
+  const binRes = appDb.putBinarySnapshot(user.id, 0, encodeSnapshot(releasedCandidate).frame, {
+    expectedVersion: seeded.version,
+    clientWriteId: 'r3-release-starter-bin',
+  });
+  assert.equal(binRes.ok, false);
+  assert.equal(binRes.status, 409);
+  assert.equal(binRes.conflict?.error, 'STARTER_PROTECTED');
+
+  // 3) Binary SNJD Delta PATCH rejected with 409 STARTER_PROTECTED
+  const baseEnc = encodeSnapshot(cloud0.save);
+  const deltaFrame = encodeDelta(cloud0.save, releasedCandidate, {
+    expectedVersion: seeded.version,
+    baseHashBytes: baseEnc.stateHashBytes,
+  }).frame;
+  const patchRes = appDb.applyBinaryDelta(user.id, 0, deltaFrame);
+  assert.equal(patchRes.ok, false);
+  assert.equal(patchRes.status, 409);
+  assert.equal(patchRes.conflict?.error, 'STARTER_PROTECTED');
+
+  // Verify cloud save completely untouched (version, starter in storage, releasedCount === 0)
+  const cloudAfter = appDb.getSaveSlot(user.id, 0);
+  assert.equal(cloudAfter?.version, seeded.version);
+  assert.equal(cloudAfter?.save.storage.length, 1);
+  assert.equal(cloudAfter?.save.storage[0]?.uid, lv5Starter.uid);
+  assert.equal(cloudAfter?.save.storage[0]?.isStarter, true);
+  assert.equal(cloudAfter?.save.v3?.releasedCount, 0);
+  appDb.close();
+  console.log('PASS [Round 3 Blocker 1] JSON/SNJW/SNJD all reject releasing stored Lv.5 3★ starter with 409 STARTER_PROTECTED');
+}
+
+// --- Test Y: [Round 3 Blocker 2] BagAndShopV2 donut feed during mail credit preserves 120030 pearls ---
+{
+  const initial = ensureV3State(createDemoMemorySave(0));
+  initial.pearls = 120000;
+  initial.items = { ...initial.items, donut_mid: 10 };
+  const trainee = createSpriteInstance('huoxintu', 10, { isStarter: false, crownTarget: 3 });
+  initial.party = [trainee, ...initial.party.slice(1)];
+
+  // Authoritative mail credit (+30 pearls -> 120030) resolves while BagAndShopV2 fed 1 donut
+  const afterMailCredit = structuredClone(initial);
+  afterMailCredit.pearls = 120030;
+
+  const queued = [
+    {
+      epoch: 4,
+      slotIndex: 0,
+      createdAt: initial.createdAt,
+      updater: (prev) => {
+        const applied = applyPetItemToV2Save(prev, trainee.uid, 'donut_mid', { qty: 1 });
+        return applied.ok ? applied.nextSave : prev;
+      },
+    },
+  ];
+  const drained = drainDeferredSaveUpdaters(afterMailCredit, queued, {
+    epoch: 4,
+    slotIndex: 0,
+    createdAt: initial.createdAt,
+  });
+  assert.equal(drained.next.pearls, 120030, 'BagAndShopV2 donut feed MUST preserve 120030 pearls from mail credit');
+  assert.equal(drained.next.items.donut_mid, 9, 'Donut count decremented cleanly');
+  const fedPet = drained.next.party.find((p) => p.uid === trainee.uid);
+  assert.ok((fedPet?.level ?? 0) > 10 || (fedPet?.exp ?? 0) > 0, 'Pet gained donut EXP cleanly');
+  console.log('PASS [Round 3 Blocker 2] BagAndShopV2 item feed preserves authoritative 120030 pearls');
+}
+
+// --- Test Z: [Round 3 Blocker 3] Transient connectionLost retains queued deposit until WS reconnect ---
+{
+  const initial = ensureV3State(createDemoMemorySave(0));
+  initial.slotIndex = 0;
+  initial.pearls = 120000;
+  initial.items = { ...initial.items, ball_normal: 25 };
+  const targetPet = initial.party[1];
+  assert.ok(targetPet);
+
+  // Deposit queued while shop purchase is in flight (+ one stale entry from another epoch that must be dropped)
+  let pendingQueue = [
+    {
+      epoch: 1,
+      slotIndex: 1,
+      createdAt: 'other-role',
+      updater: (prev) => ({ ...prev, pearls: 0 }),
+    },
+    {
+      epoch: 7,
+      slotIndex: 0,
+      createdAt: initial.createdAt,
+      updater: (prev) => {
+        const next = structuredClone(prev);
+        const idx = next.party.findIndex((p) => p.uid === targetPet.uid);
+        if (idx >= 0 && next.party.length > 1) {
+          next.storage.unshift(...next.party.splice(idx, 1));
+        }
+        return next;
+      },
+    },
+  ];
+
+  // Shop purchase resolves while connectionLost === true (canDrainNow === false):
+  // MUST drop cross-slot stale entry, MUST RETAIN active role's deposit!
+  const shopReceipt = structuredClone(initial);
+  shopReceipt.pearls = 119800;
+  shopReceipt.items.ball_normal = 26;
+
+  const duringDrop = takeDrainableDeferredUpdaters(pendingQueue, {
+    canDrainNow: false,
+    sessionLocked: false,
+    epoch: 7,
+    slotIndex: 0,
+    createdAt: initial.createdAt,
+  });
+  assert.equal(duringDrop.readyToReplay.length, 0);
+  assert.equal(duringDrop.retained.length, 1, 'Queued deposit MUST be retained during transient connectionLost');
+  pendingQueue = duringDrop.retained;
+
+  // WS reconnects -> connectionLost clears (canDrainNow === true) -> auto-drain replays retained deposit onto shopReceipt!
+  const afterReconnect = takeDrainableDeferredUpdaters(pendingQueue, {
+    canDrainNow: true,
+    sessionLocked: false,
+    epoch: 7,
+    slotIndex: 0,
+    createdAt: initial.createdAt,
+  });
+  assert.equal(afterReconnect.readyToReplay.length, 1);
+  assert.equal(afterReconnect.retained.length, 0);
+  const drained = drainDeferredSaveUpdaters(shopReceipt, afterReconnect.readyToReplay, {
+    epoch: 7,
+    slotIndex: 0,
+    createdAt: initial.createdAt,
+  });
+  assert.equal(drained.next.pearls, 119800, 'Shop pearls preserved after reconnect drain');
+  assert.equal(drained.next.items.ball_normal, 26, 'Shop pokeballs preserved after reconnect drain');
+  assert.ok(drained.next.storage.some((p) => p.uid === targetPet.uid), 'Deposited pet survives transient WS drop!');
+  assert.ok(!drained.next.party.some((p) => p.uid === targetPet.uid));
+  console.log('PASS [Round 3 Blocker 3] transient connectionLost retains queued deposit & replays cleanly on reconnect');
 }
 `;
 

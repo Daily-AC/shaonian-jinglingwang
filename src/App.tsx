@@ -156,6 +156,7 @@ import { creditReceipt, mergeSlotCredit, type SlotCredit } from './engine/slotCr
 import {
   SaveSyncManager,
   drainDeferredSaveUpdaters,
+  takeDrainableDeferredUpdaters,
   type DeferredSaveUpdater,
   type SaveSyncSnapshot,
 } from './engine/saveSync.ts';
@@ -1842,40 +1843,51 @@ export default function App() {
     prevModalRef.current = activeModal;
   }, [activeModal, flushSaveNow]);
 
-  const drainPendingLocalUpdaters = useCallback(
-    (expectedEpoch: number, expectedSlotIndex: 0 | 1 | 2, expectedCreatedAt: string) => {
-      if (authoritativeInFlightCountRef.current > 0 || actionInFlightRef.current !== null) return;
-      if (pendingLocalUpdatersRef.current.length === 0) return;
-      const queued = pendingLocalUpdatersRef.current;
+  const drainPendingLocalUpdaters = useCallback(() => {
+    if (pendingLocalUpdatersRef.current.length === 0) return;
+    const cur = saveRef.current;
+    if (sessionLockRef.current || !cur) {
       pendingLocalUpdatersRef.current = [];
-      const cur = saveRef.current;
-      if (
-        !cur ||
-        sessionLockRef.current ||
-        connectionLostRef.current ||
-        slotEntryEpochRef.current !== expectedEpoch ||
-        cur.slotIndex !== expectedSlotIndex ||
-        cur.createdAt !== expectedCreatedAt
-      ) {
-        return;
+      return;
+    }
+    const curEpoch = slotEntryEpochRef.current;
+    const canDrainNow =
+      authoritativeInFlightCountRef.current === 0 &&
+      actionInFlightRef.current === null &&
+      !connectionLostRef.current &&
+      screenRef.current === 'world';
+    const part = takeDrainableDeferredUpdaters(pendingLocalUpdatersRef.current, {
+      canDrainNow,
+      sessionLocked: Boolean(sessionLockRef.current),
+      epoch: curEpoch,
+      slotIndex: cur.slotIndex,
+      createdAt: cur.createdAt,
+    });
+    // Retain same-role queued entries while temporarily paused by connectionLost; drop stale cross-slot entries.
+    pendingLocalUpdatersRef.current = part.retained;
+    if (part.readyToReplay.length === 0) return;
+    const drained = drainDeferredSaveUpdaters(cur, part.readyToReplay, {
+      epoch: curEpoch,
+      slotIndex: cur.slotIndex,
+      createdAt: cur.createdAt,
+    });
+    if (drained.changed) {
+      const merged: SaveSlot = { ...drained.next, updatedAt: new Date().toISOString() };
+      saveRef.current = merged;
+      setSave(merged);
+      putMemorySlot(merged);
+      if (authUserRef.current) {
+        saveSync.scheduleSave(merged, { lazy: drained.lazy });
       }
-      const drained = drainDeferredSaveUpdaters(cur, queued, {
-        epoch: expectedEpoch,
-        slotIndex: expectedSlotIndex,
-        createdAt: expectedCreatedAt,
-      });
-      if (drained.changed) {
-        const merged: SaveSlot = { ...drained.next, updatedAt: new Date().toISOString() };
-        saveRef.current = merged;
-        setSave(merged);
-        putMemorySlot(merged);
-        if (authUserRef.current) {
-          saveSync.scheduleSave(merged, { lazy: drained.lazy });
-        }
-      }
-    },
-    [putMemorySlot, saveSync],
-  );
+    }
+  }, [putMemorySlot, saveSync]);
+
+  // Automatically flush any queued local mutations that were paused during a transient connectionLost window.
+  useEffect(() => {
+    if (!connectionLost && !sessionLock && screen === 'world') {
+      drainPendingLocalUpdaters();
+    }
+  }, [connectionLost, sessionLock, screen, drainPendingLocalUpdaters]);
 
   const updateSave = useCallback(
     (updater: (prev: SaveSlot) => SaveSlot, opts?: { lazy?: boolean }) => {
@@ -2493,7 +2505,7 @@ export default function App() {
       } finally {
         authoritativeInFlightCountRef.current = Math.max(0, authoritativeInFlightCountRef.current - 1);
         if (actionInFlightRef.current === action) actionInFlightRef.current = null;
-        drainPendingLocalUpdaters(epoch, start.slotIndex, start.createdAt);
+        drainPendingLocalUpdaters();
       }
     },
     [drainPendingLocalUpdaters, handleSlotPearlsCredited, saveSync, showToast],
@@ -2794,7 +2806,7 @@ export default function App() {
         } finally {
           authoritativeInFlightCountRef.current = Math.max(0, authoritativeInFlightCountRef.current - 1);
           if (actionInFlightRef.current === action) actionInFlightRef.current = null;
-          drainPendingLocalUpdaters(epoch, start.slotIndex, start.createdAt);
+          drainPendingLocalUpdaters();
         }
       },
     };

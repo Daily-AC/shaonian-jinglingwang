@@ -58,6 +58,7 @@ import {
   decodeSnapshot,
   encodeSnapshot,
   enforceServerOwnedFields,
+  findDeletedStoredStarterUid,
   hexToBytes,
   inspectDeltaHeader,
   sanitizePetInvariants,
@@ -2579,6 +2580,23 @@ export class AppDatabase {
         };
       }
 
+      // Reject normal PUT writes that delete an existing cloud starter pet (e.g. legacy client releasing a stored starter).
+      if (operation === 'put' && existing && stored && findDeletedStoredStarterUid(save, stored) !== null) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          conflict: {
+            error: 'STARTER_PROTECTED',
+            serverVersion: existing.version,
+            updatedAt: existing.updated_at,
+            ...(existing.state_hash ? { serverHash: existing.state_hash } : {}),
+            ...(existing.last_write_id ? { serverWriteId: existing.last_write_id } : {}),
+            ...(existing.last_write_hash ? { serverWriteHash: existing.last_write_hash } : {}),
+            save: stored,
+          },
+        };
+      }
+
       // Protect server-owned authoritative fields (`windchimeFestival`, `v4.rift.claimedMask`, `v4.qol.camp.lastClaimAt`, stored starter UID) + pet invariants.
       const enforced = enforceServerOwnedFields(save, stored);
       const sanitized = sanitizePetInvariants(enforced.save);
@@ -2856,6 +2874,24 @@ export class AppDatabase {
             ...(existing.last_write_id ? { serverWriteId: existing.last_write_id } : {}),
             ...(existing.last_write_hash ? { serverWriteHash: existing.last_write_hash } : {}),
             save: stored!,
+          },
+        };
+      }
+
+      // 3b. Reject normal binary PUT writes that delete an existing cloud starter pet.
+      if (existing && stored && findDeletedStoredStarterUid(candidateSave, stored) !== null) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'STARTER_PROTECTED',
+            serverVersion: existing.version,
+            updatedAt: existing.updated_at,
+            ...(storedHashHex ? { serverHash: storedHashHex } : {}),
+            ...(existing.last_write_id ? { serverWriteId: existing.last_write_id } : {}),
+            ...(existing.last_write_hash ? { serverWriteHash: existing.last_write_hash } : {}),
+            save: stored,
           },
         };
       }
@@ -3179,6 +3215,24 @@ export class AppDatabase {
           status: 400,
           error: 'IMMUTABLE_IDENTITY',
           message: 'Delta cannot mutate immutable role identity fields',
+        };
+      }
+
+      // 7b. Reject delta patches that delete an existing cloud starter pet (e.g. legacy client releasing a stored starter).
+      if (findDeletedStoredStarterUid(applied.save, baseSave) !== null) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'STARTER_PROTECTED',
+            serverVersion: meta.version,
+            updatedAt: meta.updated_at,
+            serverHash: storedHashHex,
+            ...(meta.last_write_id ? { serverWriteId: meta.last_write_id } : {}),
+            ...(meta.last_write_hash ? { serverWriteHash: meta.last_write_hash } : {}),
+            save: baseSave,
+          },
         };
       }
 

@@ -492,29 +492,40 @@ export const BagV2: React.FC<BagV2Props> = ({
         : (getNextUpgradedNature(pet.nature) ?? targetNature)
       : undefined;
 
-    const res = applyPetItemToV2Save(save, pet.uid, activeItem.id, {
+    const targetUid = pet.uid;
+    const itemId = activeItem.id;
+    const chosenEvStat = evStat;
+    const preview = applyPetItemToV2Save(save, targetUid, itemId, {
       qty: chosenQty,
-      evStat,
+      evStat: chosenEvStat,
       targetNature: chosenNature,
     });
-    if (!res.ok) {
+    if (!preview.ok) {
       try {
         audio.playSfx('errorBuzz');
       } catch {
         // ignore
       }
-      flashToast(res.message);
+      flashToast(preview.message);
       return;
     }
-    if (!itemCount(res.nextSave.items, activeItem.id)) selectItem(null);
-    onUpdateSave(() => res.nextSave);
+    if (!itemCount(preview.nextSave.items, itemId)) selectItem(null);
+    // Apply strictly on live `prev` so deferred replay never overwrites authoritative mail/shop receipts.
+    onUpdateSave((prev) => {
+      const applied = applyPetItemToV2Save(prev, targetUid, itemId, {
+        qty: chosenQty,
+        evStat: chosenEvStat,
+        targetNature: chosenNature,
+      });
+      return applied.ok ? applied.nextSave : prev;
+    });
     try {
-      audio.playSfx(res.levelUpGain ? 'levelUp' : res.shinyUnlocked ? 'badge' : 'heal');
+      audio.playSfx(preview.levelUpGain ? 'levelUp' : preview.shinyUnlocked ? 'badge' : 'heal');
     } catch {
       // ignore
     }
-    if (res.feedbackBadge) showPetPop(pet.uid, res.feedbackBadge);
-    flashToast(res.message);
+    if (preview.feedbackBadge) showPetPop(targetUid, preview.feedbackBadge);
+    flashToast(preview.message);
   };
 
   const handleExchangeOnsenEgg = (item: ItemDef, qty: number) => {
