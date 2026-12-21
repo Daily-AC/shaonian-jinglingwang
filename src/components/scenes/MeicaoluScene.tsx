@@ -74,8 +74,8 @@ export function MeicaoluScene({ event, activities, select, onClose }: {
     </div>
   ) : panel === 'stamps' ? (
     <>
-      <p>花 {cost} 张邮票，把这次的美草鹿从 Lv.60 降到 Lv.48。</p>
-      <p>你有 {stamps.toLocaleString()} 张邮票。{stamps < cost ? `还差 ${cost - stamps} 张。` : '进入战斗才扣除。'}</p>
+      <strong className="grove-policy">进入战斗才扣除，开战前全队倒下不扣票</strong>
+      <p>本次美草鹿从 Lv.60 降到 Lv.48。<br />持有 {stamps.toLocaleString()} 张邮票{stamps < cost && `，还差 ${cost - stamps} 张`}</p>
       <button className="sc-confirm" type="button" disabled={stamps < cost} onClick={() => challenge(true)}>花 {cost} 邮票挑战</button>
       <button className="sc-secondary" type="button" onClick={() => challenge(false)}>普通挑战 · 不花邮票</button>
     </>
@@ -102,6 +102,7 @@ export function MeicaoluScene({ event, activities, select, onClose }: {
       <SceneAction plate={ready ? 'gift' : 'deer'} onClick={e => { if (e.detail < 2) primaryAction(); }}>
         {ready ? '领走美草鹿' : '挑战美草鹿'}
       </SceneAction>
+      {claimed && <strong className="grove-seal">已领</strong>}
       <button type="button" className="grove-book" onClick={() => setPanel('album')}>
         <Art path="./assets/v3-scenes/album.webp" />切换活动
       </button>

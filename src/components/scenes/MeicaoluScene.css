@@ -42,9 +42,10 @@
 .grove-deer svg:last-child { top: 36%; right: 6%; }
 .grove .grove-vine { position: absolute; top: 43.75%; left: 1.33%; width: 44.22%; aspect-ratio: 566/119; }
 .grove-vine svg { width: 100%; overflow: visible; }
-.grove-leaf { position: absolute; width: 4.24%; translate: -50% -50%; opacity: .72; }
+.grove-leaf { position: absolute; width: 4.24%; translate: -50% -50%; opacity: .58; }
 .grove-leaf img { width: 100%; filter: drop-shadow(0 0 2px #693809); }
-.grove-leaf[data-lit="true"], .grove-leaf[data-next="true"] { filter: drop-shadow(0 0 6px #ffec5b); opacity: 1; }
+.grove-leaf[data-lit="true"] { filter: drop-shadow(0 0 5px #ffec5bcf); opacity: 1; }
+.grove-leaf[data-next="true"] { filter: drop-shadow(0 0 6px #ffec5b); opacity: 1; }
 .grove-leaf[data-next="true"]::before {
   content: "";
   position: absolute;
@@ -72,6 +73,30 @@
 .grove-tracks img { width: 68px; rotate: -102deg; }
 .grove-tracks img + img { rotate: -86deg; translate: 0 -25px; }
 .grove [data-plate] { width: 390px; height: 107px; left: 5%; bottom: 8%; font-size: 34px; }
+.grove-seal {
+  position: absolute;
+  bottom: calc(8% + 95px);
+  left: calc(5% + 345px);
+  padding: .22em .83em;
+  rotate: -9deg;
+  border: 2px solid #fbeb9d;
+  border-radius: 80% 0;
+  background: linear-gradient(#51923e, #176641);
+  color: #fffbe3;
+  text-shadow: 0 2px #175438;
+  filter: var(--sc-shadow);
+  pointer-events: none;
+}
+.grove-policy {
+  align-self: center;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: #dce9bc;
+  color: #24552c;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 17px;
+}
 .grove[data-ready="true"] :is(.grove-deer img,[data-plate],.grove-vine) { filter: drop-shadow(0 0 11px #ffd233); }
 .grove .grove-book {
   position: absolute;
@@ -106,13 +131,15 @@
   .grove h2 { top: 11%; left: 0; width: 100%; text-align: center; font-size: min(10vw, 6vh); }
   .grove .grove-book { left: 20%; top: max(20px, env(safe-area-inset-top)); padding: 0 9px 0 29px; font-size: 14px; height: 34px; }
   .grove-book img { width: 44px; }
-  .grove-deer { left: 50%; translate: -45%; bottom: 37%; width: min(87vw, 44dvh); }
+  .grove-deer { left: 50%; translate: -45%; bottom: 39%; width: min(81vw, 41dvh); }
   .grove .grove-vine { top: 62%; width: 93%; left: 2%; }
   .grove-count { top: 74%; width: 100%; left: 0; text-align: center; font-size: 20px; }
   .grove-count b { font-size: 32px; }
   .grove-count span { font-size: 16px; }
   .grove-tracks { left: 5%; bottom: 40%; scale: .6; transform-origin: left; rotate: -40deg; }
   .grove [data-plate] { bottom: 5%; left: 50%; translate: -50%; width: min(80vw, 47dvh); height: auto; aspect-ratio: 3.65; font-size: min(6.8vw,4dvh); }
+  .grove-seal { left: auto; right: 7%; bottom: calc(5% + min(80vw, 47dvh) / 3.65 - 7px); font-size: 15px; }
+  .grove-policy { font-size: 15px; }
   .grove-album { grid-template-columns: repeat(2, 1fr); }
   .grove-album img { width: min(23vw, 13dvh); height: min(23vw, 13dvh); }
 }

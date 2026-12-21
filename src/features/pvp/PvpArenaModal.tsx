@@ -630,6 +630,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
           : !isConnected ? '暂时离线，登录联网后再来对战吧'
             : !team.length ? (fair ? '先选好公平对战的伙伴' : '随身队为空，请先从仓库带上伙伴')
               : !fair && casualOverflowCount ? '努力值将在入场时折算' : '';
+    const teamHint = !locked && !isConnecting && (!isConnected || !team.length);
     const notice = state.errorMessage && <button className="gate-error" type="button" onClick={() => controller.clearError()}>
       {state.errorMessage}{state.validationIssues.length > 1 && `（还有 ${state.validationIssues.length - 1} 处可以调整）`} · 知道了
     </button>;
@@ -676,7 +677,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         <Badge icon="./assets/v2/overworld/mini_friends.png" disabled={locked} onClick={() => setTab('builder')}>配队</Badge>
         <Badge icon="./assets/v2/overworld/mini_rank.png" disabled={locked} onClick={() => setTab('rank')}>荣誉榜</Badge>
       </div>
-      <div className="gate-news" role="status">
+      <div className="gate-news" role="status" data-by-team={teamHint}>
         {!drawer && !recover && notice}
         {status && <span>{status}</span>}
       </div>

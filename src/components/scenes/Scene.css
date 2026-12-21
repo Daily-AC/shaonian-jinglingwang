@@ -142,6 +142,7 @@
   .sc-art { object-fit: cover; }
   .sc-back { left: 10px; top: max(14px, env(safe-area-inset-top)); width: 46px; height: 46px; }
   .sc-tools { top: max(9px, env(safe-area-inset-top)); right: 6px; }
+  [data-scene="pvp"] .sc-tools { gap: clamp(8px, 3vw, 14px); right: 12px; }
   .sc-tools .sc-badge { width: 57px; height: 62px; font-size: 14px; -webkit-text-stroke-width: 3px; }
   .sc-badge img { width: 42px; height: 39px; }
   .sc-shade { padding: 12px; }

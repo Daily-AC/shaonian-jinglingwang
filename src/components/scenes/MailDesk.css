@@ -42,6 +42,17 @@
   scrollbar-color: #bd713a transparent;
   font: 600 24px/1.75 "PingFang SC", sans-serif;
 }
+/* The scroll timeline is inactive for short letters. Reveal the last line fully at the end. */
+@supports (animation-timeline: scroll(self)) {
+  .desk-letter p {
+    animation: desk-more steps(1, end) both;
+    animation-timeline: scroll(self);
+  }
+  @keyframes desk-more {
+    from { mask-image: linear-gradient(#000 calc(100% - 1.15em), #0003); }
+    to { mask-image: none; }
+  }
+}
 .desk-letter footer {
   display: flex;
   align-items: center;
@@ -127,7 +138,17 @@
 .desk-prize img:nth-of-type(4) { left: -10%; top: 14%; }
 .desk-prize img:nth-of-type(5) { right: -9%; top: 14%; }
 .desk-prize img:nth-of-type(6) { left: 18%; top: -3%; width: 66%; height: 66%; }
-.desk-prize svg[aria-hidden] { left: -10%; top: 25%; }
+.desk-prize .desk-parcel-status {
+  position: absolute;
+  width: 35%;
+  height: 35%;
+  right: 0;
+  bottom: 8%;
+  color: #fff8d2;
+  background: #81411b;
+  border-radius: 50%;
+}
+.desk-prize svg[aria-hidden]:not(.desk-parcel-status) { left: -10%; top: 25%; }
 .desk-prize svg[aria-hidden]:last-child { left: 95%; top: 9%; }
 .desk-prize span { margin-top: 3px; }
 .desk-prize small { font: 800 16px/1.4 "PingFang SC",sans-serif; -webkit-text-stroke: 3px #682908; }
@@ -172,26 +193,35 @@
     width: 132%;
     height: 100%;
     z-index: -1;
-    border-image: url('/assets/v3-scenes/mailDesk.webp') 189 0 258 fill / 29vw 0 28dvh;
+    border-image: url('/assets/v3-scenes/mailDesk.webp') 189 0 258 fill / 29vw 0 calc(28dvh + env(safe-area-inset-bottom));
   }
   [data-scene="mailbox"]:not(:has(.desk-tray))::before { height: 132%; }
   [data-scene="mailbox"] .sc-art-mailDesk { display: none; }
   [data-scene="mailbox"] .desk-stack { top: 1%; left: auto; right: 0; scale: .74; transform-origin: top right; }
   .desk-letter, [data-scene="mailbox"]:not(:has(.desk-tray)) .desk-letter { width: 66%; left: 18%; rotate: -6deg; gap: 10px; }
-  .desk-letter { top: 17%; height: 47%; }
+  .desk-letter { top: 17%; height: calc(47% - env(safe-area-inset-bottom)); }
   [data-scene="mailbox"]:not(:has(.desk-tray)) .desk-letter { top: 19%; height: 66%; }
   .desk-letter h2 { font-size: 5.3vw; gap: 0; }
   .desk-letter[data-long="true"] h2 { font-size: 4.5vw; }
   .desk-letter p { text-wrap: pretty; font-size: min(4.08vw,2.2dvh); line-height: 1.6; }
   .desk-letter footer { flex-wrap: wrap; justify-content: end; font-size: 4vw; gap: 4px 10px; }
   .desk-letter footer small { font-size: 3vw; }
-  .desk-tray { top: 72%; }
+  .desk-tray { top: calc(72% - env(safe-area-inset-bottom)); bottom: env(safe-area-inset-bottom); }
   .desk-rewards { width: 84%; left: 7%; top: 3%; }
   .desk-prize { min-width: 0; font-size: min(5vw,2.4dvh); -webkit-text-stroke-width: 3px; }
   .desk-prize > div { width: min(17vw,8dvh); height: min(17vw,8dvh); }
   .desk-prize span { text-align: center; }
   .desk-prize small { display: block; font-size: 3.2vw; }
-  .desk-tray [data-plate="gift"], .desk-seal, .desk-unknown { left: 50%; translate: -50%; top: 60%; white-space: nowrap; }
+  .desk-tray:has([data-plate="gift"]) {
+    top: auto;
+    bottom: calc(32px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25dvh;
+  }
+  .desk-tray:has([data-plate="gift"]) .desk-rewards, .desk-tray [data-plate="gift"] { position: relative; inset: auto; }
+  .desk-seal, .desk-unknown { left: 50%; translate: -50%; top: 60%; white-space: nowrap; }
   .desk-tray [data-plate="gift"] { width: min(69vw, 38dvh); height: auto; aspect-ratio: 3.55; font-size: min(6.5vw,3.7dvh); }
   .desk-seal { font-size: 28px; }
   .desk-unknown { font-size: 15px; }

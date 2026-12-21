@@ -5,7 +5,7 @@ import type { V3ModalBaseProps } from './V3DailyModals.tsx';
 import { ITEMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { ensureV3State } from '../engine/save.ts';
-import { ChevronRight, Package, Sparkle } from 'lucide-react';
+import { ChevronRight, CircleHelp, Package, Sparkle } from 'lucide-react';
 import { Art, Scene, SceneAction } from './scenes/Scene.tsx';
 import './scenes/MailDesk.css';
 
@@ -97,6 +97,7 @@ function RewardTile({ reward }: { reward: Reward }) {
       {reward.pearls ? Array.from({ length: 6 }, (_, i) => (
         <Art key={i} path="./assets/v2/overworld/icon_pearl_reward.png" />
       )) : reward.icon ? <Art path={reward.icon} /> : <Package size="86%" color="#93441b" />}
+      {!reward.pearls && !reward.icon && <CircleHelp className="desk-parcel-status" aria-hidden />}
       <Sparkle className="sc-glint" aria-hidden size={16} /><Sparkle className="sc-glint" aria-hidden size={12} />
     </div>
     <span><small>{reward.name}</small> ×{reward.count.toLocaleString()}</span>
@@ -245,7 +246,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
     {rewards.length > 0 && <div className="desk-tray" key={'tray-' + selected.key}>
       <div className="desk-rewards">{rewards.map(r => <RewardTile key={r.name} reward={r} />)}</div>
       {selected.claimed ? <strong className="desk-seal" role="status">已领取</strong> :
-        unknown ? <strong className="desk-unknown">未知包裹，请更新后领取</strong> :
+        unknown ? <strong className="desk-unknown" role="status">未知包裹，请更新后领取</strong> :
           <SceneAction plate="gift" disabled={busy || ('readAt' in selected.mail && !onClaimServerMail)}
             onClick={() => void collect(false)}>{busy ? '领取中…' : '开心收下'}</SceneAction>}
     </div>}
