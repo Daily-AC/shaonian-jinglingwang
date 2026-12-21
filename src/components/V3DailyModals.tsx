@@ -6,7 +6,6 @@ import {
   SPECIES,
 } from '../data/sprites.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import { DreamPortal } from '../v2/island/DreamPortal.tsx';
 import type { MapId } from '../data/types.ts';
 import { trackEvent } from '../engine/telemetry.ts';
 import type {
@@ -2558,24 +2557,20 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         claim: handleClaimMeicaoluPity,
       }}
       dragon={{
-        hero: <SpriteArt speciesId="xiannvlong" size={168} />,
-        caption: '仙女龙',
-        extra: (
+        orbs: dragonOrbs,
+        balance: hydrated.pearls,
+        cost: DRAGON_ORB_COST,
+        misses: Number(hydrated.flags.dragonOrbMiss ?? 0),
+        summons: hydrated.v3.dragonOrbClaimedCount ?? 0,
+        busy: dragonBusy,
+        collect: handleRollDragonOrb,
+        summon: handleSummonFairyDragon,
+        record: (
           <div className="w3-dragon-orbs">
             {([1, 2, 3, 4, 5, 6, 7] as const).map((stars) => (
               <DragonOrbSvg key={stars} stars={stars} lit={stars <= dragonOrbs} size={38} />
             ))}
           </div>
-        ),
-        progress: Math.min(7, dragonOrbs),
-        action: dragonOrbs >= 7
-          ? { label: dragonBusy ? '召唤中…' : '召唤仙女龙', onClick: () => void handleSummonFairyDragon(), disabled: dragonBusy }
-          : { label: dragonBusy ? '寻珠中…' : `珍珠寻珠（${DRAGON_ORB_COST.toLocaleString()}）`, onClick: () => void handleRollDragonOrb(), disabled: dragonBusy || hydrated.pearls < DRAGON_ORB_COST },
-        details: (
-          <>
-            <p>每连续 2 次未中，第 3 次寻珠必得缺失龙珠。</p>
-            <p>持有 {hydrated.pearls.toLocaleString()} 珍珠</p>
-          </>
         ),
       }}
       weather={{
@@ -2625,24 +2620,28 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             } : undefined,
       }}
       dream={{
-        hero: <SpriteArt speciesId={dreamSpecies.id} size={168} />,
-        caption: dreamSpecies.name,
-        extra: (
-          <div className="w3-dream-meter" aria-label="星光共鸣判定区">
-            <span style={{ left: `${needlePos}%` }} />
-          </div>
-        ),
-        progress: isDreamQuotaUnready ? null : effectiveDreamLeft,
-        max: effectiveDreamCap,
+        portal: portal && { ...portal, save },
+        classic: classicDream || !portal,
+        showClassic: setClassicDream,
+        species: dreamSpecies.id,
+        remaining: isDreamQuotaUnready ? null : effectiveDreamLeft,
+        cap: effectiveDreamCap,
+        needle: needlePos,
+        running: dreamRunning,
+        busy: dreamBusy,
         action: dreamAction,
-        details: (
-          <>
-            <p>指针停在绿色区会削弱精灵，命中正中金色心区可直接免费收服。</p>
-            <button type="button" className="w3-daily-inline-button" disabled={dreamRunning || dreamBusy || dreamResult === 'weakened'} onClick={() => { const next = DREAM_SPACE_POOL[(DREAM_SPACE_POOL.indexOf(dreamSpecies.id as (typeof DREAM_SPACE_POOL)[number]) + 1) % DREAM_SPACE_POOL.length]; onUpdateSave((prev) => ({ ...prev, v3: { ...ensureV3State(prev).v3, dreamSpace: { ...ensureV3State(prev).v3.dreamSpace, featuredSpeciesId: next } } })); setDreamResult('none'); }}>换一只精灵</button>
-            {dreamResult === 'weakened' && onStartDreamBattle && <button type="button" className="w3-daily-inline-button" disabled={dreamBusy || isDreamQuotaUnready} onClick={() => void handleEnterDreamBattle()}>进入虚弱对战</button>}
-          </>
-        ),
-        portal: portal && !classicDream ? <DreamPortal save={save} {...portal} onClassic={() => setClassicDream(true)} /> : undefined,
+        change: dreamRunning || dreamBusy || dreamResult === 'weakened' ? undefined : () => {
+          const index = DREAM_SPACE_POOL.findIndex(id => id === dreamSpecies.id);
+          const next = DREAM_SPACE_POOL[(index + 1) % DREAM_SPACE_POOL.length];
+          onUpdateSave(prev => {
+            const { v3 } = ensureV3State(prev);
+            return { ...prev, v3: { ...v3, dreamSpace: { ...v3.dreamSpace, featuredSpeciesId: next } } };
+          });
+          setDreamResult('none');
+        },
+        battle: dreamResult === 'weakened' && onStartDreamBattle ? {
+          disabled: dreamBusy || isDreamQuotaUnready, start: handleEnterDreamBattle,
+        } : undefined,
       }}
       kingRoad={{
         hero: <img src={assetUrl('./assets/v2/overworld/mini_rank.png')} width={112} height={112} alt="精灵王奖杯"
