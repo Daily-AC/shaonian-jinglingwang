@@ -1,0 +1,276 @@
+/* Shared paper, type and controls for the two pages of the daily book. */
+@font-face {
+  font-family: DiarySans;
+  src: local("PingFangSC-Semibold");
+  font-weight: 900;
+}
+.diary-stage {
+  position: absolute;
+  inset: 0;
+  font: 900 22px/1 DiarySans, "PingFang SC", sans-serif;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-font-smoothing: antialiased;
+  --diary-lift: drop-shadow(0 3px 1px #552409bb) drop-shadow(1px 5px 4px #3f1a0b86);
+  --diary-deep: drop-shadow(0 3px 1px #482009c9) drop-shadow(3px 8px 7px #3010068a);
+  --diary-shine: drop-shadow(0 3px 2px #682703c9) drop-shadow(0 0 6px #fff979) drop-shadow(0 0 16px #ffb515);
+}
+.diary-stage h2 {
+  position: absolute;
+  margin: 0;
+  translate: -50% -50%;
+  font: 900 34px/1 var(--sc-serif);
+  letter-spacing: 1px;
+  color: #fff4c1;
+  -webkit-text-stroke: 3px #641407;
+  text-shadow: 0 2px #641407, 0 3px 5px #2b0b0866;
+}
+.diary-stage .diary-book, .trail-status, .diary-stage [data-quota-blocking] {
+  color: #fffce5;
+  -webkit-text-stroke: 4px #401e0c;
+  text-shadow: 0 3px #401e0c, 0 4px 5px #2b0b0866;
+}
+.diary-stage .diary-book {
+  position: absolute;
+  z-index: 1;
+  top: var(--book-y, 13px);
+  right: 12px;
+  width: var(--book-w, 150px);
+  flex-direction: column;
+  gap: 4px;
+  font-size: 19px;
+}
+.diary-book img { width: var(--book-icon-w, 67px); height: var(--book-icon-h, 70px); filter: var(--diary-lift); }
+.diary-stage [data-quota-blocking] {
+  position: absolute;
+  top: 15%;
+  left: 50%;
+  translate: -50% 0;
+  font: inherit;
+  white-space: normal;
+}
+.diary-stage [data-quota-blocking] button { color: #ffed81; min-height: 42px; text-decoration: underline; }
+.diary-glint {
+  height: auto;
+  translate: -50% -50%;
+  filter: drop-shadow(0 0 3px #ffb20d) drop-shadow(0 0 5px #fff87e);
+  pointer-events: none;
+}
+[data-modal="daily_activity"] .diary-button {
+  position: relative;
+  isolation: isolate;
+  align-self: center;
+  flex: none;
+  width: 183px;
+  height: 52px;
+  font-size: 23px;
+  font-weight: 900;
+  color: #fffbe7;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.2px #054d41;
+  text-shadow: 0 2px #054d41, 0 3px 5px #2b0b0866;
+}
+.diary-button img {
+  position: absolute;
+  z-index: -1;
+  width: 101%;
+  height: 102%;
+  filter: var(--sc-shadow);
+}
+[data-modal="daily_activity"] [role="dialog"] {
+  width: 636px;
+  padding: 46px 76px 50px 107px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: url('/assets/v3-scenes/b2-settings-ledger.webp') center / 100% 100% no-repeat;
+  filter: drop-shadow(2px 8px 9px #34182377);
+  overflow: hidden;
+  gap: 12px;
+}
+[data-modal="daily_activity"] [role="dialog"] header button { background: none; }
+[data-modal="daily_activity"] [role="dialog"] header button svg { width: 32px; height: 32px; }
+.trail-tasks, .trail-preview { overflow: auto; overscroll-behavior: contain; }
+.trail-tasks > div {
+  display: grid;
+  grid-template-columns: 1fr 48px 44px 115px;
+  align-items: center;
+  min-height: 43px;
+  gap: 6px;
+  font-size: 19px;
+}
+.trail-tasks > div + div { border-top: 1px dashed #b0834a80; }
+.trail-tasks span:first-of-type, .trail-preview strong { color: #a6400f; }
+.trail-tasks b { color: #06624f; text-align: center; }
+.trail-tasks .diary-button { width: 100%; height: 37px; font-size: 18px; }
+.trail-preview { text-align: center; font-size: 23px; }
+.trail-preview strong { display: block; margin-bottom: 16px; }
+.trail-preview p { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 46px; }
+.trail-preview img { width: 70px; filter: var(--sc-shadow); }
+
+/* Stations stay on the island path, including when the art widens on a phone. */
+.trail-island h2 { left: 30.625%; top: 7.5%; }
+.trail-island h2 img {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(50% + 7px);
+  translate: -50% -50%;
+  width: 422px;
+  height: 85px;
+  filter: var(--diary-lift);
+}
+.trail-paw {
+  position: absolute;
+  width: 24px;
+  opacity: .82;
+  filter: sepia(1) saturate(2.5);
+  translate: -50% -50%;
+}
+.trail-paw img { width: 100%; }
+.trail-island button.trail-chest {
+  position: absolute;
+  translate: -50% -50%;
+  isolation: isolate;
+  filter: none;
+}
+.trail-chest[data-chest="25"] { left: 11.25%; top: 36.11%; width: 181px; height: 180px; }
+.trail-chest[data-chest="50"] { left: 37.19%; top: 58.33%; width: 302px; height: 230px; }
+.trail-chest[data-chest="75"] { left: 58.36%; top: 35%; width: 209px; height: 169px; }
+.trail-chest[data-chest="100"] { left: 77.5%; top: 23.19%; width: 224px; height: 204px; }
+.trail-box, .trail-rim, .trail-post > img, .trail-medal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: var(--diary-deep);
+}
+.trail-chest::before, .trail-chest::after, .trail-light, .trail-flare, .trail-post::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.trail-chest::before {
+  inset: 83% -23% -14% -17%;
+  background: radial-gradient(ellipse 39% 24% at 48% 45%, #211913d5 18%, transparent),
+    radial-gradient(closest-side, #39300caa 18%, transparent);
+}
+.trail-chest[data-claimed="true"] .trail-box { filter: saturate(.73) drop-shadow(0 4px 4px #47260990); }
+.trail-chest[data-claimed="true"]::after {
+  inset: 40% 1% 20%;
+  background: radial-gradient(closest-side, #fff8c950, transparent);
+}
+.trail-chest[data-ready="true"]::after {
+  z-index: -1;
+  inset: -42% -39%;
+  background: radial-gradient(closest-side, #ffee66eb, transparent);
+}
+.trail-chest[data-ready="true"] .trail-box,
+.trail-chest[data-ready="true"] .trail-medal img { filter: var(--diary-shine); }
+.trail-light { inset: 13% -12% 22%; background: radial-gradient(closest-side, #fff485c9, transparent); }
+.trail-pearl, .trail-item { position: absolute; translate: -50% -50%; }
+.trail-pearl { width: 28%; top: 45.65%; left: 32.45%; filter: var(--sc-shadow); }
+.trail-item { width: 37.4%; top: 44.8%; left: 65.9%; rotate: -16deg; filter: var(--diary-lift); }
+.trail-rim { clip-path: inset(52% 0 0 0); filter: none; }
+.trail-flare { inset: 43% 31% 39%; background: radial-gradient(closest-side, #fffde2d9, transparent); }
+.trail-medal {
+  position: absolute;
+  top: calc(100% + 17px);
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 89px;
+  aspect-ratio: 1/1.05;
+  padding-top: 8px;
+  color: #fff2b9;
+  font: 900 32px/1 Georgia, serif;
+  -webkit-text-stroke: 3px #653215;
+  text-shadow: 0 1px #653215, 0 2px 5px #2b0b0866;
+}
+.trail-medal img { z-index: -1; filter: var(--diary-lift); }
+[data-chest="100"] .trail-medal { font-size: 28px; }
+[data-ready="true"] .trail-medal {
+  top: calc(100% + 23px);
+  width: 104px;
+  font-size: 39px;
+  color: #ffffd9;
+}
+.trail-status { position: absolute; }
+.trail-post {
+  position: absolute;
+  bottom: 12px;
+  left: 13.5px;
+  width: 307px;
+  height: 236px;
+  color: #642c0a;
+  -webkit-text-stroke: .65px #642c0a;
+  text-shadow: 0 1px #ffecd1;
+}
+.trail-post::before { inset: 80% -9% -3%; background: radial-gradient(closest-side, #371926af 18%, transparent); }
+.trail-post strong, .trail-post span, .trail-post .diary-button {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+}
+.trail-post strong { top: 26.7%; font: 900 27px/1 var(--sc-serif); }
+.trail-post span { top: 56.8%; }
+.trail-post .diary-button { top: 80.5%; width: 55.4%; height: 23.3%; font-size: 26px; }
+
+@supports (width: calc(1px * (1vw / 1dvh))) {
+  @media (min-aspect-ratio: 16/9) and (max-height: 720px) {
+    [data-screen="world"]:has(.diary-stage) { --stage-w: calc(720px * (100vw / 100dvh)); }
+  }
+}
+@media (orientation: portrait) {
+  .diary-stage .diary-book {
+    top: max(12px, env(safe-area-inset-top));
+    right: 1vw;
+    width: 19vw;
+    font-size: min(3.6vw, 18px);
+    white-space: normal;
+    line-height: 1.25;
+    -webkit-text-stroke-width: 3px;
+    gap: 1px;
+  }
+  .diary-book img { width: 44px; height: 46px; }
+  .diary-stage [data-quota-blocking] { width: 92%; top: 11%; font-size: 16px; }
+  [data-modal="daily_activity"] [role="dialog"] { padding: 6dvh 10vw 7dvh 15.6vw; gap: 10px; }
+  [role="dialog"] .diary-button { height: 44px; width: 147px; font-size: 18px; }
+  .trail-tasks > div {
+    grid-template-columns: 1fr auto auto;
+    gap: 0 9px;
+    padding: 4px 0;
+    font-size: min(4vw, 18px);
+  }
+  .trail-tasks strong { grid-column: 1/3; }
+  .trail-tasks > div > :last-child {
+    grid-column: 3;
+    grid-row: 1/3;
+    width: 20vw;
+    height: 40px;
+    font-size: min(3.5vw, 17px);
+  }
+  .trail-tasks b { line-height: 40px; }
+  .trail-tasks span { grid-row: 2; }
+  .trail-preview { font-size: min(4vw, 22px); }
+  .trail-preview img { width: 54px; }
+  .trail-island h2 { left: 47%; top: max(42px, env(safe-area-inset-top) + 24px); font-size: 4.8vw; }
+  .trail-island h2 img { width: 62vw; height: 14vw; top: calc(50% + 4px); }
+  .trail-paw { display: none; }
+  .trail-island button.trail-chest { height: auto; aspect-ratio: 1.18; }
+  .trail-chest[data-chest="25"] { left: 26%; top: 22%; width: min(37vw, 16dvh); }
+  .trail-chest[data-chest="50"] { left: 69%; top: 36%; width: min(48vw, 21dvh); }
+  .trail-chest[data-chest="75"] { left: 28%; top: 52%; width: min(40vw, 17dvh); }
+  .trail-chest[data-chest="100"] { left: 72%; top: 65%; width: min(40vw, 17dvh); }
+  .trail-chest .trail-medal { top: 109%; width: min(18vw, 7.4dvh); padding-top: 5px; font-size: min(5.5vw, 2.7dvh); }
+  .trail-chest[data-ready="true"] .trail-medal { width: min(19vw, 8.2dvh); font-size: min(6vw, 3dvh); }
+  .trail-post {
+    bottom: max(1.2%, env(safe-area-inset-bottom));
+    left: 4%;
+    width: min(72vw, 31dvh);
+    height: 22%;
+    font-size: min(5vw, 2.2dvh);
+  }
+  .trail-post strong { font-size: min(6vw, 2.5dvh); }
+  .trail-post .diary-button { font-size: min(5vw, 2.3dvh); }
+}

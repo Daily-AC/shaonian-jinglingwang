@@ -2696,9 +2696,6 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
   const act = resolveDailyActivityState(hydrated, canonicalActivityDay);
   const hv = hydrated.v3.honorVip;
   const [tab, setTab] = useState<'activity' | 'vip'>(initialTab);
-  const [selectedVipLv, setSelectedVipLv] = useState<number>(() =>
-    Math.min(9, Math.max(1, hv.level || 1)),
-  );
   const [copiedId, setCopiedId] = useState(false);
   const [signingHonor, setSigningHonor] = useState(false);
   const [claimingChestThreshold, setClaimingChestThreshold] = useState<number | null>(null);
@@ -2756,7 +2753,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
     : isVipSignQuotaUnready
       ? false
       : localSignedToday;
-  const nextTier = HONOR_VIP_TIERS.find((t) => t.level === hv.level + 1);
+
   const handleDailyHonorSign = async () => {
     if (signingHonor) return;
     if (isVipSignQuotaUnready) {
@@ -2768,25 +2765,27 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       onToast('今天已经完成荣誉签到啦，明天再来吧！');
       return;
     }
+    let signDay = day;
     if (vipSignAct) {
       setSigningHonor(true);
       try {
         const res = await quota!.consume('honor_vip_sign', 1);
         if (!res) {
-          onToast('今天已经完成荣誉签到啦，明日零点刷新再来吧！');
+          onToast('未能确认打卡，请稍后再试。');
           return;
         }
+        signDay = res.serverDate;
       } finally {
         setSigningHonor(false);
       }
     }
     const extraStamp = hv.level >= 3 ? 1 : 0;
     const shellBag = 15 + hv.level * 5;
-    let promotedTo = 0;
+    let promoted = false;
+    let awarded = 0;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      const curDay = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(h);
-      if (h.v3.honorVip.lastSignDay === curDay && !isVipSignUnlimited) return prev;
+      if (h.v3.honorVip.lastSignDay === signDay) return prev;
       const g = grantHonorPoints(
         {
           ...h,
@@ -2797,19 +2796,22 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
             shells: h.v3.shells + shellBag,
             honorVip: {
               ...h.v3.honorVip,
-              lastSignDay: curDay,
+              lastSignDay: signDay,
               totalSignDays: h.v3.honorVip.totalSignDays + 1,
             },
           },
         },
         30,
       );
-      if (g.leveledUp) promotedTo = g.newLevel;
-      return recordDailyTask(g.save, 'act_signin', canonicalActivityDay).save;
+      const result = recordDailyTask(g.save, 'act_signin', vipSignAct ? signDay : canonicalActivityDay);
+      awarded = result.save.v3.honorVip.points - h.v3.honorVip.points;
+      promoted = g.leveledUp || result.honorLeveledUp;
+      return result.save;
     });
-    audio.playSfx(promotedTo > 0 ? 'victoryFanfare' : 'badge');
+    if (!awarded) return;
+    audio.playSfx(promoted ? 'victoryFanfare' : 'badge');
     onToast(
-      `荣誉签到成功！+30 荣誉积分 · +${shellBag} 贝壳 · +1,500 珍珠${extraStamp ? ' · VIP 赠邮票 ×1' : ''}！`,
+      `荣誉签到成功！+${awarded} 荣誉积分 · +${shellBag} 贝壳 · +1,500 珍珠${extraStamp ? ' · VIP 赠邮票 ×1' : ''}！`,
     );
   };
 
@@ -2832,8 +2834,8 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       setClaimingChestThreshold(threshold);
       try {
         const res = await quota!.consume('daily_activity_chest', 1);
-        if (!res) {
-          onToast('今日活跃宝箱领取次数已用完，明日零点刷新再来吧！');
+        if (!res || res.serverDate !== act.day) {
+          onToast(res ? '新的一天开始了，请重新查看活跃度。' : '未能确认领取，请稍后再试。');
           return;
         }
       } finally {
@@ -2841,10 +2843,11 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       }
     }
     const extra = CHEST_BONUS_META[threshold] ?? { shells: 10, honor: 15 };
+    let granted = false;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const curAct = resolveDailyActivityState(h, canonicalActivityDay);
-      if (curAct.claimedChests.includes(threshold)) return prev;
+      if (curAct.score < threshold || curAct.claimedChests.includes(threshold)) return prev;
       const nextItems = { ...h.items };
       for (const it of chest.items ?? []) {
         nextItems[it.itemId] = (nextItems[it.itemId] ?? 0) + it.count;
@@ -2864,8 +2867,10 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
           },
         },
       };
+      granted = true;
       return grantHonorPoints(updated, extra.honor).save;
     });
+    if (!granted) return;
     audio.playSfx('pickupSweep');
     onPickupToast?.({
       itemId: chest.items?.[0]?.itemId ?? 'donut_mid',
@@ -2886,29 +2891,26 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       }}
       quota={<CompactQuotaBlockingPill quota={quota} />}
       score={act.score}
-      onCopyId={handleCopyQuwanId}
+      onCopyId={effectiveQuwanId ? handleCopyQuwanId : undefined}
       copiedId={copiedId}
       signBlocked={isVipSignQuotaUnready}
       chestBlocked={isChestQuotaExhausted ? '今日次数已用完' : isChestQuotaUnready ? getQuotaBlockingButtonLabel(quota) : undefined}
       chests={DAILY_ACTIVITY_CHESTS.map((chest) => ({
-        threshold: chest.threshold,
-        label: `${chest.pearls.toLocaleString()} 珍珠 · ${chest.stamps} 邮票`,
-        ready: act.score >= chest.threshold && !act.claimedChests.includes(chest.threshold) && !isChestQuotaUnready && !isChestQuotaExhausted,
+        ...chest,
+        ...CHEST_BONUS_META[chest.threshold],
+        ready: act.score >= chest.threshold && !act.claimedChests.includes(chest.threshold),
         claimed: act.claimedChests.includes(chest.threshold),
         claiming: claimingChestThreshold === chest.threshold,
       }))}
       tasks={DAILY_ACTIVITY_TASKS.map((task) => ({
-        id: task.id,
-        title: task.title,
-        description: task.description,
-        points: task.points,
-        done: act.completedIds.includes(task.id),
+        ...task,
+        done: act.completedIds.includes(task.id) || (task.id === 'act_signin' && signedHonorToday),
         signIn: task.id === 'act_signin',
       }))}
       signedToday={signedHonorToday}
       signing={signingHonor}
-      onSign={() => void handleDailyHonorSign()}
-      onClaimChest={(threshold) => void handleClaimChest(threshold)}
+      onSign={handleDailyHonorSign}
+      onClaimChest={handleClaimChest}
       onTask={(taskId) => {
         audio.playSfx('click');
         if (onNavigateTask) onNavigateTask(taskId);
@@ -2921,15 +2923,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       vip={{
         level: hv.level,
         points: hv.points,
-        nextPoints: nextTier?.requiredPoints,
-        selected: selectedVipLv,
-        tiers: HONOR_VIP_TIERS.map((tier) => ({
-          level: tier.level,
-          title: tier.title,
-          requiredPoints: tier.requiredPoints,
-          perks: tier.perks,
-        })),
-        onSelect: setSelectedVipLv,
+        tiers: HONOR_VIP_TIERS,
       }}
     />
   );
