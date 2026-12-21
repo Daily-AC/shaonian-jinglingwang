@@ -1,19 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { getSkill } from '../../data/skills.ts';
 import {
   PLAYABLE_SPECIES as ALL_SPECIES,
   getSpecies,
-  getSpriteAssetPath,
-  getSpriteShinyFilter,
 } from '../../data/sprites.ts';
 import { ALL_TYPES, TYPE_META } from '../../data/typeChart.ts';
 import type { ElementType, NatureDef, SpriteInstance, StatKey, Stats } from '../../data/types.ts';
 import { ADVANCED_NATURES_T2, ADVANCED_NATURES_T3, BASIC_NATURES_12, NATURES } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import { calcStats, getTotalEvs } from '../../engine/core.ts';
-import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
-import { V2GameButton, V2TabsBar } from '../../v2/kit/V2SurfaceKit.tsx';
-import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
+import { Art } from '../../components/scenes/Scene.tsx';
+import { useV2EscapeHatch, useV2FocusTrap } from '../../v2/runtime/interactionGuards.ts';
+import { BuilderPet, FairBuilderStage, type Sheet } from './FairBuilderStage.tsx';
+import './FairBuilderScene.css';
 import {
   PVP_MAX_EV_SINGLE,
   PVP_MAX_EV_TOTAL,
@@ -190,45 +189,6 @@ function formatKidNatureLabel(n: NatureDef, isRecommended: boolean): string {
   return `${star}${tierTag}${n.name}（+${pctPlus}%${plusShort} / -${pctMinus}%${minusShort}）`;
 }
 
-const SpriteThumb: React.FC<{
-  speciesId: string;
-  isShiny?: boolean;
-  size: number;
-  alt?: string;
-}> = ({ speciesId, isShiny = false, size, alt = '' }) => {
-  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const useFallback = failedKey === activeKey;
-
-  const rawPath = getSpriteAssetPath(speciesId, isShiny && !useFallback);
-  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, useFallback);
-
-  return (
-    <img
-      key={`${activeKey}:${useFallback ? 1 : 0}`}
-      src={assetUrl(rawPath)}
-      alt={alt}
-      loading="lazy"
-      width={size}
-      height={size}
-      draggable={false}
-      onError={(e) => {
-        if (applyLocalAssetFallback(e.currentTarget)) return;
-        if (isShiny && !useFallback) {
-          setFailedKey(activeKey);
-        }
-      }}
-      style={{
-        width: size,
-        height: size,
-        objectFit: 'contain',
-        flexShrink: 0,
-        filter: shinyFilter,
-      }}
-    />
-  );
-};
-
 export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   team,
   onChangeTeam,
@@ -239,26 +199,33 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | ElementType>('all');
   const [swapSkillIndex, setSwapSkillIndex] = useState<number | null>(null);
-  const [editor, setEditor] = useState<'skills' | 'effort' | 'details'>('skills');
-  const [savedFlash, setSavedFlash] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [candidate, setCandidate] = useState<string>();
+  const drawer = useRef<HTMLDivElement>(null);
+  const safeIdx = Math.min(selectedSlot, team.length - 1);
+  const activeEntry = team[safeIdx];
+  const adding = selectedSlot >= team.length;
 
-  const safeIdx = Math.min(Math.max(0, selectedSlot), Math.max(0, team.length - 1));
-  const activeEntry = team[safeIdx] ?? team[0];
-
-  useEffect(() => {
+  const open = (index: number, next: Sheet) => {
+    audio.playSfx('cardSnap');
+    setSelectedSlot(index);
+    setQuery('');
+    setTypeFilter('all');
+    setCandidate(undefined);
     setSwapSkillIndex(null);
-  }, [safeIdx, activeEntry?.speciesId]);
-
-  useV2EscapeHatch('fair-skill', swapSkillIndex !== null, () => setSwapSkillIndex(null), 80);
-  useEffect(() => {
-    if (!savedFlash) return;
-    const timer = window.setTimeout(() => setSavedFlash(false), 1800);
-    return () => window.clearTimeout(timer);
-  }, [savedFlash]);
+    setSheet(next);
+  };
+  const close = () => {
+    if (swapSkillIndex !== null) setSwapSkillIndex(null);
+    else setSheet(null);
+  };
+  useV2FocusTrap(drawer, sheet !== null);
+  useV2EscapeHatch('fair-scroll', sheet !== null, close, 80);
 
   const teamSpeciesSet = useMemo(() => new Set(team.map((t) => t.speciesId)), [team]);
 
   const filteredSpecies = useMemo(() => {
+    if (sheet !== 'pick') return [];
     const q = query.trim();
     return ALL_SPECIES.filter((sp) => {
       if (typeFilter !== 'all' && !sp.types.includes(typeFilter)) return false;
@@ -281,7 +248,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
         b.baseStats.spd;
       return totalB - totalA;
     });
-  }, [query, typeFilter]);
+  }, [query, typeFilter, sheet]);
 
   const legalSkills = useMemo(
     () => (activeEntry ? getClientLegalSkillPool(activeEntry.speciesId, 100) : []),
@@ -319,22 +286,19 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
     onChangeTeam(next);
   };
 
-  const handlePickSpecies = (speciesId: string) => {
+  const confirmPick = () => {
+    if (!candidate || teamSpeciesSet.has(candidate)) return;
+    const entry = makeFreshEntry(candidate);
+    if (!entry.skillIds.length) return;
     audio.playSfx('cardSnap');
-    if (speciesId === activeEntry.speciesId) return;
-    patchActive(() => makeFreshEntry(speciesId));
-  };
-
-  const handleAddSlot = () => {
-    if (team.length >= MAX_TEAM_SLOTS) return;
-    audio.playSfx('cardSnap');
-    const nextSp =
-      ALL_SPECIES.find((s) => !teamSpeciesSet.has(s.id) && getClientLegalSkillPool(s.id, 100).length > 0) ??
-      ALL_SPECIES[0];
-    if (!nextSp) return;
-    const next = [...team, makeFreshEntry(nextSp.id)];
-    onChangeTeam(next);
-    setSelectedSlot(next.length - 1);
+    if (adding) {
+      // Match payloads are dense arrays. A later empty pedestal fills the first vacancy.
+      onChangeTeam([...team, entry]);
+      setSelectedSlot(team.length);
+    } else {
+      patchActive(() => entry);
+    }
+    setSheet(null);
   };
 
   const handleRemoveSlot = (idx: number) => {
@@ -343,6 +307,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
     const next = team.filter((_, i) => i !== idx);
     onChangeTeam(next);
     setSelectedSlot(Math.min(safeIdx, next.length - 1));
+    setSheet(null);
   };
 
   const handleMoveSlot = (idx: number, dir: -1 | 1) => {
@@ -360,6 +325,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   };
 
   const handleAssignSkill = (slotIdx: number, nextSkillId: string) => {
+    if (!legalSkills.includes(nextSkillId)) return;
     audio.playSfx('cardSnap');
     patchActive((cur) => {
       const copy = [...cur.skillIds];
@@ -423,343 +389,155 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
     });
   };
 
-  const handleQuickBuild = () => {
-    audio.playSfx('badge');
-    const rec = createRecommendedFullTeam();
-    onChangeTeam(rec);
-    saveFairTeam(rec);
-    setSelectedSlot(0);
-    setSwapSkillIndex(null);
-  };
-
   const handleSave = () => {
     audio.playSfx('coin');
     saveFairTeam(team);
-    setSavedFlash(true);
     onSaveTeam?.();
+    setSheet(null);
   };
+  const choosing = sheet === 'pick';
+  const title = choosing ? (adding ? '添加第 ' + (team.length + 1) : '替换第 ' + (selectedSlot + 1)) + ' 位'
+    : swapSkillIndex !== null ? '换第 ' + (swapSkillIndex + 1) + ' 招' : activeSpecies.name;
+  const tabs = [['skills', '招式'], ['details', '性格与外观'], ['effort', '努力分配']] as const;
 
   return (
-    <div className="isle-stack ring-builder">
-      <div className="ring-slots" aria-label="出战精灵槽位">
-        {Array.from({ length: MAX_TEAM_SLOTS }, (_, idx) => {
-          const entry = team[idx];
-          if (!entry)
-            return (
-              <button
-                key={idx}
-                className="isle-tile"
-                type="button"
-                onClick={handleAddSlot}
-                aria-label={`添加第 ${idx + 1} 位伙伴`}
-              >
-                ＋ 空位 {idx + 1}
-              </button>
-            );
-          const name = getSpecies(entry.speciesId).name;
-          return (
-            <button
-              key={idx}
-              className="isle-tile"
-              type="button"
-              aria-pressed={safeIdx === idx}
-              onClick={() => {
-                audio.playSfx('cardSnap');
-                setSelectedSlot(idx);
-              }}
-            >
-              <SpriteThumb speciesId={entry.speciesId} size={53} isShiny={entry.isShiny} />
-              {entry.nickname || name}
-            </button>
-          );
-        })}
-      </div>
-      <div className="ring-grid ring-workbench">
-        <section className="isle-stack" aria-label="挑选精灵">
-          <div className="isle-row">
-            <input
-              className="isle-field"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜精灵名字或编号…"
-              aria-label="搜索精灵"
-            />
-            <select
-              className="isle-field"
-              aria-label="按属性筛选精灵"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.currentTarget.value as ElementType | 'all')}
-            >
-              <option value="all">全部属性</option>
-              {ALL_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_META[t].fullName}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="isle-scroll ring-picker" key={typeFilter + query}>
-            {!filteredSpecies.length && <small>没有找到这只精灵，换个名字试试。</small>}
-            {filteredSpecies.map((sp) => (
-              <button
-                key={sp.id}
-                type="button"
-                className="isle-tile"
-                aria-pressed={activeEntry.speciesId === sp.id}
-                onClick={() => handlePickSpecies(sp.id)}
-              >
-                <SpriteThumb speciesId={sp.id} size={62} />
-                <b>{sp.name}</b>
-                <small>
-                  {sp.types.join(' / ')}
-                  {teamSpeciesSet.has(sp.id) && ' · 在队'}
-                </small>
-              </button>
-            ))}
-          </div>
-        </section>
-        <section className="isle-stack isle-sheet" aria-label="编辑出战精灵">
-          {swapSkillIndex !== null ? (
-            <>
-              <div className="isle-row">
-                <b>
-                  给 {activeSpecies.name} 换第 {swapSkillIndex + 1} 个招式
-                </b>
-                <V2GameButton className="isle-compact" tone="wood" onClick={() => setSwapSkillIndex(null)}>
-                  返回
-                </V2GameButton>
+    <div className="sc-scene fb-scene" data-scene="fair-builder" data-open={!!sheet}>
+      <FairBuilderStage team={team} slot={sheet ? selectedSlot : safeIdx} opened={!!sheet} open={open}
+        save={handleSave} start={onStartMatch} quick={() => {
+          audio.playSfx('badge');
+          onChangeTeam(createRecommendedFullTeam());
+          setSelectedSlot(0);
+        }} />
+      {sheet && <div className="fb-overlay" onClick={e => { if (e.target === e.currentTarget) close(); }}>
+        <div className="fb-drawer" ref={drawer} role="dialog" aria-modal="true" aria-label={title}>
+          <Art className="fb-scroll" path="./assets/v3-scenes/b2-builder-scroll.webp" />
+          <div className="fb-page">
+            <h3 data-v2-autofocus="true" tabIndex={-1}>{title}</h3>
+            <Art className="fb-rule" path="./assets/v3-scenes/b2-settings-rule.webp" />
+            {choosing ? <>
+              <div className="fb-filters">
+                <input type="search" value={query} placeholder="名字或编号" aria-label="搜索精灵"
+                  onChange={e => { setQuery(e.currentTarget.value); setCandidate(undefined); }} />
+                <select aria-label="按属性筛选精灵" value={typeFilter}
+                  onChange={e => { setTypeFilter(e.currentTarget.value as ElementType | 'all'); setCandidate(undefined); }}>
+                  <option value="all">全部属性</option>
+                  {ALL_TYPES.map(t => <option key={t} value={t}>{TYPE_META[t].fullName}</option>)}
+                </select>
               </div>
-              <div className="ring-grid isle-scroll">
-                {legalSkills.map((sid) => {
-                  const skill = getSkill(sid);
-                  const slot = activeEntry.skillIds.indexOf(sid);
-                  return (
-                    <button
-                      type="button"
-                      key={sid}
-                      className="isle-tile"
-                      aria-pressed={slot >= 0}
-                      onClick={() => handleAssignSkill(swapSkillIndex, sid)}
-                    >
-                      <b>
-                        {skill.name}
-                        {slot >= 0 && ` · 已带 #${slot + 1}`}
-                      </b>
-                      <small>
-                        {skill.type} · {skill.category} · {formatSkillPower(sid)}
-                      </small>
-                    </button>
-                  );
+              <div className="fb-list fb-cards" key={typeFilter + query} aria-label="挑选精灵">
+                {!filteredSpecies.length && <span>没找到，换个名字试试。</span>}
+                {filteredSpecies.map(sp => {
+                  const present = teamSpeciesSet.has(sp.id);
+                  const selected = candidate === sp.id;
+                  return <button type="button" key={sp.id} className="fb-card" aria-pressed={selected}
+                    disabled={present || getClientLegalSkillPool(sp.id).length === 0}
+                    onClick={() => { audio.playSfx('cardSnap'); setCandidate(sp.id); }}>
+                    <Art className="fb-frame" path="./assets/v3-scenes/b2-builder-slot.webp" />
+                    <BuilderPet id={sp.id} />
+                    <b>{sp.name}</b>
+                    {present && <small>在队</small>}
+                    {selected && <Art className="fb-star" path="./assets/v3-scenes/b2-builder-star.webp" />}
+                  </button>;
                 })}
               </div>
-            </>
-          ) : (
-            <>
-              <V2TabsBar
-                label="精灵培养"
-                tabs={[
-                  { id: 'skills', label: '招式' },
-                  { id: 'details', label: '性格与外观' },
-                  { id: 'effort', label: '努力分配' },
-                ]}
-                value={editor}
-                onChange={setEditor}
-              />
-              {editor === 'skills' ? (
-                <>
-                  <div className="isle-row">
-                    <b>{activeSpecies.name} · Lv.100</b>
-                    <small>点招式替换</small>
-                  </div>
-                  <div className="ring-grid">
-                    {[0, 1, 2, 3].map((idx) => {
-                      const sid = activeEntry.skillIds[idx];
-                      const sk = sid ? getSkill(sid) : null;
-                      return (
-                        <button
-                          key={idx}
-                          className="isle-tile"
-                          type="button"
-                          onClick={() => setSwapSkillIndex(idx)}
-                          aria-description={sk?.description}
-                        >
-                          {sk ? (
-                            <>
-                              <b>{sk.name}</b>
-                              <small>
-                                {sk.type} · {sk.category} · {formatSkillPower(sid)}
-                              </small>
-                            </>
-                          ) : (
-                            '＋ 选招式'
-                          )}
-                        </button>
-                      );
+            </> : swapSkillIndex !== null ? (
+              <div className="fb-list fb-skills" key="pool" aria-label="可学招式">
+                {legalSkills.map(id => {
+                  const skill = getSkill(id);
+                  const at = activeEntry.skillIds.indexOf(id);
+                  return <button type="button" key={id} className="fb-btn" aria-pressed={at >= 0}
+                    title={skill.description} onClick={() => handleAssignSkill(swapSkillIndex, id)}>
+                    <b>{skill.name}{at >= 0 && ' · ' + (at + 1)}</b>
+                    <small>{skill.type} · {skill.category} · {formatSkillPower(id)}</small>
+                  </button>;
+                })}
+              </div>
+            ) : <>
+              <nav aria-label="精灵培养">
+                {tabs.map(([id, label]) => <button type="button" key={id} className="fb-btn"
+                  aria-pressed={sheet === id} onClick={() => setSheet(id)}>{label}</button>)}
+              </nav>
+              <div className="fb-list" key={sheet}>
+                {sheet === 'skills' ? <>
+                  <p>100 级 · 点招式替换</p>
+                  <div className="fb-skills">
+                    {[0, 1, 2, 3].map(i => {
+                      const id = activeEntry.skillIds[i];
+                      const skill = id && getSkill(id);
+                      return <button type="button" key={i} className="fb-btn" onClick={() => setSwapSkillIndex(i)}
+                        aria-description={skill ? skill.description : undefined}>
+                        {skill ? <><b>{skill.name}</b>
+                          <small>{skill.type} · {skill.category} · {formatSkillPower(id)}</small></> : '选招式'}
+                      </button>;
                     })}
                   </div>
-                  <small aria-label="100级能力值">
-                    {PVP_STAT_META.map((s) => `${s.short} ${computedStats[s.key]}`).join('　')}
-                  </small>
-                </>
-              ) : editor === 'details' ? (
-                <>
-                  <div className="isle-row">
-                    <SpriteThumb
-                      speciesId={activeEntry.speciesId}
-                      isShiny={activeEntry.isShiny}
-                      size={68}
-                      alt={activeSpecies.name}
-                    />
-                    <strong>{activeSpecies.name}</strong>
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      aria-label="切换异色外观"
-                      aria-pressed={!!activeEntry.isShiny}
-                      onClick={() => patchActive((c) => ({ ...c, isShiny: !c.isShiny }))}
-                    >
-                      {activeEntry.isShiny ? '异色' : '原色'}
-                    </V2GameButton>
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      aria-label="切换雄雌"
-                      onClick={() => patchActive((c) => ({ ...c, gender: c.gender === 'F' ? 'M' : 'F' }))}
-                    >
+                  <p aria-label="100级能力值" className="fb-stats">
+                    {PVP_STAT_META.map(s => <span key={s.key}>{s.label} {computedStats[s.key]}</span>)}
+                  </p>
+                </> : sheet === 'details' ? <>
+                  <div className="fb-appearance">
+                    <BuilderPet id={activeEntry.speciesId} shiny={activeEntry.isShiny} />
+                    <button type="button" className="fb-btn" aria-label="切换异色外观" aria-pressed={!!activeEntry.isShiny}
+                      onClick={() => patchActive(c => ({ ...c, isShiny: !c.isShiny }))}>{activeEntry.isShiny ? '异色' : '原色'}</button>
+                    <button type="button" className="fb-btn" aria-label="切换雄雌"
+                      onClick={() => patchActive(c => ({ ...c, gender: c.gender === 'F' ? 'M' : 'F' }))}>
                       {activeEntry.gender === 'F' ? '雌' : '雄'}
-                    </V2GameButton>
+                    </button>
                   </div>
-                  <select
-                    className="isle-field"
-                    aria-label="选择性格"
-                    value={activeEntry.nature}
-                    onChange={(e) => patchActive((c) => ({ ...c, nature: e.currentTarget.value }))}
-                  >
-                    {natureOptions.map((n) => (
-                      <option key={n.value} value={n.value}>
-                        {n.label}
-                      </option>
-                    ))}
+                  <select aria-label="选择性格" value={activeEntry.nature} onChange={e => {
+                    const nature = e.currentTarget.value;
+                    patchActive(c => ({ ...c, nature }));
+                  }}>
+                    {natureOptions.map(n => <option key={n.value} value={n.value}>{n.label}</option>)}
                   </select>
-                  <div className="isle-row">
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      disabled={safeIdx === 0}
-                      onClick={() => handleMoveSlot(safeIdx, -1)}
-                    >
-                      往前移一位
-                    </V2GameButton>
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      disabled={safeIdx === team.length - 1}
-                      onClick={() => handleMoveSlot(safeIdx, 1)}
-                    >
-                      往后移一位
-                    </V2GameButton>
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      disabled={team.length <= 1}
-                      aria-label={`移出 ${activeSpecies.name}`}
-                      onClick={() => handleRemoveSlot(safeIdx)}
-                    >
-                      移出队伍
-                    </V2GameButton>
+                  <div className="fb-order">
+                    <button type="button" className="fb-btn" disabled={!safeIdx} onClick={() => handleMoveSlot(safeIdx, -1)}>往前移一位</button>
+                    <button type="button" className="fb-btn" disabled={safeIdx === team.length - 1}
+                      onClick={() => handleMoveSlot(safeIdx, 1)}>往后移一位</button>
+                    <button type="button" className="fb-btn" disabled={team.length <= 1} aria-label={'移出 ' + activeSpecies.name}
+                      onClick={() => handleRemoveSlot(safeIdx)}>移出队伍</button>
                   </div>
-                </>
-              ) : (
-                <div className="isle-scroll">
-                  <div className="isle-row">
-                    {activeSpecies.name} · {usedEvTotal}/{PVP_MAX_EV_TOTAL} · 余 {remainEv}
-                    <V2GameButton
-                      className="isle-compact"
-                      tone="wood"
-                      onClick={() => patchActive((c) => ({ ...c, evs: { ...ZERO_EVS } }))}
-                    >
-                      全部清零
-                    </V2GameButton>
+                </> : <>
+                  <div className="fb-total">{usedEvTotal}/{PVP_MAX_EV_TOTAL} · 余 {remainEv}
+                    <button type="button" className="fb-btn" onClick={() => patchActive(c => ({ ...c, evs: { ...ZERO_EVS } }))}>全部清零</button>
                   </div>
-                  <V2TabsBar
-                    label="推荐努力分配"
-                    tabs={EFFORT_PRESETS}
-                    value={EFFORT_PRESETS.find((p) => evsEqual(p.evs, activeEntry.evs))?.id ?? ''}
-                    onChange={(id) => {
-                      const preset = EFFORT_PRESETS.find((p) => p.id === id);
-                      if (preset) patchActive((c) => ({ ...c, evs: { ...preset.evs } }));
-                    }}
-                  />
+                  <div className="fb-presets" role="group" aria-label="推荐努力分配">
+                    {EFFORT_PRESETS.map(p => <button type="button" className="fb-btn" key={p.id}
+                      aria-pressed={evsEqual(p.evs, activeEntry.evs)}
+                      onClick={() => patchActive(c => ({ ...c, evs: { ...p.evs } }))}>{p.label}</button>)}
+                  </div>
                   {PVP_STAT_META.map(({ key, label }) => {
                     const val = activeEntry.evs[key];
-                    return (
-                      <div key={key} className="ring-ev">
-                        <b>{label}</b>
-                        <input
-                          type="range"
-                          min={0}
-                          max={PVP_MAX_EV_SINGLE}
-                          value={val}
-                          aria-label={`${label}努力分配`}
-                          onChange={(e) => handleSetEv(key, Number(e.currentTarget.value))}
-                        />
-                        <input
-                          type="number"
-                          className="isle-field"
-                          min={0}
-                          max={PVP_MAX_EV_SINGLE}
-                          value={val}
-                          aria-label={`${label}努力值数字输入`}
-                          onChange={(e) => handleSetEv(key, Number(e.currentTarget.value))}
-                        />
-                        <button
-                          type="button"
-                          className="isle-tile"
-                          disabled={val <= 0}
-                          onClick={() => handleSetEv(key, val - 10)}
-                          aria-label={`减少${label}`}
-                        >
-                          −
-                        </button>
-                        <button
-                          type="button"
-                          className="isle-tile"
-                          disabled={val >= PVP_MAX_EV_SINGLE}
-                          onClick={() => handleSetEv(key, val + 10)}
-                          aria-label={`增加${label}`}
-                        >
-                          ＋
-                        </button>
-                        <small>
-                          {computedStats[key]} (+{computedStats[key] - baseZeroEvStats[key]})
-                        </small>
-                      </div>
-                    );
+                    return <div className="fb-ev" key={key}>
+                      <b>{label}</b>
+                      <span className="fb-rail"><input type="range" aria-label={label + '努力分配'} min={0} max={PVP_MAX_EV_SINGLE}
+                        value={val} onChange={e => handleSetEv(key, Number(e.currentTarget.value))} /></span>
+                      <input type="number" inputMode="numeric" aria-label={label + '努力值数字输入'} min={0}
+                        max={PVP_MAX_EV_SINGLE} value={val} onFocus={e => e.target.select()}
+                        onChange={e => handleSetEv(key, Number(e.currentTarget.value))} />
+                      <button type="button" className="fb-btn" aria-label={'减少' + label} disabled={!val}
+                        onClick={() => handleSetEv(key, val - 10)}>−</button>
+                      <button type="button" className="fb-btn" aria-label={'增加' + label} disabled={val >= PVP_MAX_EV_SINGLE}
+                        onClick={() => handleSetEv(key, val + 10)}>＋</button>
+                      <small>{computedStats[key]} (+{computedStats[key] - baseZeroEvStats[key]})</small>
+                    </div>;
                   })}
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      </div>
-      <div className="isle-actions">
-        <V2GameButton tone="wood" onClick={handleQuickBuild}>
-          一键配好队
-        </V2GameButton>
-        <V2GameButton onClick={handleSave}>{savedFlash ? '已保存！' : '保存队伍'}</V2GameButton>
-        {onStartMatch && (
-          <V2GameButton
-            tone="wood"
-            onClick={() => {
-              saveFairTeam(team);
-              onStartMatch();
-            }}
-          >
-            去开战
-          </V2GameButton>
-        )}
-      </div>
+                </>}
+              </div>
+            </>}
+            <footer>
+              {swapSkillIndex !== null ? <button type="button" className="fb-btn" onClick={close}>返回</button> : choosing ? <>
+                <button type="button" className="fb-btn" onClick={close}>取消</button>
+                <button type="button" className="fb-btn fb-gold" disabled={!candidate || teamSpeciesSet.has(candidate)}
+                  onClick={confirmPick}>{adding ? '确认添加' : '确认替换'}</button>
+              </> : <>
+                <button type="button" className="fb-btn" onClick={() => open(safeIdx, 'pick')}>换精灵</button>
+                <button type="button" className="fb-btn fb-gold" onClick={handleSave}>保存队伍</button>
+              </>}
+            </footer>
+          </div>
+        </div>
+      </div>}
     </div>
   );
 };
