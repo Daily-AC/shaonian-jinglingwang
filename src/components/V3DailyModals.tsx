@@ -717,7 +717,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       ? Number.POSITIVE_INFINITY
       : Math.max(0, huntAct.remaining ?? 0)
     : null;
-  const isExhausted = Boolean(huntAct && !isUnlimited && (serverRemaining ?? 0) <= 0);
+  const remaining = serverRemaining ?? (activeKind === 'feast'
+    ? Math.max(0, FEAST_DAILY_CAP - mod.todayTries)
+    : Number.POSITIVE_INFINITY);
+  const isExhausted = remaining <= 0;
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
 
   const switchKind = (next: HuntKind) => {
@@ -734,9 +737,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       onToast(getQuotaBlockingMessage(quota));
       return;
     }
-    if (mod.tempBox.length >= HUNT_TEMP_BOX_CAP) {
+    if (mod.tempBox.length + count > HUNT_TEMP_BOX_CAP) {
       audio.playSfx('errorBuzz');
-      onToast('暂存箱已满（16/16），请先点击「一键拾取」！');
+      onToast('暂存篮的空位不够啦，先收取战利品吧！');
       return;
     }
     if (hydrated.pearls < cost) {
@@ -744,9 +747,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       onToast(`珍珠不足！本轮需要 ${cost.toLocaleString()} 珍珠。`);
       return;
     }
-    if (huntAct && isExhausted) {
+    if (count > 1 && !canQuickBurst) return;
+    if (remaining < count) {
       audio.playSfx('errorBuzz');
-      onToast('今日小屋大餐与探险次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      onToast('今日剩余次数不足，可使用重置券加次或等明天再来！');
       return;
     }
 
@@ -771,25 +775,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           mapId: 'home',
           meta: { kind: r.kind, count: r.rolledCount },
         });
-        if (r.promoted) {
-          audio.playSfx('rouletteWin');
-          const promotedName = navMeta.tierCards[r.nextTier - 1]?.name ?? `第 ${r.nextTier} 阶`;
-          setTicker(
-            r.rolledCount > 1
-              ? `一键速成 ×${r.rolledCount} 完成！当前跃升至【${promotedName}】！${dgTag}`
-              : `收获「${r.rewardLabel}」！好运爆棚，晋升至【${promotedName}】！${dgTag}`,
-          );
-        } else if (r.triggeredPity) {
-          audio.playSfx('levelUp');
-          setTicker(`大厨馈赠触发！必得「${r.rewardLabel}」！${dgTag}`);
-        } else {
-          audio.playSfx('coin');
-          setTicker(
-            r.rolledCount > 1
-              ? `一键速成 ×${r.rolledCount} 完成，消耗 ${r.costPearls.toLocaleString()} 珍珠！${dgTag}`
-              : `获得「${r.rewardLabel}」，已放入暂存箱（${nextBoxLen}/16）！${dgTag}`,
-          );
-        }
+        audio.playSfx(r.promoted ? 'rouletteWin' : r.triggeredPity ? 'levelUp' : 'coin');
+        const reward = r.rolledCount > 1 ? `速成 ${r.rolledCount} 次` : r.rewardLabel;
+        setTicker(`${reward} · 花费 ${r.costPearls.toLocaleString()} 珍珠${dgTag} · 暂存篮 ${nextBoxLen}/${HUNT_TEMP_BOX_CAP}`);
       } finally {
         setRolling(false);
       }
@@ -803,25 +791,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let pityAny = false;
     let lastLootLabel = '';
 
-    const localFeastRemain =
-      activeKind === 'feast' && !huntAct
-        ? Math.max(0, FEAST_DAILY_CAP - curState.todayTries)
-        : count;
-    if (activeKind === 'feast' && !huntAct && localFeastRemain <= 0) {
-      audio.playSfx('errorBuzz');
-      onToast(`今日小屋大餐已享用满 ${FEAST_DAILY_CAP} 次，明天再来品尝吧！`);
-      return;
-    }
-
-    const maxByQuota = huntAct
-      ? isUnlimited
-        ? count
-        : Math.min(count, Math.max(0, serverRemaining ?? 0))
-      : Math.min(count, localFeastRemain);
-
     setRolling(true);
     try {
-      for (let i = 0; i < maxByQuota; i++) {
+      for (let i = 0; i < count; i++) {
         const stepCost = getHuntCostPearls(activeKind, curState);
         if (curPearls < stepCost || curState.tempBox.length >= HUNT_TEMP_BOX_CAP) break;
         if (huntAct) {
@@ -871,33 +843,19 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       return recordDailyTask(nextSave, 'act_hunt').save;
     });
 
-    if (promotedAny) {
-      audio.playSfx('rouletteWin');
-      const promotedName = navMeta.tierCards[finalState.tier - 1]?.name ?? `第 ${finalState.tier} 阶`;
-      setTicker(
-        rolledCount > 1
-          ? `一键速成 ×${rolledCount} 完成！当前跃升至【${promotedName}】！`
-          : `收获「${lastLootLabel}」！好运爆棚，晋升至【${promotedName}】！`,
-      );
-    } else if (pityAny) {
-      audio.playSfx('levelUp');
-      setTicker(`大厨馈赠触发！必得「${lastLootLabel}」！`);
-    } else {
-      audio.playSfx('coin');
-      setTicker(
-        rolledCount > 1
-          ? `一键速成 ×${rolledCount} 完成，消耗 ${spent.toLocaleString()} 珍珠！`
-          : `获得「${lastLootLabel}」，已放入暂存箱（${finalState.tempBox.length}/16）！`,
-      );
-    }
+    audio.playSfx(promotedAny ? 'rouletteWin' : pityAny ? 'levelUp' : 'coin');
+    const reward = rolledCount > 1 ? `速成 ${rolledCount} 次` : lastLootLabel;
+    setTicker(`${reward} · 花费 ${spent.toLocaleString()} 珍珠 · 暂存篮 ${finalState.tempBox.length}/${HUNT_TEMP_BOX_CAP}`);
   };
 
-  const handlePickupAll = async () => {
+  const handlePickup = async (lootId?: string) => {
     if (rolling) return;
     if (mod.tempBox.length === 0) {
-      onToast('暂存箱还是空的，快先来一轮吧！');
+      onToast('暂存篮还是空的，快先来一轮吧！');
       return;
     }
+    // The server always settles the entire basket in one transaction.
+    if (authoritativeAction?.enabled && lootId !== undefined) return;
     if (authoritativeAction?.enabled) {
       setRolling(true);
       try {
@@ -931,20 +889,23 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           );
         }
         const summary = summaryParts.join(' · ') || `战利品 ×${r.loots.length}`;
-        setTicker(`一键拾取成功：${summary}！`);
+        setTicker(`已收取 · ${summary}`);
         onPickupToast?.({
           itemId: sumEv > 0 ? 'ev_fruit' : firstIcon,
+          iconSrc: sumCharms ? './assets/v3-scenes/b3-feast-compass.webp' : undefined,
           itemName: `${cfg.title}战利品`,
           count: r.loots.length,
-          message: `一键拾取：${summary}！`,
+          message: `已收取 · ${summary}`,
         });
-        onToast(`一键拾取完成！${summary}`);
+        onToast(`已收取！${summary}`);
       } finally {
         setRolling(false);
       }
       return;
     }
-    const itemsToCollect = [...mod.tempBox];
+    const selected = (entry: typeof mod.tempBox[number]) => lootId === undefined || entry.id === lootId;
+    const itemsToCollect = mod.tempBox.filter(selected);
+    if (!itemsToCollect.length) return;
     const capturedKind = activeKind;
     let sumExp = 0;
     let sumEv = 0;
@@ -952,11 +913,11 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let sumItemUnits = 0;
     let firstIcon = 'donut_mid';
 
-    const expMult = doubleGrowthActive ? 2 : 1;
+    const multiplier = (alreadyApplied: number | string) => doubleGrowthActive && alreadyApplied !== 1 ? 2 : 1;
     for (const entry of itemsToCollect) {
       const p = entry.payload;
-      if (typeof p.exp === 'number') sumExp += p.exp * expMult;
-      if (typeof p.evPool === 'number') sumEv += p.evPool;
+      if (typeof p.exp === 'number') sumExp += p.exp * multiplier(p.doubleGrowthApplied);
+      if (typeof p.evPool === 'number') sumEv += p.evPool * multiplier(p.doubleGrowthApplied);
       if (typeof p.charmId === 'string') sumCharms += 1;
       if (typeof p.itemId === 'string') {
         firstIcon = p.itemId;
@@ -966,7 +927,8 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
 
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      const box = h.v3.hunts[capturedKind].tempBox;
+      const currentBox = h.v3.hunts[capturedKind].tempBox;
+      const box = currentBox.filter(selected);
       if (box.length === 0) return prev;
       const nextItems = { ...h.items };
       const nextCharms = [...h.charmInventory];
@@ -983,10 +945,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           nextCharms.push(p.charmId);
         }
         if (typeof p.evPool === 'number') {
-          evGain += p.evPool;
+          evGain += p.evPool * multiplier(p.doubleGrowthApplied);
         }
         if (typeof p.exp === 'number') {
-          expGain += p.exp * expMult;
+          expGain += p.exp * multiplier(p.doubleGrowthApplied);
         }
       }
 
@@ -1011,7 +973,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           evPool: h.v3.evPool + evGain,
           hunts: {
             ...h.v3.hunts,
-            [capturedKind]: { ...h.v3.hunts[capturedKind], tempBox: [] },
+            [capturedKind]: { ...h.v3.hunts[capturedKind], tempBox: currentBox.filter(entry => !selected(entry)) },
           },
         },
       };
@@ -1028,14 +990,15 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     if (sumCharms > 0) summaryParts.push(`护符 ×${sumCharms}`);
     if (sumEv > 0) summaryParts.push(`努力值池 +${sumEv}`);
     const summary = summaryParts.join(' · ') || `战利品 ×${itemsToCollect.length}`;
-    setTicker(`一键拾取成功：${summary}！`);
+    setTicker(`已收取 · ${summary}`);
     onPickupToast?.({
       itemId: sumEv > 0 ? 'ev_fruit' : firstIcon,
+      iconSrc: sumCharms ? './assets/v3-scenes/b3-feast-compass.webp' : undefined,
       itemName: `${cfg.title}战利品`,
       count: itemsToCollect.length,
-      message: `一键拾取：${summary}！`,
+      message: `已收取 · ${summary}`,
     });
-    onToast(`一键拾取完成！${summary}`);
+    onToast(`已收取！${summary}`);
   };
 
   return (
@@ -1043,23 +1006,23 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       activeKind={activeKind}
       onKindChange={switchKind}
       ticker={ticker}
-      tierIcon={navMeta.tierCards[mod.tier - 1]?.icon ?? 'donut_small'}
       blockedLabel={isQuotaUnready ? getQuotaBlockingButtonLabel(quota) : isExhausted ? '今日次数已用完'
-        : mod.tempBox.length >= HUNT_TEMP_BOX_CAP ? '请先拾取战利品' : hydrated.pearls < cost ? '珍珠不足' : undefined}
+        : hydrated.pearls < cost ? '珍珠不足' : undefined}
       quota={<ModalQuotaPanel quota={quota} activityKey="hunt_feast" onToast={onToast} showDoubleGrowth={activeKind === 'feast' || activeKind === 'train'} />}
-      title={cfg.title}
+      tier={mod.tier}
       tierName={navMeta.tierCards[mod.tier - 1]?.name ?? cfg.title}
-      tierHint={cfg.tiers[mod.tier - 1]?.hint ?? navMeta.defaultTicker}
+      tierHint={activeKind === 'train' ? '每轮可得 1～3 颗修炼球'
+        : (navMeta.tierCards[mod.tier - 1]?.sub ?? navMeta.defaultTicker).replace('EXP', '经验')}
       cost={cost}
       round={mod.round}
-      tempBoxCount={mod.tempBox.length}
-      tempBoxCap={HUNT_TEMP_BOX_CAP}
+      remaining={remaining}
+      tempBox={mod.tempBox}
+      canPickOne={!authoritativeAction?.enabled}
       rolling={rolling}
       canQuickBurst={canQuickBurst}
       pearls={hydrated.pearls}
-      onRoll={() => void handleRoll(1)}
-      onQuick={() => void handleRoll(5)}
-      onPickup={() => void handlePickupAll()}
+      onRoll={handleRoll}
+      onPickup={handlePickup}
       onOpenEv={onOpenEvAllocator}
       onClose={onClose}
     />
@@ -1341,11 +1304,13 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
   const [page, setPage] = useState<1 | 2>(1);
   const [viewingIssueNo, setViewingIssueNo] = useState<number>(currentIssueNo);
   const [catchingStar, setCatchingStar] = useState(false);
+  const catchingRef = useRef(false);
   const manualIssueSelectRef = useRef(false);
 
   useEffect(() => {
     if (!manualIssueSelectRef.current) {
       setViewingIssueNo(currentIssueNo);
+      setPage(1);
     }
   }, [currentIssueNo]);
 
@@ -1392,17 +1357,20 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
     : qt.claimedP2;
   const starClaimedThisWeek = starAct
     ? (!isStarUnlimited && (starAct.remaining ?? 1) <= 0) || localClaimedThisWeek
-    : isStarQuotaUnready
-      ? false
-      : localClaimedThisWeek;
+    : localClaimedThisWeek;
 
   const handleFlip = (nextPage: 1 | 2) => {
-    if (nextPage === page) return;
+    if (nextPage === page || catchingRef.current) return;
+    if (nextPage === 2 && isCurrentIssue && !teasedThisWeek && !starClaimedThisWeek) {
+      onToast(`先戳戳${issue.starName}，让它陪你玩躲猫猫吧！`);
+      return;
+    }
     audio.playSfx('pageFlip');
     setPage(nextPage);
   };
 
   const handleTeaseP1 = () => {
+    if (isStarQuotaUnready || catchingRef.current) return;
     audio.playSfx('heartPop');
     if (!isCurrentIssue) {
       onToast(`这是往期第 ${issue.issueNo} 期档案，切回本期第 ${currentIssueNo} 期就能免费扑抓小明星哦！`);
@@ -1434,7 +1402,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
   };
 
   const handleCatchP2 = async () => {
-    if (!isCurrentIssue || !teasedThisWeek || catchingStar) return;
+    if (page !== 2 || !isCurrentIssue || !teasedThisWeek || catchingRef.current) return;
     if (isStarQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
@@ -1444,64 +1412,64 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
       onToast('本周小明星已经抱回家啦，下周一 00:00 刷新新一期哦！');
       return;
     }
-    if (starAct) {
-      setCatchingStar(true);
-      try {
-        const res = await quota!.consume('quwan_times_star', 1);
-        if (!res) {
-          onToast('本周小明星已经领过啦，下周一 00:00 刷新新一期哦！');
-          return;
-        }
-      } finally {
-        setCatchingStar(false);
+    catchingRef.current = true;
+    setCatchingStar(true);
+    try {
+      if (starAct && !await quota!.consume('quwan_times_star', 1)) {
+        onToast('还没有收到收服结果，请核对本周次数。');
+        return;
       }
-    }
-    const isShiny = Math.random() < 0.08;
-    const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : Math.random() < 0.35 ? 4 : 3;
-    const catchDay =
-      quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
-    const newbie = createSpriteInstance(starSpecies.id, 12, {
-      crownTarget: crown,
-      isShiny,
-      caughtMap: `趣丸时报 · 第 ${issue.issueNo} 期`,
-      caughtDate: catchDay,
-    });
-    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      const prevClaimedSameWeek = isOnlineQuota
-        ? h.v3.quwanTimes.weekKey === activeWeekKey && h.v3.quwanTimes.claimedP2
-        : h.v3.quwanTimes.claimedP2;
-      if (prevClaimedSameWeek && !isStarUnlimited) return prev;
-      const added = addSpriteToSave(h, newbie);
-      return recordDailyTask(
-        {
-          ...added.next,
-          v3: {
-            ...h.v3,
-            quwanTimes: {
-              ...h.v3.quwanTimes,
-              weekKey: isOnlineQuota ? activeWeekKey : h.v3.quwanTimes.weekKey,
-              issueNo: currentIssueNo,
-              featuredSpeciesId: currentIssueDef.featuredSpeciesId,
-              teasedP1: true,
-              claimedP2: true,
+      const isShiny = Math.random() < 0.08;
+      const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : Math.random() < 0.35 ? 4 : 3;
+      const catchDay =
+        quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
+      const newbie = createSpriteInstance(starSpecies.id, 12, {
+        crownTarget: crown,
+        isShiny,
+        caughtMap: `趣丸时报 · 第 ${issue.issueNo} 期`,
+        caughtDate: catchDay,
+      });
+      const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const prevClaimedSameWeek = isOnlineQuota
+          ? h.v3.quwanTimes.weekKey === activeWeekKey && h.v3.quwanTimes.claimedP2
+          : h.v3.quwanTimes.claimedP2;
+        if (prevClaimedSameWeek) return prev;
+        const added = addSpriteToSave(h, newbie);
+        return recordDailyTask(
+          {
+            ...added.next,
+            v3: {
+              ...h.v3,
+              quwanTimes: {
+                ...h.v3.quwanTimes,
+                weekKey: isOnlineQuota ? activeWeekKey : h.v3.quwanTimes.weekKey,
+                issueNo: currentIssueNo,
+                featuredSpeciesId: currentIssueDef.featuredSpeciesId,
+                teasedP1: true,
+                claimedP2: true,
+              },
             },
           },
-        },
-        'act_catch',
-      ).save;
-    });
-    audio.playSfx('catchSuccess');
-    onPickupToast?.({
-      itemName: `${isShiny ? '五品异色 ' : ''}${starSpecies.name}`,
-      destination: destIsParty ? 'bag' : 'warehouse',
-      iconSrc: getSpriteAssetPath(starSpecies.id, isShiny),
-      message: `扑抓成功！${starSpecies.name} 已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
-    });
-    onToast(
-      `扑抓成功！本周小明星【${starSpecies.name}】（${crown}品${isShiny ? '异色！' : ''}）已免费带走！`,
-    );
+          'act_catch',
+        ).save;
+      });
+      setPage(1);
+      audio.playSfx('catchSuccess');
+      onPickupToast?.({
+        itemName: `${isShiny ? '五品异色 ' : ''}${starSpecies.name}`,
+        destination: destIsParty ? 'bag' : 'warehouse',
+        iconSrc: getSpriteAssetPath(starSpecies.id, isShiny),
+        message: `扑抓成功！${starSpecies.name} 已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+      });
+      onToast(
+        `扑抓成功！本周小明星【${starSpecies.name}】（${crown}品${isShiny ? '异色！' : ''}）已免费带走！`,
+      );
+    } finally {
+      catchingRef.current = false;
+      setCatchingStar(false);
+    }
   };
 
   return (
@@ -1517,6 +1485,8 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
       }}
       blocked={isStarQuotaUnready}
       speciesSrc={getSpriteAssetPath(starSpecies.id)}
+      speciesName={starSpecies.name}
+      partnerSrc={hydrated.party[0] && getSpriteAssetPath(hydrated.party[0].speciesId, hydrated.party[0].isShiny)}
       teased={teasedThisWeek}
       claimed={starClaimedThisWeek}
       catching={catchingStar}
