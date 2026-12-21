@@ -7231,6 +7231,18 @@ export default function App() {
                             <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="福利" draggable={false} />
                             <span className="flash-icon-label">福利</span>
                           </button>
+                          <button
+                            type="button"
+                            className="hud-float-icon-btn"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              setActiveModal({ kind: 'island_calendar' });
+                            }}
+                            title="趣丸岛日历与补给"
+                          >
+                            <img src={assetUrl('./assets/v2/overworld/mini_daily.png')} alt="" draggable={false} />
+                            <span className="flash-icon-label">岛屿日历</span>
+                          </button>
                         </div>
                         {!dialogue && (
                           <div className="h13-room-br" aria-label="庄园快捷栏">
