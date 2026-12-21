@@ -276,7 +276,7 @@ async function dream(page, classic) {
   await page.getByRole('button', { name: '切换活动' }).click();
   await page.locator('[data-activity-tab=dream]').click();
   if (classic) {
-    await page.getByText('进入怀旧试炼').click();
+    await page.getByRole('button', { name: '进入怀旧试炼' }).click();
     await page.getByText('开始星光共鸣').click();
     await page.waitForFunction(() => {
       const pos = parseFloat(document.querySelector('.w3-dream-meter span')?.style.left);
@@ -285,10 +285,9 @@ async function dream(page, classic) {
       stop?.click();
       return !!stop;
     });
-    await page.getByText('玩法说明').click();
     await page.getByText('进入虚弱对战').click();
   } else {
-    await page.locator('.red-ring-hub button').filter({ hasText: /直达/ }).click();
+    await page.getByRole('button', { name: '进入幻梦（39秒）', exact: true }).click();
     await page.getByText('开始对抗').click({ timeout: 45000 });
     await page.locator('.tour-strike').waitFor();
     for (let i = 0; i < 65 && (await page.locator('.tour-strike').isVisible()); i++) {
@@ -298,7 +297,7 @@ async function dream(page, classic) {
   }
   await page.locator(skill).first().waitFor();
   await escapeBattle(page);
-  await page.locator(classic ? '.w3-dream-meter' : '.red-ring-hub').waitFor();
+  await page.locator(classic ? '.w3-dream-meter' : '.dream-portal .dream-mirror').waitFor();
   await page.waitForTimeout(400);
   await shot(page, classic ? '90-classic' : '90-dream');
 }
@@ -347,6 +346,9 @@ async function activity(page, tab, outcome) {
     window.__SNJLW__.getSave().party = [p];
     window.__SNJLW__.openModal('activities_hub', 'dragon');
   }, pet);
+  const album = page.getByRole('button', { name: '切换活动' });
+  await album.or(page.locator('[data-activity-tab]').first()).first().waitFor();
+  if (await album.isVisible()) await album.click();
   await page.locator('[data-activity-tab="' + tab + '"]').click();
   const legend = tab === 'meicaolu';
   const start = legend

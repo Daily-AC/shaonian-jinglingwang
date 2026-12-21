@@ -7,6 +7,8 @@ import { V2GameButton, V2ModalFrame, V2PaperCard, V2QuotaStrip, V2TabsBar } from
 import type { ActivityHubTab } from './V3DailyModals.tsx';
 import { MeicaoluScene, type DeerEvent } from './scenes/MeicaoluScene.tsx';
 import { ExpFlipScene, type FlipEvent } from './scenes/ExpFlipScene.tsx';
+import { DreamPortalScene, type DreamEvent } from './scenes/DreamPortalScene.tsx';
+import { SevenStarDragonScene, type DragonEvent } from './scenes/SevenStarDragonScene.tsx';
 import './W3DailyViews.css';
 
 type DailyProps = { quota?: ReactNode; onClose: () => void };
@@ -70,10 +72,10 @@ export function W3ActivityHubView({
   tab: ActivityHubTab;
   onTabChange: (tab: ActivityHubTab) => void;
   meicaolu: DeerEvent;
-  dragon: Activity;
+  dragon: DragonEvent;
   weather: Activity;
   flip: FlipEvent;
-  dream: Activity & { portal?: ReactNode };
+  dream: DreamEvent;
   kingRoad: Activity;
 }) {
   if (tab === 'meicaolu') {
@@ -82,26 +84,30 @@ export function W3ActivityHubView({
   if (tab === 'flip') {
     return <ExpFlipScene event={flip} activities={activityTabs} select={onTabChange} onClose={onClose} />;
   }
-  const current = { dragon, weather, dream, king_road: kingRoad }[tab];
+  if (tab === 'dream') {
+    return <DreamPortalScene event={dream} quota={quota} activities={activityTabs} select={onTabChange} onClose={onClose} />;
+  }
+  if (tab === 'dragon') {
+    return <SevenStarDragonScene event={dragon} activities={activityTabs} select={onTabChange} onClose={onClose} />;
+  }
+  const current = { weather, king_road: kingRoad }[tab];
   const { action, progress, max } = current;
   const info = activityTabs.find((item) => item.id === tab)!;
   return (
     <V2ModalFrame modalId="activities_hub" heading={info.title} width={980} height={600} onClose={onClose}>
       <V2TabsBar label="活动页签" tabs={activityTabs} value={tab} onChange={onTabChange} dataAttr="data-activity-tab" />
       {quota}
-      {tab === 'dream' && dream.portal ? dream.portal : (
-        <div className="w3-daily-layout" key={tab}>
-          <V2PaperCard heading={current.caption} meta={[info.hint]} illustration={<Pedestal>{current.hero}</Pedestal>} />
-          <section className="w3-daily-control" aria-label={info.title + '操作'}>
-            {progress === null ? <strong>等待读取次数</strong> : Number.isFinite(progress)
-              ? <V2QuotaStrip label={info.progress} value={progress} max={max ?? info.max} />
-              : <strong>不限次数</strong>}
-            {current.extra}
-            <V2GameButton onClick={action.onClick} disabled={action.disabled}>{action.label}</V2GameButton>
-            <W3Disclosure>{current.details}</W3Disclosure>
-          </section>
-        </div>
-      )}
+      <div className="w3-daily-layout" key={tab}>
+        <V2PaperCard heading={current.caption} meta={[info.hint]} illustration={<Pedestal>{current.hero}</Pedestal>} />
+        <section className="w3-daily-control" aria-label={info.title + '操作'}>
+          {progress === null ? <strong>等待读取次数</strong> : Number.isFinite(progress)
+            ? <V2QuotaStrip label={info.progress} value={progress} max={max ?? info.max} />
+            : <strong>不限次数</strong>}
+          {current.extra}
+          <V2GameButton onClick={action.onClick} disabled={action.disabled}>{action.label}</V2GameButton>
+          <W3Disclosure>{current.details}</W3Disclosure>
+        </section>
+      </div>
     </V2ModalFrame>
   );
 }
