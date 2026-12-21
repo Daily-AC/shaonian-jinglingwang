@@ -63,7 +63,6 @@ import type {
 import type { QuotaHitPayload, QuotaLoadStatus } from '../features/quota/useQuotaState.ts';
 import { BatchVoucherBar } from '../features/quota/QuotaStatusBar.tsx';
 import { getAuthoritativeIslandClock, getPeriodLabel, getPeriodResetHint, QUOTA_ACTIVITY_LABELS } from '../features/quota/quotaMeta.ts';
-import { ItemSpriteIcon } from './FlashChrome.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
 import '../styles/trainer-card-ghibli.css';
 import '../styles/wave56-2013.css';
@@ -1653,7 +1652,10 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const pity = hydrated.v3.legendPity.meicaolu ?? { attempts: 0, clearedS: false, claimed: false };
   const dragonOrbs = hydrated.items.dragon_orb ?? 0;
   const wh = hydrated.v3.weatherHall;
-  const flip = hydrated.v3.flipCard;
+  // Match the server's daily board rollover before the first flip of a new day.
+  const board = hydrated.v3.flipCard;
+  const flip = authoritativeAction?.enabled && quota?.status === 'ready' && board.lastDay !== quota.displayDate
+    ? { ...board, flipped: [], revealedValues: [] } : board;
   const dream = hydrated.v3.dreamSpace;
   const dreamSpecies = getSpecies(SPECIES[dream.featuredSpeciesId] ? dream.featuredSpeciesId : 'shuiyuehu');
 
@@ -1662,7 +1664,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const activeWeatherSpecies = getSpecies(activeWeatherSpeciesId);
   const weatherMeta = WEATHER_LABELS[wh.currentWeather] ?? WEATHER_LABELS.sunny;
 
-  const flipDailyCap = Math.max(flip.todayLeft + flip.flipped.length, 3 + (vipLv >= 7 ? 1 : 0));
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
 
   const isQuotaBlocking = isQuotaSyncBlocking(quota);
@@ -1708,9 +1709,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     : isFlipQuotaUnready
       ? 0
       : flip.todayLeft;
-  const effectiveFlipCap = flipAct
-    ? Math.max(flipAct.limit ?? 4, isFlipUnlimited ? 4 : (flipServerRemaining ?? 0))
-    : flipDailyCap;
   const isFlipExhausted = flipAct
     ? !isFlipUnlimited && (flipServerRemaining ?? 0) <= 0
     : isFlipQuotaUnready
@@ -2085,7 +2083,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         );
         if (!res) return;
         audio.playSfx('buff');
-        onToast('星光板已焕新，继续翻开星光琥珀球吧！');
+        onToast('新星盘准备好啦！');
       } finally {
         setFlipBusy(false);
       }
@@ -2106,7 +2104,17 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       };
     });
     audio.playSfx('buff');
-    onToast('星光板已焕新，继续翻开星光琥珀球吧！');
+    onToast('新星盘准备好啦！');
+  };
+
+  // Keep the receipt on the board. A reward celebration would block the next card.
+  const showFlipReward = (exp: number, doubled: boolean, mid: number, large: number) => {
+    audio.playSfx(exp >= 5000 ? 'rouletteWin' : 'coin');
+    const bonus = mid ? { itemId: 'donut_mid', itemName: '中甜甜圈', count: mid }
+      : large ? { itemId: 'donut_large', itemName: '大甜甜圈', count: large } : null;
+    if (bonus) onPickupToast?.(bonus);
+    const extra = bonus && !onPickupToast ? ` · ${bonus.itemName} ×${bonus.count}` : '';
+    onToast(`首宠经验 +${exp.toLocaleString()}${doubled ? '（双倍成长）' : ''}${extra}`);
   };
 
   const handleFlipOrb = async (idx: number) => {
@@ -2138,23 +2146,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         );
         if (!res) return;
         const r = res.result;
-        audio.playSfx(r.expReward >= 5000 ? 'rouletteWin' : 'coin');
-        if (r.bonusItems.donut_mid > 0) {
-          onPickupToast?.({
-            itemId: 'donut_mid',
-            itemName: '中甜甜圈',
-            count: r.bonusItems.donut_mid,
-          });
-        } else if (r.bonusItems.donut_large > 0) {
-          onPickupToast?.({
-            itemId: 'donut_large',
-            itemName: '大甜甜圈',
-            count: r.bonusItems.donut_large,
-          });
-        }
-        onToast(
-          `翻开星光球！首宠获得 +${r.expReward.toLocaleString()} 经验${r.doubleGrowthApplied ? '（双倍成长祝福 ×2！）' : ''}${r.bonusItems.donut_mid > 0 ? ' · 额外赠中甜甜圈 ×1！' : r.bonusItems.donut_large > 0 ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
-        );
+        showFlipReward(r.expReward, r.doubleGrowthApplied, r.bonusItems.donut_mid, r.bonusItems.donut_large);
       } finally {
         setFlipBusy(false);
       }
@@ -2225,10 +2217,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         'act_flipcard',
       ).save;
     });
-    audio.playSfx(reward >= 5000 ? 'rouletteWin' : 'coin');
-    onToast(
-      `翻开星光球！首宠获得 +${reward.toLocaleString()} 经验${doubleGrowthActive ? '（双倍成长祝福 ×2！）' : ''}${bonusMid ? ' · 额外赠中甜甜圈 ×1！' : bonusLarge ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
-    );
+    showFlipReward(reward, doubleGrowthActive, bonusMid, bonusLarge);
   };
 
   // ---- Dream Space Handlers ----
@@ -2538,8 +2527,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     });
   };
 
-  const nextFlipIndex = Array.from({ length: 12 }, (_, index) => index).find((index) => !flip.flipped.includes(index)) ?? 0;
-  const quotaKey = tab === 'king_road' ? 'king_road_300k' : tab === 'flip' ? 'flip_card'
+  const quotaKey = tab === 'king_road' ? 'king_road_300k'
     : tab === 'dream' && (!portal || classicDream) ? 'dream_space' : null;
   const dreamAction =
     dreamResult === 'weakened'
@@ -2612,34 +2600,29 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         details: <p>赢得 3 / 6 胜领取中甜甜圈 ×5，赢得 9 胜领取当期绝版精灵。</p>,
       }}
       flip={{
-        hero: hydrated.party[0] ? <SpriteArt speciesId={hydrated.party[0].speciesId} size={168} /> :
-          <ItemSpriteIcon itemId="donut_mid" size={120} alt="经验甜甜圈" />,
-        caption: hydrated.party[0] ? `首宠 · ${getSpecies(hydrated.party[0].speciesId).name}` : '经验翻翻乐',
-        progress: isFlipQuotaUnready ? null : effectiveFlipLeft,
-        max: effectiveFlipCap,
-        action: {
-          label: flipBusy ? '翻开中…' : isFlipQuotaUnready ? getQuotaBlockingButtonLabel(quota)
-            : isFlipExhausted ? '今日次数已用完' : flip.flipped.length >= 12 ? '换一板星光球' : '翻开下一颗星光球',
-          onClick: () => void (flip.flipped.length >= 12 ? handleResetFlipBoard() : handleFlipOrb(nextFlipIndex)),
-          disabled: flipBusy || isFlipQuotaUnready || isFlipExhausted,
-        },
-        details: (
-          <>
-            <p>{doubleGrowthActive ? '双倍成长祝福生效中，每球奖励翻倍。' : '单球奖励 1,500 ~ 8,000 经验。'}</p>
-            <div className="w3-flip-grid">
-              {Array.from({ length: 12 }, (_, index) => {
-                const open = flip.flipped.includes(index);
-                return (
-                  <button key={index} type="button" className="w3-flip-orb"
-                    disabled={open || flipBusy || isFlipQuotaUnready || isFlipExhausted}
-                    onClick={() => void handleFlipOrb(index)}>
-                    {open ? `+${(flip.revealedValues[index] ?? 0).toLocaleString()}` : '翻开'}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ),
+        flipped: flip.flipped,
+        values: flip.revealedValues,
+        remaining: isFlipQuotaUnready ? null : effectiveFlipLeft,
+        doubleGrowth: doubleGrowthActive,
+        busy: flipBusy || Boolean(quota?.busyActivity),
+        reveal: handleFlipOrb,
+        reset: handleResetFlipBoard,
+        retry: quota?.status === 'loading' ? undefined : quota?.refresh,
+        refill: isFlipExhausted && flipAct?.allowVoucher && quota?.state && quota.state.voucherBalance >= flipAct.voucherCost
+          ? {
+              cost: flipAct.voucherCost,
+              balance: quota.state.voucherBalance,
+              confirm: async () => {
+                const result = await quota.useVoucherBatch('flip_card', 1);
+                if (result) {
+                  audio.playSfx('pickupSweep');
+                  onToast(`翻牌次数 +${result.grantedPlays}，还剩 ${result.voucherBalance} 张重置券`);
+                } else {
+                  onToast('未能确认补充结果，正在核对次数…');
+                  await quota.refresh?.();
+                }
+              },
+            } : undefined,
       }}
       dream={{
         hero: <SpriteArt speciesId={dreamSpecies.id} size={168} />,

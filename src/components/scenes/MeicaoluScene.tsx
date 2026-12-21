@@ -21,6 +21,22 @@ const buds = Array.from({ length: 20 }, (_, index) => ({
 }));
 const vine = '-23,70 ' + buds.map(({ x, y }) => x + ',' + y).join(' ');
 
+export function ActivityAlbum({ activities, current, select }: {
+  activities: readonly { id: ActivityHubTab; title: string }[];
+  current: ActivityHubTab;
+  select: (id: ActivityHubTab) => void;
+}) {
+  return (
+    <div className="grove-album" aria-label="活动页签" role="group">
+      {activities.map(({ id, title }) => (
+        <button type="button" key={id} data-activity-tab={id} aria-pressed={id === current} onClick={() => select(id)}>
+          <Art path={albumArt[id]} />{title}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Vine({ progress, onClick }: { progress: number; onClick: () => void }) {
   return <button className="grove-vine" type="button" aria-label={`幸运蓄力 ${progress} / 20，查看玩法`} onClick={onClick}>
     <svg viewBox="0 0 566 119" aria-hidden>
@@ -64,14 +80,7 @@ export function MeicaoluScene({ event, activities, select, onClose }: {
   };
   const title = panel === 'stamps' ? '邮票削弱' : panel === 'album' ? '切换活动' : '美草鹿传说';
   const content = panel === 'album' ? (
-    <div className="grove-album" aria-label="活动页签" role="group">
-      {activities.map(({ id, title }) => (
-        <button type="button" key={id} data-activity-tab={id} aria-pressed={id === 'meicaolu'}
-          onClick={() => { close(); select(id); }}>
-          <Art path={albumArt[id]} />{title}
-        </button>
-      ))}
-    </div>
+    <ActivityAlbum activities={activities} current="meicaolu" select={id => { close(); select(id); }} />
   ) : panel === 'stamps' ? (
     <>
       <strong className="grove-policy">进入战斗才扣除，开战前全队倒下不扣票</strong>

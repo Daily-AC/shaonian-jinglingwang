@@ -6,6 +6,7 @@ import { ItemSpriteIcon } from './FlashChrome.tsx';
 import { V2GameButton, V2ModalFrame, V2PaperCard, V2QuotaStrip, V2TabsBar } from '../v2/kit/V2SurfaceKit.tsx';
 import type { ActivityHubTab } from './V3DailyModals.tsx';
 import { MeicaoluScene, type DeerEvent } from './scenes/MeicaoluScene.tsx';
+import { ExpFlipScene, type FlipEvent } from './scenes/ExpFlipScene.tsx';
 import './W3DailyViews.css';
 
 type DailyProps = { quota?: ReactNode; onClose: () => void };
@@ -71,14 +72,17 @@ export function W3ActivityHubView({
   meicaolu: DeerEvent;
   dragon: Activity;
   weather: Activity;
-  flip: Activity;
+  flip: FlipEvent;
   dream: Activity & { portal?: ReactNode };
   kingRoad: Activity;
 }) {
   if (tab === 'meicaolu') {
     return <MeicaoluScene event={meicaolu} activities={activityTabs} select={onTabChange} onClose={onClose} />;
   }
-  const current = { dragon, weather, flip, dream, king_road: kingRoad }[tab];
+  if (tab === 'flip') {
+    return <ExpFlipScene event={flip} activities={activityTabs} select={onTabChange} onClose={onClose} />;
+  }
+  const current = { dragon, weather, dream, king_road: kingRoad }[tab];
   const { action, progress, max } = current;
   const info = activityTabs.find((item) => item.id === tab)!;
   return (

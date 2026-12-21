@@ -1,0 +1,218 @@
+/* The landscape stage uses the same 1280 × 720 coordinates as the artwork. */
+.exp-flip {
+  position: absolute;
+  inset: 0;
+  font: 900 22px/1 "PingFang SC", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-font-smoothing: antialiased;
+  --exp-lift: drop-shadow(0 3px 1px #552409bb) drop-shadow(1px 5px 4px #3f1a0b86);
+}
+.exp-glint { translate: -50% -50%; pointer-events: none; }
+.exp-flip h2 {
+  position: absolute;
+  top: 57px;
+  left: 50%;
+  translate: -50% -50%;
+  margin: 0;
+  font: 900 51px/1 var(--sc-serif);
+  letter-spacing: 2px;
+  color: #fff4bf;
+  -webkit-text-stroke: 5px #301952;
+  text-shadow: 0 3px #301952, 0 4px 5px #2b0b0866;
+}
+.exp-flip .exp-book {
+  position: absolute;
+  left: 95.5px;
+  top: 17px;
+  width: 169px;
+  height: 64px;
+  justify-content: flex-start;
+  padding-left: 1.5px;
+  gap: 7.5px;
+  color: #fff5c7;
+  -webkit-text-stroke: 4.5px #180f36;
+  text-shadow: 0 2px #180f36, 0 3px 5px #2b0b0866;
+}
+.exp-book::before, .exp-card::before, .exp-cheer::before, .exp-cheer::after, .exp-action::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.exp-book, .exp-count, .exp-banner, .exp-cheer { isolation: isolate; }
+.exp-book::before { inset: -41% -20%; background: radial-gradient(closest-side, #0e153ada, transparent); }
+.exp-book img { width: 63px; height: 47px; filter: var(--exp-lift); }
+.exp-count, .exp-banner {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.exp-count img, .exp-banner img {
+  position: absolute;
+  width: 101%;
+  height: 102%;
+  top: -1%;
+  left: -.5%;
+  z-index: -1;
+  filter: var(--exp-lift);
+}
+.exp-count {
+  left: 33.5px;
+  top: 93px;
+  width: 219px;
+  height: 58px;
+  font-size: 23px;
+  color: #fff3bc;
+  -webkit-text-stroke: 3.6px #69240d;
+  text-shadow: 0 2px #69240d, 0 3px 5px #2b0b0866;
+}
+.exp-count img { left: -.25%; width: 100.5%; height: 102.34%; top: -1.17%; }
+.exp-board {
+  position: absolute;
+  top: 114px;
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  width: 718px;
+  height: 462px;
+  grid-template: repeat(3, 1fr) / repeat(4, 1fr);
+  gap: 12px 18px;
+}
+.exp-board .exp-card {
+  position: relative;
+  perspective: 720px;
+  container-type: inline-size;
+}
+.exp-board .exp-card:disabled { filter: none; }
+.exp-card::before {
+  inset: 50% -30% -26%;
+  background: radial-gradient(closest-side, #020220e5 18%, transparent);
+}
+.exp-turn, .exp-moon, .exp-sun, .exp-sun img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.exp-turn { transform-style: preserve-3d; }
+.exp-moon, .exp-sun { backface-visibility: hidden; }
+.exp-moon, .exp-sun img {
+  inset: -.4%;
+  width: 100.8%;
+  height: 100.8%;
+  filter: drop-shadow(0 4px 1px #1e0a2c) drop-shadow(1px 7px 6px #060322db);
+}
+.exp-sun, .exp-card[data-open="true"] .exp-turn { transform: rotateY(180deg); }
+.exp-sun {
+  font: 900 18.67cqw/1 "Arial Black", "PingFang SC", sans-serif;
+  color: #773007;
+}
+.exp-sun img { filter: drop-shadow(0 4px 1px #1e0a2c) drop-shadow(1px 7px 6px #060322db) drop-shadow(0 0 5px #ffce45ee); }
+.exp-card[data-open="true"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -32% -38%;
+  background: radial-gradient(closest-side, #ffdd639a, transparent);
+  pointer-events: none;
+}
+.exp-sun b, .exp-sun small {
+  position: absolute;
+  top: 57.5%;
+  left: 50%;
+  translate: -50% -50%;
+  font-weight: 900;
+}
+.exp-sun b { -webkit-text-stroke: .1em #fff8b8; text-shadow: 0 2px #ffd24b; }
+.exp-sun small { top: 77%; font-size: .61em; color: #793308; letter-spacing: .1em; }
+@media (prefers-reduced-motion: reduce) {
+  .exp-turn { transition-property: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .exp-card[data-open="true"] .exp-turn { transition: transform 160ms ease-in-out; }
+}
+.exp-banner {
+  left: 18.5px;
+  top: 326.5px;
+  width: 241px;
+  height: 89px;
+  padding: 0 0 30px 4px;
+  color: #642c0a;
+  -webkit-text-stroke: .65px #642c0a;
+  text-shadow: 0 1px #ffecd1;
+}
+.exp-cheer { position: absolute; left: 19.33px; bottom: 78px; width: 251.33px; aspect-ratio: 1118/903; }
+.exp-cheer::before { inset: -20% -36%; background: radial-gradient(closest-side, #ffe99297, transparent); }
+.exp-cheer::after {
+  inset: 85% 0 -8% -31%;
+  rotate: -5deg;
+  background: radial-gradient(ellipse 34% 22% at 56% 58%, #2f140dd5, transparent), radial-gradient(closest-side, #34212280, transparent);
+}
+.exp-cheer img {
+  width: 100.54%;
+  margin: -.27%;
+  filter: drop-shadow(1px -1px 1px #fffddbad) drop-shadow(0 2px 1px #27172383) drop-shadow(0 2px 4px #5123134d);
+}
+.exp-flip .exp-action { bottom: 30px; right: 46px; width: 350px; height: 94px; }
+.exp-flip .exp-action img { left: -.2%; top: -1%; width: 100.4%; height: 102%; }
+.exp-action span { margin-left: 11.8%; translate: 0 1px; }
+.exp-action::after { inset: 40% -8.5% -32%; z-index: -2; background: radial-gradient(closest-side, #45190ad1, transparent); }
+
+/* Wide phones can show the whole table past the edges of the 16:9 playfield. */
+@supports (width: calc(1px * (1vw / 1dvh))) {
+  @media (min-aspect-ratio: 16/9) and (max-height: 720px) {
+    [data-screen="world"]:has(.exp-flip) { --stage-w: calc(720px * (100vw / 100dvh)); }
+  }
+}
+@media (orientation: portrait) {
+  .exp-flip .exp-book {
+    left: 16vw;
+    top: max(14px, env(safe-area-inset-top));
+    width: 32vw;
+    height: 46px;
+    font-size: min(4vw, 20px);
+    gap: 1vw;
+    -webkit-text-stroke-width: 3px;
+  }
+  .exp-book img { width: min(13vw, 60px); height: auto; }
+  .exp-count {
+    top: max(14px, env(safe-area-inset-top));
+    left: auto;
+    right: 2vw;
+    width: min(46vw, 215px);
+    height: 46px;
+    font-size: min(4.5vw, 21px);
+  }
+  .exp-flip h2 { top: max(14%, 88px); font-size: min(10vw, 5dvh); -webkit-text-stroke-width: 3px; }
+  .exp-board {
+    top: 42%;
+    translate: -50% -50%;
+    width: min(96vw, 68dvh);
+    height: min(87vw, 39dvh);
+    gap: 1.3dvh 1.5vw;
+  }
+  .exp-sun .exp-glint { width: 7cqw; }
+  .exp-sun small { font-size: .71em; }
+  .exp-banner {
+    left: 3%;
+    top: 64%;
+    width: min(48vw, 29dvh);
+    height: auto;
+    aspect-ratio: 2.7;
+    padding-bottom: min(6vw, 3.6dvh);
+    font-size: min(4.4vw, 2.7dvh);
+  }
+  .exp-cheer { left: 2%; bottom: 8%; width: min(41vw, 24dvh); }
+  .exp-flip .exp-action {
+    width: min(52vw, 37dvh);
+    height: auto;
+    aspect-ratio: 3.2;
+    font-size: min(5.4vw, 3.8dvh);
+    -webkit-text-stroke-width: 3px;
+    bottom: 9%;
+    right: 2%;
+  }
+}

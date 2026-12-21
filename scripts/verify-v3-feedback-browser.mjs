@@ -273,6 +273,7 @@ async function dream(page, classic) {
     window.__SNJLW__.getSave().badges = badges;
     window.__SNJLW__.openModal('activities_hub', 'flip');
   }, TOUR_BADGES);
+  await page.getByRole('button', { name: '切换活动' }).click();
   await page.locator('[data-activity-tab=dream]').click();
   if (classic) {
     await page.getByText('进入怀旧试炼').click();
