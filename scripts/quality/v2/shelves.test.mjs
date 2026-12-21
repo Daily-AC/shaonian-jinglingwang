@@ -92,7 +92,7 @@ test('purchase and sale callbacks recheck the current stack and balance before a
 });
 
 test('expensive confirmation cannot spend a disappearing balance, and bulk sales distinguish rare items',t=>{
-  const p=preview(t,s=>{store(s);s.items={donut_small:150,donut_large:6,hotspring_egg_red:2,hotspring_egg_white:1};});
+  const p=preview(t,s=>{store(s);s.items={donut_small:150,donut_large:6,restore_card:6,hotspring_egg_red:2,hotspring_egg_white:1};});
   p.draw(Shop);
   buy('ball_master');assert.ok(pending());
   p.edit(s=>{s.pearls=0;});confirm();
@@ -101,9 +101,8 @@ test('expensive confirmation cannot spend a disappearing balance, and bulk sales
   tab('sell');quantity(5);
   choose('全卖');assert.ok(pending());confirm();
   assert.equal(p.read().items.donut_small,0);assert.equal(p.read().pearls,150*ITEMS.donut_small.sellPrice);
-  sell('donut_large');
-  if (pending()) confirm();
-  assert.equal(p.read().items.donut_large,1);
+  sell('donut_large');assert.equal(pending(),false);assert.equal(p.read().items.donut_large,1);
+  sell('restore_card');assert.ok(pending());confirm();assert.equal(p.read().items.restore_card,1);
   sell('hotspring_egg_white');assert.equal(p.read().items.hotspring_egg_white,0);
   p.sounds.mock.mockImplementation(silent);
   sell('hotspring_egg_red');assert.equal(p.read().items.hotspring_egg_red,0);
@@ -178,7 +177,7 @@ test('defensive callbacks still reject missing funds and full stacks when activa
   for (const [id,reason] of [['ball_normal','背包上限'],['ball_great','珍珠不足']]){
     const el=shop.root.findByProps({'data-v2-shop-buy':id});
     assert.ok(el.props.disabled);act(()=>el.props.onClick());
-    assert.ok(p.notices().at(-1)?.includes(reason) || p.writes.length === 0);
+    assert.ok(p.notices().at(-1).includes(reason));
   }
   act(()=>shop.unmount());
   const stamp=render(Stamps);

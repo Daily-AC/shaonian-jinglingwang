@@ -50,6 +50,54 @@ export function readLoopLocalConfig() {
   return {};
 }
 
+const SSH_USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const SSH_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const REMOTE_PATH_RE = /^\/[A-Za-z0-9._/@+-]+$/;
+const CONTAINER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+export function validateSshHost(rawHost) {
+  const host = String(rawHost ?? '');
+  if (!host || host.length > 253) {
+    throw new Error('Invalid SSH host: must be a non-empty hostname or [user@]host');
+  }
+  if (host.startsWith('-') || /[\x00-\x1f\x7f\s]/.test(host)) {
+    throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
+  }
+  const atIdx = host.indexOf('@');
+  if (atIdx !== -1) {
+    if (host.indexOf('@', atIdx + 1) !== -1) {
+      throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
+    }
+    const userPart = host.slice(0, atIdx);
+    const hostPart = host.slice(atIdx + 1);
+    if (!SSH_USER_RE.test(userPart) || !SSH_HOST_RE.test(hostPart)) {
+      throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
+    }
+    return host;
+  }
+  if (!SSH_HOST_RE.test(host)) {
+    throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
+  }
+  return host;
+}
+
+export function validateRemotePath(rawPath, label = 'remote path') {
+  const p = String(rawPath ?? '');
+  if (!p || p.length > 1024 || /[\x00-\x1f\x7f]/.test(p) || !REMOTE_PATH_RE.test(p)) {
+    throw new Error(`Invalid ${label} rejected: ${JSON.stringify(p)}`);
+  }
+  return p;
+}
+
+export function validateContainerName(rawName) {
+  const name = String(rawName ?? '').trim();
+  if (!name || name === '__AUTO__') return '__AUTO__';
+  if (name.length > 128 || !CONTAINER_NAME_RE.test(name)) {
+    throw new Error(`Invalid container name rejected: ${JSON.stringify(name)}`);
+  }
+  return name;
+}
+
 /**
  * Fetch and aggregate `obs-spool` summary strictly read-only.
  * - If `opts.spoolDir` is provided, reads locally without SSH.
@@ -68,54 +116,87 @@ export function collectSpoolSummary(opts = {}) {
     return summarizeSpoolDirectory(opts.spoolDir, aggOpts);
   }
 
-  const sshHost = opts.dbSshHost || '';
-  if (!sshHost) {
+  const rawSshHost = opts.dbSshHost || '';
+  if (!rawSshHost) {
     throw new Error(
       'obs-spool remote SSH host not configured (set SNJLW_SPOOL_DIR, --dir, or local/config/loop.json -> dbSshHost)',
     );
   }
+  const sshHost = validateSshHost(rawSshHost);
 
-  const remoteHostDb = opts.remoteHostDb || '/srv/data/snjlw/snjlw.sqlite';
-  const containerDb = opts.containerDb || '/data/snjlw.sqlite';
-  const remoteSpoolDir = opts.remoteSpoolDir || `${path.posix.dirname(remoteHostDb)}/obs-spool`;
-  const containerSpoolDir = opts.containerSpoolDir || `${path.posix.dirname(containerDb)}/obs-spool`;
-  const containerOverride = opts.containerOverride || '__AUTO__';
+  const remoteHostDb = validateRemotePath(
+    opts.remoteHostDb || '/srv/data/snjlw/snjlw.sqlite',
+    'remoteHostDb',
+  );
+  const containerDb = validateRemotePath(
+    opts.containerDb || '/data/snjlw.sqlite',
+    'containerDb',
+  );
+  const remoteSpoolDir = validateRemotePath(
+    opts.remoteSpoolDir || `${path.posix.dirname(remoteHostDb)}/obs-spool`,
+    'remoteSpoolDir',
+  );
+  const containerSpoolDir = validateRemotePath(
+    opts.containerSpoolDir || `${path.posix.dirname(containerDb)}/obs-spool`,
+    'containerSpoolDir',
+  );
+  const containerOverride = validateContainerName(opts.containerOverride || '__AUTO__');
+
+  const runnerConfigB64 = Buffer.from(
+    JSON.stringify({
+      containerSpoolDir,
+      remoteSpoolDir,
+      hours: Number(aggOpts.hours || 0),
+      days: Number(aggOpts.days || 7),
+      errorLimit: Number(aggOpts.errorLimit || 30),
+    }),
+    'utf8',
+  ).toString('base64');
 
   const coreSrc = fs.readFileSync(spoolCorePath, 'utf8');
   const runnerSrc = `${coreSrc}
 
 const __args = process.argv[1] === '-' ? process.argv.slice(2) : process.argv.slice(1);
-const __dir = __args[0];
-const __hours = Number(__args[1] || 0);
-const __days = Number(__args[2] || 7);
-const __errLimit = Number(__args[3] || 30);
+const __mode = __args[0] === 'host' ? 'host' : 'container';
+const __cfg = JSON.parse(Buffer.from('${runnerConfigB64}', 'base64').toString('utf8'));
+const __dir = __mode === 'host' ? __cfg.remoteSpoolDir : __cfg.containerSpoolDir;
 const __summary = summarizeSpoolDirectory(__dir, {
-  ...(__hours > 0 ? { hours: __hours } : {}),
-  days: __days > 0 ? __days : 7,
-  errorLimit: __errLimit > 0 ? __errLimit : 30,
+  ...(__cfg.hours > 0 ? { hours: __cfg.hours } : {}),
+  days: __cfg.days > 0 ? __cfg.days : 7,
+  errorLimit: __cfg.errorLimit > 0 ? __cfg.errorLimit : 30,
 });
 process.stdout.write(JSON.stringify(__summary));
 `;
 
-  const b64 = Buffer.from(runnerSrc, 'utf8').toString('base64');
+  const jsB64 = Buffer.from(runnerSrc, 'utf8').toString('base64');
+  const remoteDirB64 = Buffer.from(remoteSpoolDir, 'utf8').toString('base64');
+  const containerOverrideB64 = Buffer.from(containerOverride, 'utf8').toString('base64');
   const remoteScript = `
 set -euo pipefail
-REMOTE_SPOOL_DIR="$1"
-CONTAINER_SPOOL_DIR="$2"
-CONTAINER_OVERRIDE="$3"
-HOURS="$4"
-DAYS="$5"
-ERR_LIMIT="$6"
-DATA_DIR="$(dirname "$REMOTE_SPOOL_DIR")"
+REMOTE_SPOOL_DIR="$(base64 -d <<'__SNJLW_REMOTE_DIR_B64__'
+${remoteDirB64}
+__SNJLW_REMOTE_DIR_B64__
+)"
+CONTAINER_OVERRIDE="$(base64 -d <<'__SNJLW_CONTAINER_B64__'
+${containerOverrideB64}
+__SNJLW_CONTAINER_B64__
+)"
 JS_CODE="$(base64 -d <<'__SNJLW_SPOOL_B64__'
-${b64}
+${jsB64}
 __SNJLW_SPOOL_B64__
 )"
+if [[ -n "$CONTAINER_OVERRIDE" && "$CONTAINER_OVERRIDE" != "__AUTO__" ]]; then
+  if [[ ! "$CONTAINER_OVERRIDE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    echo "Error: invalid container name" >&2
+    exit 1
+  fi
+fi
+DATA_DIR="$(dirname -- "$REMOTE_SPOOL_DIR")"
 CONTAINER="$CONTAINER_OVERRIDE"
 if [[ -z "$CONTAINER" || "$CONTAINER" == "__AUTO__" ]]; then
   CONTAINER=""
   for cid in $(docker ps -q 2>/dev/null || true); do
-    if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}' "$cid" 2>/dev/null | grep -Fq "$DATA_DIR"; then
+    if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}' "$cid" 2>/dev/null | grep -Fq -- "$DATA_DIR"; then
       CONTAINER="$(docker inspect --format '{{.Name}}' "$cid" | sed 's|^/||')"
       break
     fi
@@ -125,9 +206,13 @@ if [[ -z "$CONTAINER" ]]; then
   CONTAINER="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -iE 'snjlw|shaonian|jingling' | head -n 1 || true)"
 fi
 if [[ -n "$CONTAINER" ]]; then
-  docker exec -i "$CONTAINER" node --no-warnings --input-type=module - "$CONTAINER_SPOOL_DIR" "$HOURS" "$DAYS" "$ERR_LIMIT" <<<"$JS_CODE"
+  if [[ ! "$CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    echo "Error: invalid container name" >&2
+    exit 1
+  fi
+  docker exec -i "$CONTAINER" node --no-warnings --input-type=module - container <<<"$JS_CODE"
 elif command -v node >/dev/null 2>&1 && [[ -d "$REMOTE_SPOOL_DIR" ]]; then
-  node --no-warnings --input-type=module - "$REMOTE_SPOOL_DIR" "$HOURS" "$DAYS" "$ERR_LIMIT" <<<"$JS_CODE"
+  node --no-warnings --input-type=module - host <<<"$JS_CODE"
 else
   echo "Error: snjlw container not found and host node/spool unavailable at $REMOTE_SPOOL_DIR on $(hostname)" >&2
   exit 1
@@ -143,16 +228,10 @@ fi
         'BatchMode=yes',
         '-o',
         'ConnectTimeout=10',
+        '--',
         sshHost,
         'bash',
         '-s',
-        '--',
-        remoteSpoolDir,
-        containerSpoolDir,
-        containerOverride,
-        String(aggOpts.hours || 0),
-        String(aggOpts.days || 7),
-        String(aggOpts.errorLimit || 30),
       ],
       {
         input: remoteScript,

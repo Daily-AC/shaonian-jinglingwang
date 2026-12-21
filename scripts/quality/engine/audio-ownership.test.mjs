@@ -250,3 +250,30 @@ test('an MP3 failure during a fade releases its playback timer as synthesis take
   engine.stopBgm(0);
   assert.equal(running.size, 0);
 });
+
+test('a stale rejected unlock attempt on the same element cannot clear htmlPlayPending for a newer attempt', async (t) => {
+  const { responses, elements, tick } = silentMedia(t);
+  const staleUnlock = Promise.withResolvers();
+  const freshPlay = Promise.withResolvers();
+  const engine = new AudioEngine();
+  engine.playBgm('battle', 0);
+  await settle();
+  const el = elements[0];
+  el.pause();
+  responses.push(staleUnlock.promise, freshPlay.promise);
+  engine.unlock();
+  el.pause();
+  engine.playBgm('boss', 0.2);
+  staleUnlock.reject({ name: 'NotAllowedError' });
+  await settle();
+  // While freshPlay is still pending, htmlPlayPending must stay true (volume does not ramp before freshPlay resolves).
+  el.volume = 0;
+  tick(100);
+  assert.equal(el.volume, 0);
+  freshPlay.resolve();
+  await settle();
+  tick(220);
+  assert.equal(el.paused, false);
+  assert.equal(el.volume, 0.48);
+  engine.stopBgm(0);
+});

@@ -643,7 +643,7 @@ export class AudioEngine {
               }
             })
             .catch(() => {
-              if (this.activeHtmlAudio === el) {
+              if (this.activeHtmlAudio === el && attemptId === this.htmlPlayAttemptId) {
                 this.htmlPlayPending = false;
               }
             });

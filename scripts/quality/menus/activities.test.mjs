@@ -16,14 +16,22 @@ test('legend, weather and road challenges route the corresponding opponent and s
   await choose('挑战美草鹿');
   await choose('切换活动');
   await choose('绝版气象馆');
-  await settle(/^挑战/);
+  await settle('挑战蘑菇大师');
+  await b.update(s => ({
+    ...s,
+    v3: { ...s.v3, weatherHall: { ...s.v3.weatherHall, wins: 9 } },
+  }));
+  await settle(/^9 胜/);
+  await settle('挑战浮空翼');
   await choose('切换活动');
   await choose('精灵王之路');
   await settle(/^出战 /);
-  assert.deepEqual(b.events[0], ['legend', { speciesId:'meicaolu', level:60, weakened:false, weather:'sunny' }]);
-  assert.equal(b.events[1][0], 'weather');
-  assert.ok(b.events[1][1].speciesId && b.events[1][1].weather);
-  assert.deepEqual(b.events[2], ['road', 0]);
+  assert.deepEqual(b.events, [
+    ['legend', { speciesId:'meicaolu', level:60, weakened:false, weather:'sunny' }],
+    ['weather', { speciesId:'mogudashi', level:46, weather:'sunny' }],
+    ['weather', { speciesId:'fukongyi', level:46, weather:'rain' }],
+    ['road', 0],
+  ]);
   assert.match(text(), /本周剩 2 次/);
 });
 

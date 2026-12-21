@@ -13,6 +13,12 @@ import {
   renderSpoolSummaryMarkdown,
   summarizeSpoolDirectory,
 } from '../../loop/spool-core.mjs';
+import {
+  collectSpoolSummary,
+  validateContainerName,
+  validateRemotePath,
+  validateSshHost,
+} from '../../loop/summarize-spool.mjs';
 import { TELEMETRY_CODES as SHARED_CODES } from '../../../shared/telemetryTaxonomy.ts';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
@@ -272,6 +278,156 @@ test('collect-inbox.mjs prioritizes obs-spool, supports --skip-spool fallback, a
     assert.equal(jsonBroken.counts.spoolErrors, null);
     assert.equal(jsonBroken.pulse.events24h, null);
     assert.equal(jsonBroken.pulse.uniqueSessions, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('summarize-spool.mjs rejects SSH option / remote shell / Docker container injection and isolates remote args over stdin', () => {
+  const tmpDir = makeTempDir('snjlw-spool-sec-');
+  try {
+    const binDir = path.join(tmpDir, 'bin');
+    const captureFile = path.join(tmpDir, 'ssh-capture.json');
+    fs.mkdirSync(binDir, { recursive: true });
+
+    // Mock ssh records argv + stdin and emits minimal valid JSON summary so we can inspect exact wire arguments.
+    const mockSshPath = path.join(binDir, 'ssh');
+    fs.writeFileSync(
+      mockSshPath,
+      `#!${process.execPath}
+const fs = require('node:fs');
+const stdin = fs.readFileSync(0, 'utf8');
+fs.writeFileSync(process.env.MOCK_SSH_CAPTURE, JSON.stringify({ argv: process.argv.slice(2), stdin }), 'utf8');
+process.stdout.write(JSON.stringify({ meta: { filesRead: 0 }, pulse: {}, errors: { total: 0, ranking: [] } }));
+`,
+      { mode: 0o755 },
+    );
+
+    const summarizeScript = path.join(repoRoot, 'scripts/loop/summarize-spool.mjs');
+    const mockEnv = {
+      ...process.env,
+      PATH: `${binDir}:${process.env.PATH || ''}`,
+      MOCK_SSH_CAPTURE: captureFile,
+    };
+
+    // 1. Direct validator unit checks
+    assert.throws(() => validateSshHost('-oProxyCommand=id'), /Invalid SSH host/);
+    assert.throws(() => validateSshHost('prod; id'), /Invalid SSH host/);
+    assert.throws(() => validateSshHost('root@-badhost'), /Invalid SSH host/);
+    assert.equal(validateSshHost('root@prod-01.example'), 'root@prod-01.example');
+    assert.throws(() => validateRemotePath('/data/obs-spool; id #', 'remoteSpoolDir'), /Invalid remoteSpoolDir/);
+    assert.throws(() => validateRemotePath('relative/path', 'remoteSpoolDir'), /Invalid remoteSpoolDir/);
+    assert.equal(validateRemotePath('/srv/data/snjlw/obs-spool'), '/srv/data/snjlw/obs-spool');
+    assert.throws(() => validateContainerName('snjlw$(id)'), /Invalid container name/);
+    assert.throws(() => validateContainerName('-u0'), /Invalid container name/);
+    assert.equal(validateContainerName('snjlw_app-1.prod'), 'snjlw_app-1.prod');
+    assert.equal(validateContainerName('__AUTO__'), '__AUTO__');
+
+    // 2. CLI invocation with malicious payloads MUST fail non-zero and NEVER spawn ssh
+    const badCases = [
+      ['--ssh-host', '-oProxyCommand=id', '--json'],
+      ['--ssh-host', 'prod.example', '--remote-dir', '/data/obs-spool; id #', '--json'],
+      ['--ssh-host', 'prod.example', '--container-dir', '/data/obs-spool$(id)', '--json'],
+      ['--ssh-host', 'prod.example', '--container', 'snjlw$(id)', '--json'],
+      ['--ssh-host', 'prod.example', '--container', '--privileged', '--json'],
+    ];
+    for (const args of badCases) {
+      let failed = false;
+      try {
+        execFileSync(process.execPath, [summarizeScript, ...args], {
+          env: mockEnv,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } catch (err) {
+        failed = true;
+        assert.notEqual(err.status, 0);
+        assert.match(String(err.stderr || ''), /Invalid (SSH host|remoteSpoolDir|containerSpoolDir|container name)/);
+      }
+      assert.equal(failed, true, `Expected rejection for args: ${args.join(' ')}`);
+      assert.equal(fs.existsSync(captureFile), false, `mock ssh must NOT be invoked for: ${args.join(' ')}`);
+    }
+
+    // 3. Valid remote call passes explicit `--` before sshHost, zero dynamic paths/container on SSH argv,
+    //    and transports parameters via single-quoted base64 heredocs with remote container allowlist validation.
+    const validOut = execFileSync(
+      process.execPath,
+      [
+        summarizeScript,
+        '--ssh-host',
+        'prod.example',
+        '--remote-dir',
+        '/srv/data/snjlw/obs-spool',
+        '--container-dir',
+        '/data/obs-spool',
+        '--container',
+        'snjlw_app-1',
+        '--days',
+        '7',
+        '--json',
+      ],
+      { env: mockEnv, encoding: 'utf8' },
+    );
+    const parsed = JSON.parse(validOut);
+    assert.equal(parsed.meta.remoteHost, 'prod.example');
+    assert.equal(fs.existsSync(captureFile), true);
+
+    const captured = JSON.parse(fs.readFileSync(captureFile, 'utf8'));
+    assert.deepEqual(captured.argv, [
+      '-o',
+      'BatchMode=yes',
+      '-o',
+      'ConnectTimeout=10',
+      '--',
+      'prod.example',
+      'bash',
+      '-s',
+    ]);
+    assert.ok(captured.stdin.includes("<<'__SNJLW_REMOTE_DIR_B64__'"));
+    assert.ok(captured.stdin.includes("<<'__SNJLW_CONTAINER_B64__'"));
+    assert.ok(captured.stdin.includes("<<'__SNJLW_SPOOL_B64__'"));
+    assert.ok(captured.stdin.includes('^[A-Za-z0-9][A-Za-z0-9_.-]*$'));
+    assert.ok(!captured.stdin.includes('/srv/data/snjlw/obs-spool'));
+    assert.ok(!captured.stdin.includes('snjlw_app-1'));
+
+    // 4. Direct collectSpoolSummary() also rejects malicious arguments before touching ssh
+    fs.rmSync(captureFile, { force: true });
+    assert.throws(
+      () => collectSpoolSummary({ dbSshHost: '-oProxyCommand=id' }),
+      /Invalid SSH host/,
+    );
+    assert.throws(
+      () => collectSpoolSummary({ dbSshHost: 'prod.example', remoteSpoolDir: '/data/obs-spool; id #' }),
+      /Invalid remoteSpoolDir/,
+    );
+    assert.throws(
+      () => collectSpoolSummary({ dbSshHost: 'prod.example', containerOverride: 'snjlw$(id)' }),
+      /Invalid container name/,
+    );
+
+    // 5. collect-inbox.mjs also rejects malicious SSH/DB/container env vars and never spawns ssh
+    const collectScript = path.join(repoRoot, 'scripts/loop/collect-inbox.mjs');
+    const inboxBadEnvs = [
+      { SNJLW_DB_SSH_HOST: '-oProxyCommand=id' },
+      { SNJLW_DB_SSH_HOST: 'prod.example', SNJLW_REMOTE_HOST_DB: '/srv/data/snjlw/snjlw.sqlite; id #' },
+      { SNJLW_DB_SSH_HOST: 'prod.example', SNJLW_CONTAINER: 'snjlw$(id)' },
+    ];
+    for (const extraEnv of inboxBadEnvs) {
+      fs.rmSync(captureFile, { force: true });
+      let failed = false;
+      try {
+        execFileSync(process.execPath, [collectScript, '--skip-qq', '--skip-spool', '--json'], {
+          env: { ...mockEnv, ...extraEnv },
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } catch (err) {
+        failed = true;
+        assert.equal(err.status, 2);
+      }
+      assert.equal(failed, true, `Expected collect-inbox rejection for env: ${JSON.stringify(extraEnv)}`);
+      assert.equal(fs.existsSync(captureFile), false, `mock ssh must NOT be invoked for collect-inbox env: ${JSON.stringify(extraEnv)}`);
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

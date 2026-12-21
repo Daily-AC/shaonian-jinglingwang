@@ -31,7 +31,13 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectSpoolSummary, renderSpoolSummaryMarkdown } from './summarize-spool.mjs';
+import {
+  collectSpoolSummary,
+  renderSpoolSummaryMarkdown,
+  validateContainerName,
+  validateRemotePath,
+  validateSshHost,
+} from './summarize-spool.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -221,12 +227,13 @@ function loadCursor(p) {
 
 function fetchQqMessages() {
   const pullScript = path.join(repoRoot, 'scripts/pull-qq-group.sh');
+  const qqSshHost = opts.qqSshHost ? validateSshHost(opts.qqSshHost) : '';
   const stdout = execFileSync(
     pullScript,
     ['--group', opts.groupId, '--count', String(opts.qqCount), '--json'],
     {
       cwd: repoRoot,
-      env: { ...process.env, ...(opts.qqSshHost ? { QQ_SSH_HOST: opts.qqSshHost } : {}) },
+      env: { ...process.env, ...(qqSshHost ? { QQ_SSH_HOST: qqSshHost } : {}) },
       encoding: 'utf8',
       timeout: 25000,
       maxBuffer: 8 * 1024 * 1024,
@@ -239,11 +246,12 @@ function fetchQqMessages() {
 
 const DB_INLINE_JS = `
 const { DatabaseSync } = require('node:sqlite');
-const dbPath = process.argv[1];
-const days = Math.max(1, Math.min(90, Number(process.argv[2] || 7)));
-const fbLimit = Math.max(1, Math.min(200, Number(process.argv[3] || 50)));
-const errLimit = Math.max(1, Math.min(200, Number(process.argv[4] || 30)));
-const openOnly = process.argv[5] === '1';
+const __args = process.argv[1] === '-' ? process.argv.slice(2) : process.argv.slice(1);
+const dbPath = __args[0];
+const days = Math.max(1, Math.min(90, Number(__args[1] || 7)));
+const fbLimit = Math.max(1, Math.min(200, Number(__args[2] || 50)));
+const errLimit = Math.max(1, Math.min(200, Number(__args[3] || 30)));
+const openOnly = __args[4] === '1';
 const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
 function hasTable(name) {
   return Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name));
@@ -368,24 +376,49 @@ function fetchDbSnapshot() {
     return JSON.parse(stdout);
   }
 
-  const b64 = Buffer.from(DB_INLINE_JS, 'utf8').toString('base64');
+  const sshHost = validateSshHost(opts.dbSshHost);
+  const remoteHostDb = validateRemotePath(opts.remoteHostDb, 'remoteHostDb');
+  const containerDb = validateRemotePath(opts.containerDb, 'containerDb');
+  const containerOverride = validateContainerName(opts.containerOverride || '__AUTO__');
+  const daysNum = Math.max(1, Math.min(90, Math.trunc(Number(opts.days) || 7)));
+  const fbLimitNum = Math.max(1, Math.min(200, Math.trunc(Number(opts.feedbackLimit) || 50)));
+  const errLimitNum = Math.max(1, Math.min(200, Math.trunc(Number(opts.errorLimit) || 30)));
+  const openOnlyFlag = opts.openOnly ? '1' : '0';
+
+  const jsB64 = Buffer.from(DB_INLINE_JS, 'utf8').toString('base64');
+  const remoteHostDbB64 = Buffer.from(remoteHostDb, 'utf8').toString('base64');
+  const containerDbB64 = Buffer.from(containerDb, 'utf8').toString('base64');
+  const containerOverrideB64 = Buffer.from(containerOverride, 'utf8').toString('base64');
   const remoteScript = `
 set -euo pipefail
-SCRIPT_B64="$1"
-REMOTE_HOST_DB="$2"
-CONTAINER_DB="$3"
-CONTAINER_OVERRIDE="$4"
-DAYS="$5"
-FB_LIMIT="$6"
-ERR_LIMIT="$7"
-OPEN_ONLY="$8"
-JS_CODE="$(printf '%s' "$SCRIPT_B64" | base64 -d)"
-DATA_DIR="$(dirname "$REMOTE_HOST_DB")"
+REMOTE_HOST_DB="$(base64 -d <<'__SNJLW_REMOTE_DB_B64__'
+${remoteHostDbB64}
+__SNJLW_REMOTE_DB_B64__
+)"
+CONTAINER_DB="$(base64 -d <<'__SNJLW_CONTAINER_DB_B64__'
+${containerDbB64}
+__SNJLW_CONTAINER_DB_B64__
+)"
+CONTAINER_OVERRIDE="$(base64 -d <<'__SNJLW_CONTAINER_B64__'
+${containerOverrideB64}
+__SNJLW_CONTAINER_B64__
+)"
+JS_CODE="$(base64 -d <<'__SNJLW_DB_JS_B64__'
+${jsB64}
+__SNJLW_DB_JS_B64__
+)"
+if [[ -n "$CONTAINER_OVERRIDE" && "$CONTAINER_OVERRIDE" != "__AUTO__" ]]; then
+  if [[ ! "$CONTAINER_OVERRIDE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    echo "Error: invalid container name" >&2
+    exit 1
+  fi
+fi
+DATA_DIR="$(dirname -- "$REMOTE_HOST_DB")"
 CONTAINER="$CONTAINER_OVERRIDE"
 if [[ -z "$CONTAINER" || "$CONTAINER" == "__AUTO__" ]]; then
   CONTAINER=""
   for cid in $(docker ps -q); do
-    if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}' "$cid" 2>/dev/null | grep -Fq "$DATA_DIR"; then
+    if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}' "$cid" 2>/dev/null | grep -Fq -- "$DATA_DIR"; then
       CONTAINER="$(docker inspect --format '{{.Name}}' "$cid" | sed 's|^/||')"
       break
     fi
@@ -398,7 +431,11 @@ if [[ -z "$CONTAINER" ]]; then
   echo "Error: snjlw container not found on $(hostname)" >&2
   exit 1
 fi
-docker exec "$CONTAINER" node --no-warnings -e "$JS_CODE" "$CONTAINER_DB" "$DAYS" "$FB_LIMIT" "$ERR_LIMIT" "$OPEN_ONLY"
+if [[ ! "$CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+  echo "Error: invalid container name" >&2
+  exit 1
+fi
+docker exec -i "$CONTAINER" node --no-warnings - "$CONTAINER_DB" "${daysNum}" "${fbLimitNum}" "${errLimitNum}" "${openOnlyFlag}" <<<"$JS_CODE"
 `;
   const stdout = execFileSync(
     'ssh',
@@ -407,18 +444,10 @@ docker exec "$CONTAINER" node --no-warnings -e "$JS_CODE" "$CONTAINER_DB" "$DAYS
       'BatchMode=yes',
       '-o',
       'ConnectTimeout=10',
-      opts.dbSshHost,
+      '--',
+      sshHost,
       'bash',
       '-s',
-      '--',
-      b64,
-      opts.remoteHostDb,
-      opts.containerDb,
-      opts.containerOverride || '__AUTO__',
-      String(opts.days),
-      String(opts.feedbackLimit),
-      String(opts.errorLimit),
-      opts.openOnly ? '1' : '0',
     ],
     { input: remoteScript, encoding: 'utf8', timeout: 25000, maxBuffer: 8 * 1024 * 1024 },
   );
@@ -429,18 +458,32 @@ function syncFeedbackImages() {
   if (opts.dbPath) {
     return { synced: false, note: 'local DB mode (skipped remote rsync)' };
   }
-  const remoteUploads = `${path.posix.dirname(opts.remoteHostDb)}/feedback_uploads`;
+  const sshHost = validateSshHost(opts.dbSshHost);
+  const remoteHostDb = validateRemotePath(opts.remoteHostDb, 'remoteHostDb');
+  const remoteUploads = validateRemotePath(
+    `${path.posix.dirname(remoteHostDb)}/feedback_uploads`,
+    'remoteUploads',
+  );
   fs.mkdirSync(opts.imageDir, { recursive: true });
+  const uploadsB64 = Buffer.from(remoteUploads, 'utf8').toString('base64');
+  const checkScript = `
+set -euo pipefail
+REMOTE_UPLOADS="$(base64 -d <<'__SNJLW_UPLOADS_B64__'
+${uploadsB64}
+__SNJLW_UPLOADS_B64__
+)"
+test -d "$REMOTE_UPLOADS"
+`;
   try {
     execFileSync(
       'ssh',
-      ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', opts.dbSshHost, `test -d '${remoteUploads}'`],
-      { timeout: 12000 },
+      ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', sshHost, 'bash', '-s'],
+      { input: checkScript, timeout: 12000 },
     );
   } catch {
     return { synced: false, note: 'no remote feedback_uploads directory yet' };
   }
-  execFileSync('rsync', ['-a', `${opts.dbSshHost}:${remoteUploads}/`, `${opts.imageDir}/`], {
+  execFileSync('rsync', ['-a', '--', `${sshHost}:${remoteUploads}/`, `${opts.imageDir}/`], {
     timeout: 45000,
   });
   const count = fs.readdirSync(opts.imageDir).filter((f) => !f.startsWith('.')).length;
