@@ -146,7 +146,14 @@
   }
   .dragon-bowl span { gap: 1.5vw; min-width: 0; }
   .dragon-bowl span img { width: min(6vw,3dvh); }
-  .dragon-altar [data-art="b3-dragon-jadekey"] { width: min(74vw,38dvh); aspect-ratio: 3.55; height: auto; top: 91%; font-size: min(8vw,4dvh); }
+  .dragon-altar [data-art="b3-dragon-jadekey"] {
+    width: min(74vw,38dvh);
+    aspect-ratio: 3.55;
+    height: auto;
+    /* Keep the original center unless the painted edge would enter the safe margin. */
+    top: min(91%, calc(100% - var(--sc-bottom) - min(11vw,5.6dvh)));
+    font-size: min(8vw,4dvh);
+  }
   .dragon-altar[data-ready="true"] [data-art="b3-dragon-jadekey"] { font-size: min(6.8vw,3.35dvh); }
   .dragon-record > div { gap: 2px; }
   .dragon-record svg { max-width: 9vw; }
