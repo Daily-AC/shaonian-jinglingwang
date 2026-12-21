@@ -788,7 +788,13 @@ export default function App() {
   }
   const saveSync = saveSyncRef.current;
   const actionInFlightRef = useRef<symbol | null>(null);
+  const authoritativeInFlightCountRef = useRef<number>(0);
   const pendingLocalUpdatersRef = useRef<DeferredSaveUpdater[]>([]);
+  const bumpSlotEntryEpoch = useCallback(() => {
+    pendingLocalUpdatersRef.current = [];
+    slotEntryEpochRef.current += 1;
+    return slotEntryEpochRef.current;
+  }, []);
 
   const mpClientRef = useRef<WorldMultiplayerClient | null>(null);
   if (!mpClientRef.current) {
@@ -1185,7 +1191,7 @@ export default function App() {
 
   const triggerSessionLock = useCallback(
     (kind: SessionLockState['kind'], message: string) => {
-      slotEntryEpochRef.current += 1;
+      bumpSlotEntryEpoch();
       preloadAbortRef.current?.abort();
       const reason =
         kind === 'account_replaced' ? 'SESSION_REPLACED' :
@@ -1211,7 +1217,7 @@ export default function App() {
 
   const handleReloginFromLock = useCallback(() => {
     audio.playSfx('click');
-    slotEntryEpochRef.current += 1;
+    bumpSlotEntryEpoch();
     preloadAbortRef.current?.abort();
     tabLockRef.current?.release();
     mpClient.disconnect(1000, 'RELOGIN_FROM_LOCK');
@@ -1220,6 +1226,7 @@ export default function App() {
     bindPageAccount(null);
     saveSync.unfreeze();
     actionInFlightRef.current = null;
+    authoritativeInFlightCountRef.current = 0;
     pendingLocalUpdatersRef.current = [];
     setTianjiMatch(null);
     setAuthUser(null);
@@ -1238,7 +1245,7 @@ export default function App() {
   }, [mpClient, saveSync]);
 
   const reselectFromServer = useCallback(async () => {
-    const epoch = ++slotEntryEpochRef.current;
+    const epoch = bumpSlotEntryEpoch();
     const me = await fetchMe().catch(() => null);
     if (epoch !== slotEntryEpochRef.current || !sessionLockRef.current) return;
     handleReloginFromLock();
@@ -1835,15 +1842,56 @@ export default function App() {
     prevModalRef.current = activeModal;
   }, [activeModal, flushSaveNow]);
 
+  const drainPendingLocalUpdaters = useCallback(
+    (expectedEpoch: number, expectedSlotIndex: 0 | 1 | 2, expectedCreatedAt: string) => {
+      if (authoritativeInFlightCountRef.current > 0 || actionInFlightRef.current !== null) return;
+      if (pendingLocalUpdatersRef.current.length === 0) return;
+      const queued = pendingLocalUpdatersRef.current;
+      pendingLocalUpdatersRef.current = [];
+      const cur = saveRef.current;
+      if (
+        !cur ||
+        sessionLockRef.current ||
+        connectionLostRef.current ||
+        slotEntryEpochRef.current !== expectedEpoch ||
+        cur.slotIndex !== expectedSlotIndex ||
+        cur.createdAt !== expectedCreatedAt
+      ) {
+        return;
+      }
+      const drained = drainDeferredSaveUpdaters(cur, queued, {
+        epoch: expectedEpoch,
+        slotIndex: expectedSlotIndex,
+        createdAt: expectedCreatedAt,
+      });
+      if (drained.changed) {
+        const merged: SaveSlot = { ...drained.next, updatedAt: new Date().toISOString() };
+        saveRef.current = merged;
+        setSave(merged);
+        putMemorySlot(merged);
+        if (authUserRef.current) {
+          saveSync.scheduleSave(merged, { lazy: drained.lazy });
+        }
+      }
+    },
+    [putMemorySlot, saveSync],
+  );
+
   const updateSave = useCallback(
     (updater: (prev: SaveSlot) => SaveSlot, opts?: { lazy?: boolean }) => {
       if (sessionLockRef.current || connectionLostRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
-      // Serialize local mutations behind any in-flight authoritative server action so a late
-      // full-save receipt can NEVER overwrite local writes (e.g. depositing a sprite right after refill).
-      if (actionInFlightRef.current !== null) {
-        pendingLocalUpdatersRef.current.push({ updater, opts });
+      // Serialize local mutations behind any in-flight authoritative server action or credit so a late
+      // full-save receipt can NEVER overwrite local writes, strictly scoped to current (epoch, slot, role).
+      if (authoritativeInFlightCountRef.current > 0 || actionInFlightRef.current !== null) {
+        pendingLocalUpdatersRef.current.push({
+          epoch: slotEntryEpochRef.current,
+          slotIndex: prev.slotIndex,
+          createdAt: prev.createdAt,
+          updater,
+          opts,
+        });
         return;
       }
       const updated = updater(prev);
@@ -1861,7 +1909,14 @@ export default function App() {
 
   const persistPlayerPosition = useCallback(
     (pos: { x: number; y: number }, syncReactState: boolean) => {
-      if (sessionLockRef.current || connectionLostRef.current || actionInFlightRef.current !== null) return;
+      if (
+        sessionLockRef.current ||
+        connectionLostRef.current ||
+        authoritativeInFlightCountRef.current > 0 ||
+        actionInFlightRef.current !== null
+      ) {
+        return;
+      }
       const prev = saveRef.current;
       if (!prev) return;
       const samePos = prev.pos?.x === pos.x && prev.pos?.y === pos.y;
@@ -2406,9 +2461,10 @@ export default function App() {
       }
       const epoch = slotEntryEpochRef.current;
       const stillActive = () => !sessionLockRef.current && epoch === slotEntryEpochRef.current &&
-        saveRef.current?.slotIndex === start.slotIndex;
+        saveRef.current?.slotIndex === start.slotIndex && saveRef.current.createdAt === start.createdAt;
       const action = Symbol();
       actionInFlightRef.current = action;
+      authoritativeInFlightCountRef.current += 1;
       try {
         if (!(await saveSync.flushIfDirty(start))) {
           if (stillActive()) showToast('进度还没保存好，请稍后再试。', 2600);
@@ -2435,10 +2491,12 @@ export default function App() {
         await saveSync.flushIfDirty(current);
         return stillActive() ? result : null;
       } finally {
+        authoritativeInFlightCountRef.current = Math.max(0, authoritativeInFlightCountRef.current - 1);
         if (actionInFlightRef.current === action) actionInFlightRef.current = null;
+        drainPendingLocalUpdaters(epoch, start.slotIndex, start.createdAt);
       }
     },
-    [handleSlotPearlsCredited, saveSync, showToast],
+    [drainPendingLocalUpdaters, handleSlotPearlsCredited, saveSync, showToast],
   );
 
   useEffect(() => {
@@ -2627,6 +2685,7 @@ export default function App() {
 
         const action = Symbol();
         actionInFlightRef.current = action;
+        authoritativeInFlightCountRef.current += 1;
         const start = saveRef.current;
         const owner = authUserRef.current.id;
         const epoch = slotEntryEpochRef.current;
@@ -2733,28 +2792,13 @@ export default function App() {
           showToast('网络开小差啦，请稍后再试！', 2600);
           return null;
         } finally {
-          const canReplayDeferred = stillActive();
+          authoritativeInFlightCountRef.current = Math.max(0, authoritativeInFlightCountRef.current - 1);
           if (actionInFlightRef.current === action) actionInFlightRef.current = null;
-          if (pendingLocalUpdatersRef.current.length > 0) {
-            const queued = pendingLocalUpdatersRef.current;
-            pendingLocalUpdatersRef.current = [];
-            if (canReplayDeferred && saveRef.current) {
-              const drained = drainDeferredSaveUpdaters(saveRef.current, queued);
-              if (drained.changed) {
-                const merged: SaveSlot = { ...drained.next, updatedAt: new Date().toISOString() };
-                saveRef.current = merged;
-                setSave(merged);
-                putMemorySlot(merged);
-                if (authUserRef.current) {
-                  saveSync.scheduleSave(merged, { lazy: drained.lazy });
-                }
-              }
-            }
-          }
+          drainPendingLocalUpdaters(epoch, start.slotIndex, start.createdAt);
         }
       },
     };
-  }, [authUser, sessionLock, saveSync, showToast, putMemorySlot]);
+  }, [authUser, drainPendingLocalUpdaters, sessionLock, saveSync, showToast, putMemorySlot]);
 
   const effectiveBattleConfig = useMemo<BattleConfig | null>(() => {
     if (!battle) return null;
@@ -3149,26 +3193,38 @@ export default function App() {
         if (openDream && tourRank(prev.badges)<5) return;
         setActiveModal(openDream ? {kind:'island',mode:'dream'} : null);
         setDialogue(null);
-        const nextFlags = { ...prev.flags };
-        let announced = '';
-        if (targetMap === 'shanbei' && prevStep < 2) {
-          nextFlags.tutorialStep = 2;
-          announced = '抵达扇贝镇！解锁【道具商城】【趣味答题】！';
+        const announced = targetMap === 'shanbei' && prevStep < 2
+          ? '抵达扇贝镇！解锁【道具商城】【趣味答题】！'
+          : '';
+        // Route map travel through updateSave so an in-flight authoritative action (e.g. DreamPortal refill)
+        // never races with a stale-version direct PUT.
+        let movedSave: SaveSlot | null = null;
+        updateSave((cur) => {
+          if (!canVisit(targetMap, cur.badges)) return cur;
+          const nextFlags = { ...cur.flags };
+          if (targetMap === 'shanbei' && prevStep < 2) {
+            nextFlags.tutorialStep = 2;
+          }
+          const updated: SaveSlot = {
+            ...cur,
+            mapId: targetMap,
+            pos: { x: targetX ?? dest.spawnPoint.x, y: targetY ?? dest.spawnPoint.y },
+            flags: nextFlags,
+          };
+          movedSave = updated;
+          return updated;
+        });
+        if (
+          movedSave &&
+          authoritativeInFlightCountRef.current === 0 &&
+          actionInFlightRef.current === null
+        ) {
+          flushSaveNow(saveRef.current ?? movedSave);
         }
-        const updated: SaveSlot = {
-          ...prev,
-          mapId: targetMap,
-          pos: { x: targetX ?? dest.spawnPoint.x, y: targetY ?? dest.spawnPoint.y },
-          flags: nextFlags,
-          updatedAt: new Date().toISOString(),
-        };
-        saveRef.current = updated;
-        setSave(updated);
-        putMemorySlot(updated);
-        flushSaveNow(updated);
         window.setTimeout(() => {
           if (announced) showUnlockBanner(announced);
-          if (!openDream && slotEntryEpochRef.current===epoch) checkAutoQuest(updated);
+          const latest = saveRef.current ?? movedSave;
+          if (!openDream && latest && slotEntryEpochRef.current===epoch) checkAutoQuest(latest);
         }, 120);
       };
 
@@ -3203,7 +3259,7 @@ export default function App() {
         }
       }
     },
-    [runRealPreload, collectSaveWarmPaths, checkAutoQuest, showUnlockBanner, flushSaveNow, showToast],
+    [runRealPreload, collectSaveWarmPaths, checkAutoQuest, showUnlockBanner, flushSaveNow, showToast, updateSave],
   );
 
   // Launch Xiaowu's friendly 1v1 FTUE warm-up battle (Step 0)
@@ -6621,7 +6677,7 @@ export default function App() {
               serverSlots={serverSlots}
               cachedStore={store}
               onAuthSuccess={(user, slots) => {
-                slotEntryEpochRef.current += 1;
+                bumpSlotEntryEpoch();
                 preloadAbortRef.current?.abort();
                 setSessionLock(null);
                 sessionLockRef.current = null;
@@ -6645,7 +6701,7 @@ export default function App() {
                   showToast('网络有点慢，进度还没存好，等一会儿再退出吧', 3200);
                   return;
                 }
-                slotEntryEpochRef.current += 1;
+                bumpSlotEntryEpoch();
                 preloadAbortRef.current?.abort();
                 tabLockRef.current?.release();
                 mpClient.disconnect(1000, 'USER_LOGOUT');
@@ -6671,7 +6727,7 @@ export default function App() {
               onSelectSlot={async (idx) => {
                 audio.playSfx('click');
                 const uidBefore = authUserRef.current?.id;
-                const entryEpoch = ++slotEntryEpochRef.current;
+                const entryEpoch = bumpSlotEntryEpoch();
                 // 先把还在路上、还没传上去的进度传完再读云端
                 if (!(await saveSync.flushIfDirty())) {
                   if (!sessionLockRef.current) showToast('进度还没保存，请稍后再试。', 3000);
@@ -6716,7 +6772,7 @@ export default function App() {
               }}
               onCreateNew={(idx, quwanId) => {
                 audio.playSfx('click');
-                slotEntryEpochRef.current += 1;
+                bumpSlotEntryEpoch();
                 preloadAbortRef.current?.abort();
                 saveSync.dismissConflict();
                 pendingLoadedSaveRef.current = null;
@@ -6756,7 +6812,7 @@ export default function App() {
             <ServerSelectScreen
               selectedServer={pendingServer}
               onBack={() => {
-                slotEntryEpochRef.current += 1;
+                bumpSlotEntryEpoch();
                 preloadAbortRef.current?.abort();
                 pendingLoadedSaveRef.current = null;
                 tabLockRef.current?.release();
@@ -6767,7 +6823,7 @@ export default function App() {
                 if (sessionLockRef.current) return;
                 audio.playSfx('click');
                 setPendingServer(serverName);
-                const entryEpoch = ++slotEntryEpochRef.current;
+                const entryEpoch = bumpSlotEntryEpoch();
                 if (pendingIsNew) {
                   runRealPreload({
                     pack: 'boot',
@@ -6872,7 +6928,7 @@ export default function App() {
               onConfirm={({ name, gender, starterId }) => {
                 if (starterSubmitting || sessionLockRef.current) return;
                 setStarterSubmitting(true);
-                const entryEpoch = ++slotEntryEpochRef.current;
+                const entryEpoch = bumpSlotEntryEpoch();
                 const uid = authUserRef.current?.id;
                 const qid = authUserRef.current?.quwanId ?? pendingQuwanId;
                 const fresh = createFreshSave(
@@ -8324,7 +8380,7 @@ export default function App() {
                           showToast('冒险进度有变化，请再确认一次。', 3000);
                           return;
                         }
-                        slotEntryEpochRef.current += 1;
+                        bumpSlotEntryEpoch();
                         preloadAbortRef.current?.abort();
                         tabLockRef.current?.release();
                         mpClient.disconnect(1000, 'RETURN_LOGIN');

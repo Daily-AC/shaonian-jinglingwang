@@ -619,24 +619,29 @@ export class AudioEngine {
           this.htmlPlayPending = true;
           void playPromise
             .then(() => {
-              if (this.activeHtmlAudio === el && this.htmlPlayToken === token) {
+              if (this.activeHtmlAudio === el) {
                 this.htmlPlayPending = false;
-                if (this.activeHtmlFade <= 0.01) {
-                  this.startHtmlFadeIn(el, 0.14, token);
-                } else {
-                  this.syncHtmlVolume();
+                if (this.htmlPlayToken === token) {
+                  if (this.activeHtmlFade <= 0.01) {
+                    this.startHtmlFadeIn(el, 0.14, token);
+                  } else {
+                    this.syncHtmlVolume();
+                  }
                 }
               }
             })
             .catch(() => {
-              if (this.activeHtmlAudio === el && this.htmlPlayToken === token) {
+              if (this.activeHtmlAudio === el) {
                 this.htmlPlayPending = false;
               }
             });
-        } else if (this.activeHtmlFade <= 0.01) {
-          this.startHtmlFadeIn(el, 0.14, token);
         } else {
-          this.syncHtmlVolume();
+          this.htmlPlayPending = false;
+          if (this.activeHtmlFade <= 0.01) {
+            this.startHtmlFadeIn(el, 0.14, token);
+          } else {
+            this.syncHtmlVolume();
+          }
         }
       } catch {
         // 忽略旧版 Safari/WebView play 同步异常

@@ -304,6 +304,12 @@ async function run() {
     // Click red-ring -> open DreamSpaceV2 with voucher CTA
     await click('.tour-ring');
     await until('document.querySelector("[data-v2-dream-voucher=true]")', 'dream voucher button');
+    // [Round 2 Blocker 2] Exercise IslandHost mode transitions (null -> 'dream' -> null -> 'dream')
+    // to prove zero React Hook ordering crash (`Rendered fewer hooks than expected`)!
+    await click('.tour-close');
+    await until('!document.querySelector(".tour-cover")', 'dream modal closed before reopen');
+    await click('.tour-ring');
+    await until('document.querySelector("[data-v2-dream-voucher=true]")', 'dream voucher button after reopen');
     const dreamHint = await js('document.querySelector(".tour-dream-voucher-hint")?.textContent?.trim()');
     assert.ok(dreamHint && dreamHint.includes('5 张'), `Expected 5 vouchers shown, got: ${dreamHint}`);
     await shot('02_dream_voucher_panel.png');

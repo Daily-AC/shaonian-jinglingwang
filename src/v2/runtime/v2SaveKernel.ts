@@ -518,6 +518,82 @@ export function applyPetItemToV2Save(
   return { nextSave: prev, ok: false, message: '该道具暂不支持在精灵背包直接使用。' };
 }
 
+export interface ChunkedPetItemApplyResult {
+  nextSave: V2SaveState;
+  totalUsed: number;
+  startLevel: number;
+  finalLevel: number;
+  anyLevelUp: boolean;
+  lastError: string;
+}
+
+/**
+ * Chunked pet item application (e.g. >20 donuts or multi-IV stones) operating purely on `prev`
+ * so deferred/queued `onUpdateSave((prev) => ...)` never clobbers concurrent authoritative updates.
+ */
+export function applyPetItemChunkedToV2Save(
+  prev: V2SaveState,
+  petUid: string,
+  itemId: string,
+  requestedQty: number,
+  opts: {
+    evStat?: StatKey;
+    targetNature?: string;
+  } = {},
+): ChunkedPetItemApplyResult {
+  const item = ITEMS[itemId];
+  const initialPet = prev.party.find((p) => p.uid === petUid);
+  if (!item || !initialPet || requestedQty <= 0) {
+    return {
+      nextSave: prev,
+      totalUsed: 0,
+      startLevel: initialPet?.level ?? 1,
+      finalLevel: initialPet?.level ?? 1,
+      anyLevelUp: false,
+      lastError: '当前无法使用该道具。',
+    };
+  }
+  let curSave = prev;
+  let remaining = Math.max(1, Math.floor(requestedQty));
+  let totalUsed = 0;
+  const startLevel = initialPet.level;
+  let anyLevelUp = false;
+  let lastError = '';
+
+  while (remaining > 0) {
+    const chunk = item.expAmount ? Math.min(remaining, 20) : 1;
+    const beforeOwned = curSave.items[itemId] ?? 0;
+    const res = applyPetItemToV2Save(curSave, petUid, itemId, {
+      qty: chunk,
+      evStat: opts.evStat,
+      targetNature: opts.targetNature,
+    });
+    if (!res.ok) {
+      lastError = res.message;
+      break;
+    }
+    const afterOwned = res.nextSave.items[itemId] ?? 0;
+    const consumed = Math.max(1, beforeOwned - afterOwned);
+    curSave = res.nextSave;
+    totalUsed += consumed;
+    remaining -= consumed;
+    if (res.levelUpGain) anyLevelUp = true;
+    const updatedPet = curSave.party.find((p) => p.uid === petUid);
+    if (!updatedPet || (item.expAmount && updatedPet.level >= MAX_LEVEL)) break;
+    if (item.ivBoost && isMaxIvs(updatedPet.ivs)) break;
+  }
+
+  const finalPet = curSave.party.find((p) => p.uid === petUid);
+  return {
+    nextSave: totalUsed > 0 ? curSave : prev,
+    totalUsed,
+    startLevel,
+    finalLevel: finalPet?.level ?? startLevel,
+    anyLevelUp,
+    lastError,
+  };
+}
+
 export function evolvePetInV2Save(
   prev: V2SaveState,
   petUid: string,

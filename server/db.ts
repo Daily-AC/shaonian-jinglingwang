@@ -634,9 +634,18 @@ function upsertLeaderboardScoreInDb(
   save: SaveSlot,
   updatedAtIso: string,
   maxDirtySeq?: number,
+  opts?: { forceVersionSync?: boolean },
 ): void {
   if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) return;
   const metrics = extractTrainerMetrics(save, fallbackDisplayName);
+  const monotonicWhere = opts?.forceVersionSync
+    ? ''
+    : `
+      WHERE excluded.save_version > leaderboard_scores.save_version
+         OR (
+           excluded.save_version = leaderboard_scores.save_version
+           AND excluded.formula_version >= leaderboard_scores.formula_version
+         )`;
   const upsertRes = rawDb
     .prepare(
       `
@@ -658,12 +667,7 @@ function upsertLeaderboardScoreInDb(
         dream_tower_floor = excluded.dream_tower_floor,
         honor_points = excluded.honor_points,
         honor_level = excluded.honor_level,
-        updated_at = excluded.updated_at
-      WHERE excluded.save_version > leaderboard_scores.save_version
-         OR (
-           excluded.save_version = leaderboard_scores.save_version
-           AND excluded.formula_version >= leaderboard_scores.formula_version
-         )
+        updated_at = excluded.updated_at${monotonicWhere}
     `,
     )
     .run(
@@ -1732,6 +1736,7 @@ export class AppDatabase {
             parsed,
             fresh.updated_at,
             fresh.dirty_seq ?? undefined,
+            { forceVersionSync: true },
           );
         }
         this.db.exec('COMMIT');
@@ -2574,9 +2579,10 @@ export class AppDatabase {
         };
       }
 
-      // Protect server-owned authoritative fields (`windchimeFestival`, `v4.rift.claimedMask`, `v4.qol.camp.lastClaimAt`).
+      // Protect server-owned authoritative fields (`windchimeFestival`, `v4.rift.claimedMask`, `v4.qol.camp.lastClaimAt`, stored starter UID) + pet invariants.
       const enforced = enforceServerOwnedFields(save, stored);
-      const payload = enforced.save;
+      const sanitized = sanitizePetInvariants(enforced.save);
+      const payload = sanitized.save;
       const payloadJson = JSON.stringify(payload);
       const nextVersion = (existing?.version ?? retired) + 1;
       const nextRowRev = (existing?.row_rev ?? 0) + 1;

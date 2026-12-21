@@ -141,6 +141,18 @@ export function IslandHost(
       open(null);
     }
   };
+  const handleRunActiveChange = useCallback((active: boolean) => {
+    setDreamRunActive(active);
+    if (active) {
+      dreamCommittedRef.current = true;
+      return;
+    }
+    if (!processing.current) {
+      dreamCommittedRef.current = false;
+      dreamLockedNowRef.current = null;
+      setDreamLockedNow(null);
+    }
+  }, []);
   useV2FocusTrap(root, !!mode);
   useV2EscapeHatch('tour', !!mode, close, 80);
   useEffect(() => {
@@ -273,18 +285,6 @@ export function IslandHost(
         : undefined,
     );
   };
-  const handleRunActiveChange = useCallback((active: boolean) => {
-    setDreamRunActive(active);
-    if (active) {
-      dreamCommittedRef.current = true;
-      return;
-    }
-    if (!processing.current) {
-      dreamCommittedRef.current = false;
-      dreamLockedNowRef.current = null;
-      setDreamLockedNow(null);
-    }
-  }, []);
   const panel: TourPanel = {
     save,
     now: effectiveNow,

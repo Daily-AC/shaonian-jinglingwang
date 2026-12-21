@@ -53,6 +53,7 @@ import {
   SculptedRibbon,
 } from '../postbattle/OpticalSprite.tsx';
 import {
+  applyPetItemChunkedToV2Save,
   applyPetItemToV2Save,
   cloneV2Save,
   computeMaxUsableQty,
@@ -649,9 +650,11 @@ export const PartyV2: React.FC<PartyV2Props> = ({
       }
       return;
     }
+    const targetUid = selected.uid;
     onUpdateSave((prev) => {
+      if (!prev.party.some((p) => p.uid === targetUid)) return prev;
       const next = cloneV2Save(prev);
-      next.followUid = selected.uid;
+      next.followUid = targetUid;
       return next;
     });
     audio.playSfx('buff');
@@ -662,9 +665,10 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const handleToggleStage = () => {
     if (!hasEarlierStage) return;
     const nextToBaby = !isShowingBaby;
+    const targetUid = selected.uid;
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
-      const t = next.party.find((p) => p.uid === selected.uid);
+      const t = next.party.find((p) => p.uid === targetUid);
       if (!t) return prev;
       toggleDisplayStage(t);
       return next;
@@ -679,16 +683,21 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   };
 
   const handleEvolve = () => {
-    const res = evolvePetInV2Save(save, selected.uid);
-    if (!res.ok) {
+    const targetUid = selected.uid;
+    const preview = evolvePetInV2Save(save, targetUid);
+    if (!preview.ok) {
       audio.playSfx('errorBuzz');
-      onToast(res.message);
+      onToast(preview.message);
       return;
     }
-    onUpdateSave(() => res.nextSave);
+    // Always re-apply strictly on latest `prev` so deferred replay never clobbers authoritative fields (pearls/items).
+    onUpdateSave((prev) => {
+      const applied = evolvePetInV2Save(prev, targetUid);
+      return applied.ok ? applied.nextSave : prev;
+    });
     audio.playSfx('evolve');
-    popBadge(`进化为 ${res.nextName ?? ''}！`);
-    onToast(res.message);
+    popBadge(`进化为 ${preview.nextName ?? ''}！`);
+    onToast(preview.message);
   };
 
   const handleQuickDeposit = () => {
@@ -796,6 +805,10 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 
   const handleUseSelectedItem = () => {
     if (!activeItem) return;
+    const targetUid = selected.uid;
+    const itemId = activeItem.id;
+    const chosenEvStat = evStat;
+    const chosenTargetNature = effectiveTargetNature;
     const requested = Math.max(1, Math.min(clampedQty, Math.max(1, activeItemMaxQty)));
 
     // Support uncapped donuts (#36) and multi-stone IV boost cleanly via chunked canonical calls
@@ -804,63 +817,50 @@ export const PartyV2: React.FC<PartyV2Props> = ({
       (Boolean(activeItem.ivBoost) && requested > 1);
 
     if (!needsChunkLoop) {
-      const res = applyPetItemToV2Save(save, selected.uid, activeItem.id, {
+      const preview = applyPetItemToV2Save(save, targetUid, itemId, {
         qty: requested,
-        evStat,
-        targetNature: effectiveTargetNature,
+        evStat: chosenEvStat,
+        targetNature: chosenTargetNature,
       });
-      if (!res.ok) {
+      if (!preview.ok) {
         audio.playSfx('errorBuzz');
-        onToast(res.message);
+        onToast(preview.message);
         return;
       }
-      onUpdateSave(() => res.nextSave);
-      audio.playSfx(res.shinyUnlocked ? 'evolve' : res.levelUpGain ? 'levelUp' : 'buff');
-      if (res.feedbackBadge) popBadge(res.feedbackBadge);
-      onToast(res.message);
+      // Strictly apply against live `prev` so deferred replay preserves concurrent authoritative receipts.
+      onUpdateSave((prev) => {
+        const applied = applyPetItemToV2Save(prev, targetUid, itemId, {
+          qty: requested,
+          evStat: chosenEvStat,
+          targetNature: chosenTargetNature,
+        });
+        return applied.ok ? applied.nextSave : prev;
+      });
+      audio.playSfx(preview.shinyUnlocked ? 'evolve' : preview.levelUpGain ? 'levelUp' : 'buff');
+      if (preview.feedbackBadge) popBadge(preview.feedbackBadge);
+      onToast(preview.message);
       commitQty(1);
       return;
     }
 
-    let curSave = save;
-    let remaining = requested;
-    let totalUsed = 0;
-    const startLevel = selected.level;
-    let anyLevelUp = false;
-    let lastError = '';
-
-    while (remaining > 0) {
-      const chunk = activeItem.expAmount ? Math.min(remaining, 20) : 1;
-      const beforeOwned = curSave.items[activeItem.id] ?? 0;
-      const res = applyPetItemToV2Save(curSave, selected.uid, activeItem.id, {
-        qty: chunk,
-        evStat,
-        targetNature: effectiveTargetNature,
-      });
-      if (!res.ok) {
-        lastError = res.message;
-        break;
-      }
-      const afterOwned = res.nextSave.items[activeItem.id] ?? 0;
-      const consumed = Math.max(1, beforeOwned - afterOwned);
-      curSave = res.nextSave;
-      totalUsed += consumed;
-      remaining -= consumed;
-      if (res.levelUpGain) anyLevelUp = true;
-      const updatedPet = curSave.party.find((p) => p.uid === selected.uid);
-      if (!updatedPet || (activeItem.expAmount && updatedPet.level >= MAX_LEVEL)) break;
-      if (activeItem.ivBoost && isMaxIvs(updatedPet.ivs)) break;
-    }
-
-    if (totalUsed <= 0) {
+    const previewChunk = applyPetItemChunkedToV2Save(save, targetUid, itemId, requested, {
+      evStat: chosenEvStat,
+      targetNature: chosenTargetNature,
+    });
+    if (previewChunk.totalUsed <= 0) {
       audio.playSfx('errorBuzz');
-      onToast(lastError || '当前无法使用该道具。');
+      onToast(previewChunk.lastError || '当前无法使用该道具。');
       return;
     }
 
-    const finalPet = curSave.party.find((p) => p.uid === selected.uid);
-    const finalLevel = finalPet?.level ?? startLevel;
-    onUpdateSave(() => curSave);
+    const { totalUsed, startLevel, finalLevel, anyLevelUp } = previewChunk;
+    onUpdateSave((prev) => {
+      const applied = applyPetItemChunkedToV2Save(prev, targetUid, itemId, requested, {
+        evStat: chosenEvStat,
+        targetNature: chosenTargetNature,
+      });
+      return applied.totalUsed > 0 ? applied.nextSave : prev;
+    });
     audio.playSfx(anyLevelUp ? 'levelUp' : 'buff');
 
     if (activeItem.expAmount) {

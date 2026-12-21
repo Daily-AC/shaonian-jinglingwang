@@ -5,6 +5,7 @@
 
 import { FESTIVAL_FLAG } from '../festival.ts';
 import type { AuthoritativeOverrides } from '../protocol.ts';
+import { SPECIES } from '../../src/data/sprites.ts';
 import type {
   EggInstance,
   FarmPlotState,
@@ -2091,26 +2092,40 @@ export function computeRoleFingerprintHex(quwanId: string, createdAt: string): s
 
 // ==================== Domain Sanitization & Server-Owned Field Guards ====================
 
+function pickCanonicalStarterLoc(
+  party: readonly SpriteInstance[],
+  storage: readonly SpriteInstance[],
+  starterId?: string | null,
+): { pool: 'party' | 'storage'; idx: number; uid: string } | null {
+  const starterLocs: Array<{ pool: 'party' | 'storage'; idx: number; pet: SpriteInstance }> = [];
+  for (let i = 0; i < party.length; i++) {
+    const pet = party[i];
+    if (pet?.isStarter) starterLocs.push({ pool: 'party', idx: i, pet });
+  }
+  for (let i = 0; i < storage.length; i++) {
+    const pet = storage[i];
+    if (pet?.isStarter) starterLocs.push({ pool: 'storage', idx: i, pet });
+  }
+  if (starterLocs.length === 0) return null;
+  let keep = starterLocs[0]!;
+  if (starterLocs.length > 1 && typeof starterId === 'string' && starterId.length > 0) {
+    const starterBase = SPECIES[starterId]?.baseStageId ?? starterId;
+    const matched = starterLocs.find(({ pet }) => {
+      const baseId = SPECIES[pet.speciesId]?.baseStageId ?? pet.speciesId;
+      return baseId === starterBase;
+    });
+    if (matched) keep = matched;
+  }
+  return { pool: keep.pool, idx: keep.idx, uid: keep.pet.uid };
+}
+
 export function sanitizePetInvariants(save: SaveSlot): { save: SaveSlot; changed: boolean } {
   let changed = false;
 
   // Preserve a single unique starter (`isStarter: true`) across party + storage combined
-  // so depositing a starter into storage never strips its permanent release protection.
-  const starterLocs: Array<{ pool: 'party' | 'storage'; idx: number }> = [];
-  for (let i = 0; i < save.party.length; i++) {
-    if (save.party[i]?.isStarter) starterLocs.push({ pool: 'party', idx: i });
-  }
-  for (let i = 0; i < save.storage.length; i++) {
-    if (save.storage[i]?.isStarter) starterLocs.push({ pool: 'storage', idx: i });
-  }
-  let keep: { pool: 'party' | 'storage'; idx: number } | null = starterLocs[0] ?? null;
-  if (starterLocs.length > 1 && save.starterId) {
-    const exact = starterLocs.find((loc) => {
-      const pet = loc.pool === 'party' ? save.party[loc.idx] : save.storage[loc.idx];
-      return pet?.speciesId === save.starterId;
-    });
-    if (exact) keep = exact;
-  }
+  // using the exact same `starterId` base-stage priority as `sanitizeStarterFlags` so depositing
+  // or evolving a starter never strips its permanent release protection.
+  const keep = pickCanonicalStarterLoc(save.party, save.storage, save.starterId);
 
   const nextStorage = save.storage.map((pet, idx) => {
     let p = pet;
@@ -2172,6 +2187,46 @@ export function enforceServerOwnedFields(
     }
     next = { ...next, flags };
     restored = true;
+  }
+
+  // Server-authoritative starter identity guard:
+  // If the stored cloud save already has an `isStarter: true` pet (in party OR storage) and that
+  // exact UID still exists in the candidate save, never allow a stale/legacy client PUT/PATCH to
+  // strip its `isStarter` flag or reassign `isStarter` to another pet.
+  if (stored && Array.isArray(stored.party) && Array.isArray(stored.storage)) {
+    const storedStarter = pickCanonicalStarterLoc(stored.party, stored.storage, stored.starterId);
+    if (storedStarter && Array.isArray(next.party) && Array.isArray(next.storage)) {
+      const targetUid = storedStarter.uid;
+      const existsInCandidate =
+        next.party.some((p) => p?.uid === targetUid) ||
+        next.storage.some((p) => p?.uid === targetUid);
+      if (existsInCandidate) {
+        const needsStarterRestore =
+          next.party.some((p) => (p?.uid === targetUid ? !p.isStarter : Boolean(p?.isStarter))) ||
+          next.storage.some((p) => (p?.uid === targetUid ? !p.isStarter : Boolean(p?.isStarter)));
+        if (needsStarterRestore) {
+          const fixList = (list: SpriteInstance[]) =>
+            list.map((p) => {
+              if (!p) return p;
+              if (p.uid === targetUid) {
+                return p.isStarter ? p : { ...p, isStarter: true };
+              }
+              if (p.isStarter) {
+                const { isStarter: _drop, ...rest } = p;
+                return rest as SpriteInstance;
+              }
+              return p;
+            });
+          next = {
+            ...next,
+            party: fixList(next.party),
+            storage: fixList(next.storage),
+          };
+          overrides.starterUid = targetUid;
+          restored = true;
+        }
+      }
+    }
   }
 
   if (isPlainObject(next.v4)) {
@@ -2335,6 +2390,26 @@ export function applyAuthoritativeOverrides(
       flags[FESTIVAL_FLAG] = overrides.windchimeFestival;
     }
     next = { ...next, flags };
+  }
+
+  if (typeof overrides.starterUid === 'string' && overrides.starterUid.length > 0) {
+    const targetUid = overrides.starterUid;
+    const hasTarget =
+      next.party.some((p) => p?.uid === targetUid) ||
+      next.storage.some((p) => p?.uid === targetUid);
+    if (hasTarget) {
+      const fixList = (list: SpriteInstance[]) =>
+        list.map((p) => {
+          if (!p) return p;
+          if (p.uid === targetUid) return p.isStarter ? p : { ...p, isStarter: true };
+          if (p.isStarter) {
+            const { isStarter: _drop, ...rest } = p;
+            return rest as SpriteInstance;
+          }
+          return p;
+        });
+      next = { ...next, party: fixList(next.party), storage: fixList(next.storage) };
+    }
   }
 
   if (next.v4 && overrides.island !== undefined) {

@@ -1863,30 +1863,48 @@ export class SaveSyncManager {
 }
 
 export interface DeferredSaveUpdater {
+  epoch: number;
+  slotIndex: 0 | 1 | 2;
+  createdAt: string;
   updater: (prev: SaveSlot) => SaveSlot;
   opts?: { lazy?: boolean };
+}
+
+export interface DeferredDrainGuard {
+  epoch: number;
+  slotIndex: 0 | 1 | 2;
+  createdAt?: string;
 }
 
 /**
  * Replays local `updateSave` mutations that arrived while an authoritative server action was in flight
  * on top of the adopted authoritative save so neither the server mutation nor local writes are lost.
+ * When `guard` is provided, entries from any other character/slot/epoch are strictly discarded so
+ * switching roles can never replay Character A's deferred queue onto Character B.
  */
 export function drainDeferredSaveUpdaters(
   base: SaveSlot,
   queued: readonly DeferredSaveUpdater[],
-): { next: SaveSlot; changed: boolean; lazy: boolean } {
+  guard?: DeferredDrainGuard,
+): { next: SaveSlot; changed: boolean; lazy: boolean; appliedCount: number } {
   let cur = base;
   let changed = false;
   let allLazy = true;
+  let appliedCount = 0;
   for (const item of queued) {
+    if (guard) {
+      if (item.epoch !== guard.epoch || item.slotIndex !== guard.slotIndex) continue;
+      if (guard.createdAt && item.createdAt !== guard.createdAt) continue;
+    }
     const out = item.updater(cur);
     if (out !== cur) {
       cur = out;
       changed = true;
+      appliedCount += 1;
       if (!item.opts?.lazy) {
         allLazy = false;
       }
     }
   }
-  return { next: cur, changed, lazy: allLazy };
+  return { next: cur, changed, lazy: allLazy, appliedCount };
 }

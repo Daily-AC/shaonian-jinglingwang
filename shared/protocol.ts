@@ -123,6 +123,8 @@ export const CONTENT_TYPE_DELTA_BIN = 'application/vnd.snjlw.delta+bin';
 export interface AuthoritativeOverrides {
   windchimeFestival?: string | boolean | number | null;
   island?: V4SaveExtension['island'] | null;
+  /** Server-preserved starter pet UID when a legacy client strips `isStarter` from a stored starter */
+  starterUid?: string;
   v4RiftClaimedMask?: number;
   v4QolCampLastClaimAt?: number;
   /** Full restored subtrees when client submitted missing/partial v4/rift/qol/camp structures */

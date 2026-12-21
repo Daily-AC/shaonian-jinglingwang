@@ -81,7 +81,13 @@ export function DreamPortal({
               tone='gold'
               size='sm'
               label={!open ? '查看解锁路线' : remaining > 0 ? '直达' + target.name : '前往' + target.name}
-              onClick={() => open ? travel(map) : onRoutes(isIsland(map) ? map : 'saifan')}
+              disabled={refilling}
+              dataAttrs={{ 'data-v2-dream-portal-travel': 'true' }}
+              onClick={() => {
+                if (refilling) return;
+                if (open) travel(map);
+                else onRoutes(isIsland(map) ? map : 'saifan');
+              }}
             />
             {open && remaining <= 0 && onRefillDream && (
               <ActionPlateButton
@@ -100,7 +106,15 @@ export function DreamPortal({
         <div>
           怀旧幻梦试炼（独立额度）<small>停住指针，收服精灵。无需环岛勋章。</small>
         </div>
-        <button type='button' className='flash-btn-secondary' onClick={onClassic}>进入怀旧试炼</button>
+        <button
+          type='button'
+          className='flash-btn-secondary'
+          disabled={refilling}
+          data-v2-dream-portal-classic='true'
+          onClick={() => { if (!refilling) onClassic(); }}
+        >
+          进入怀旧试炼
+        </button>
       </div>
     </section>
   );

@@ -45,6 +45,25 @@ const badDirectToast = [...appSrc.matchAll(/setToastMsg\(([^)]+)\)/g)]
 assert.deepEqual(badDirectToast, [], `Direct setToastMsg without timer found in App.tsx: ${badDirectToast.join(', ')}`);
 assert.ok(appSrc.includes('pageshow'), 'App.tsx must listen to pageshow for mobile foreground silent WS reconnect');
 
+// [Round 2 Blocker 2] Ensure ALL React Hooks in IslandHost appear strictly BEFORE the first `return` inside IslandHost
+const islandHostSrc = read('src/components/v2hosts/IslandHost.tsx');
+const hostBody = islandHostSrc.slice(islandHostSrc.indexOf('export function IslandHost'));
+const firstReturnIdx = hostBody.search(/\n\s+if\s*\([^)]*\)\s*\{?\s*\n?\s*return\b|\n\s+return\s/);
+assert.ok(firstReturnIdx > 0, 'Could not locate first return in IslandHost');
+const afterFirstReturn = hostBody.slice(firstReturnIdx);
+const hookAfterReturn = afterFirstReturn.match(/\b(useState|useRef|useEffect|useCallback|useMemo|useV2FocusTrap|useV2EscapeHatch)\s*\(/);
+assert.equal(hookAfterReturn, null, `React Hook called after early return in IslandHost.tsx: ${hookAfterReturn?.[0]}`);
+
+// [Round 2 Blocker 4] Ensure ZERO stale-closure `onUpdateSave(() =>` remain in src/v2/party/
+for (const rel of ['src/v2/party/PartyV2.tsx', 'src/v2/party/SpriteStorageV2.tsx', 'src/v2/party/SkillAwakenV2.tsx']) {
+  const src = read(rel);
+  assert.equal(/onUpdateSave\(\s*\(\s*\)\s*=>/.test(src), false, `Found stale-closure onUpdateSave(() => ...) in ${rel}`);
+}
+
+// [Round 2 Blocker 5] Ensure DreamPortal disables navigation buttons while refilling
+const dreamPortalSrc = read('src/v2/island/DreamPortal.tsx');
+assert.ok(dreamPortalSrc.includes('disabled={refilling}'), 'DreamPortal must disable travel/classic actions while refilling');
+
 // Ensure protected art assets were NOT touched
 const gitDiffNames = spawnSync('git', ['diff', '--name-only', 'main'], { cwd: ROOT, encoding: 'utf8' });
 assert.equal(gitDiffNames.status, 0);
@@ -89,14 +108,21 @@ import {
 } from './src/engine/multiplayer.ts';
 import { SaveSyncManager, drainDeferredSaveUpdaters } from './src/engine/saveSync.ts';
 import {
+  applyAuthoritativeOverrides,
   decodeSnapshot,
   encodeSnapshot,
   sanitizePetInvariants,
 } from './shared/saveCodec/codec.ts';
+import { encodeDelta } from './shared/saveCodec/delta.ts';
 import { ALL_TYPES } from './src/data/typeChart.ts';
 import { COMBO_BONUSES } from './src/data/world.ts';
 import { PLAYABLE_GYMS } from './src/data/world.ts';
-import { evaluateReleaseProtection } from './src/v2/runtime/v2SaveKernel.ts';
+import {
+  applyPetItemChunkedToV2Save,
+  applyPetItemToV2Save,
+  evaluateReleaseProtection,
+  evolvePetInV2Save,
+} from './src/v2/runtime/v2SaveKernel.ts';
 import { AppDatabase, LEADERBOARD_CP_FORMULA_VERSION, syncLeaderboardScoreRow } from './server/db.ts';
 import { QuotaStore } from './server/quota/store.ts';
 import { AuthoritativeActionsEngine, ActionError } from './server/actions/engine.ts';
@@ -565,16 +591,23 @@ assert.ok(tmpDir);
   sync.reset();
 
   // 2) Deferred local updaters queued while authoritative action is in flight replay cleanly onto serverReceipt
-  const drained = drainDeferredSaveUpdaters(serverReceipt, [
-    {
-      updater: (prev) => {
-        const next = structuredClone(prev);
-        const idx = next.party.findIndex((p) => p.uid === petToDeposit.uid);
-        if (idx >= 0) next.storage.unshift(...next.party.splice(idx, 1));
-        return next;
+  const drained = drainDeferredSaveUpdaters(
+    serverReceipt,
+    [
+      {
+        epoch: 1,
+        slotIndex: 0,
+        createdAt: base.createdAt,
+        updater: (prev) => {
+          const next = structuredClone(prev);
+          const idx = next.party.findIndex((p) => p.uid === petToDeposit.uid);
+          if (idx >= 0) next.storage.unshift(...next.party.splice(idx, 1));
+          return next;
+        },
       },
-    },
-  ]);
+    ],
+    { epoch: 1, slotIndex: 0, createdAt: base.createdAt },
+  );
   assert.equal(drained.changed, true);
   assert.equal(drained.next.v4?.island?.dreamBonus, 1, 'Authoritative dreamBonus preserved');
   assert.ok(drained.next.storage.some((p) => p.uid === petToDeposit.uid), 'Deposited pet preserved');
@@ -957,6 +990,282 @@ assert.ok(tmpDir);
   assert.equal(client.getSnapshot().serverUpdating, false, 'serverUpdating must clear after fallback timeout');
   client.disconnect();
   console.log('PASS [Suggestion 9] MultiplayerClient dedupes rapid reconnect & expires serverUpdating safely');
+}
+
+// --- Test Q: [Round 2 Blocker 1] Legacy client PUT/Binary/Delta stripping stored starter + dual-starter baseStageId priority ---
+{
+  const dbPath = path.join(tmpDir, 'r2-blocker1.sqlite');
+  const appDb = new AppDatabase(dbPath);
+  const reg = appDb.createUser({ username: 'r2b1_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const lv100Starter = createSpriteInstance('huobaotu', 100, {
+    isStarter: true,
+    isShiny: true,
+    crownTarget: 5,
+    nickname: '满级老主宠',
+  });
+  const nonStarter = createSpriteInstance('kelebing', 50, { isStarter: false, crownTarget: 4 });
+  const base = ensureV3State(createDemoMemorySave(0));
+  delete base.isDemoMemory;
+  base.starterId = 'huoxintu';
+  base.party = [nonStarter];
+  base.storage = [lv100Starter];
+
+  // 1) Dual-starter conflict: party has non-starter flagged isStarter, storage has evolved true starter
+  const dualConflict = structuredClone(base);
+  dualConflict.party[0].isStarter = true;
+  dualConflict.storage[0].isStarter = true;
+  const sanCodec = sanitizePetInvariants(dualConflict);
+  assert.equal(sanCodec.save.party[0].isStarter, undefined, 'codec must strip non-starter in party when storage holds true starter');
+  assert.equal(sanCodec.save.storage[0].isStarter, true, 'codec must preserve evolved true starter in storage by baseStageId');
+
+  // Seed cloud save with stored Lv.100 starter
+  const seeded = appDb.upsertSaveSlot(user.id, 0, base, 0);
+  assert.equal(seeded.ok, true);
+  let ver = seeded.version;
+
+  // 2) Legacy client JSON PUT strips isStarter from storage[0]
+  const legacyJson = structuredClone(base);
+  delete legacyJson.storage[0].isStarter;
+  legacyJson.pos = { x: legacyJson.pos.x + 12, y: legacyJson.pos.y };
+  const putRes = appDb.upsertSaveSlot(user.id, 0, legacyJson, ver);
+  assert.equal(putRes.ok, true);
+  assert.equal(putRes.serverOwnedRestored, true);
+  assert.equal(putRes.authoritativeOverrides?.starterUid, lv100Starter.uid);
+  const afterJson = appDb.getSaveSlot(user.id, 0);
+  assert.equal(afterJson?.save.storage[0].isStarter, true, 'JSON PUT must restore stripped stored starter isStarter');
+  assert.equal(evaluateReleaseProtection(afterJson.save.storage[0]).unlockable, false);
+  ver = putRes.version;
+
+  // 3) Legacy client Binary PUT strips isStarter from storage[0]
+  const legacyBin = structuredClone(afterJson.save);
+  delete legacyBin.storage[0].isStarter;
+  legacyBin.pos = { x: legacyBin.pos.x + 12, y: legacyBin.pos.y };
+  const binRes = appDb.putBinarySnapshot(user.id, 0, encodeSnapshot(legacyBin).frame, {
+    expectedVersion: ver,
+    clientWriteId: 'legacy-bin-1',
+  });
+  assert.equal(binRes.ok, true);
+  assert.equal(binRes.serverOwnedRestored, true);
+  assert.equal(binRes.authoritativeOverrides?.starterUid, lv100Starter.uid);
+  const afterBin = appDb.getSaveSlot(user.id, 0);
+  assert.equal(afterBin?.save.storage[0].isStarter, true, 'Binary PUT must restore stripped stored starter isStarter');
+  ver = binRes.version;
+
+  // 4) Legacy client Delta PATCH walks 1 step and strips isStarter from storage[0]
+  const cloudBase = afterBin.save;
+  const baseEnc = encodeSnapshot(cloudBase);
+  const legacyDeltaTarget = structuredClone(cloudBase);
+  delete legacyDeltaTarget.storage[0].isStarter;
+  legacyDeltaTarget.pos = { x: legacyDeltaTarget.pos.x + 16, y: legacyDeltaTarget.pos.y };
+  const deltaFrame = encodeDelta(cloudBase, legacyDeltaTarget, {
+    expectedVersion: ver,
+    baseHashBytes: baseEnc.stateHashBytes,
+  }).frame;
+  const patchRes = appDb.applyBinaryDelta(user.id, 0, deltaFrame);
+  assert.equal(patchRes.ok, true);
+  assert.equal(patchRes.serverOwnedRestored, true);
+  assert.equal(patchRes.authoritativeOverrides?.starterUid, lv100Starter.uid);
+  const afterPatch = appDb.getSaveSlot(user.id, 0);
+  assert.equal(afterPatch?.save.storage[0].isStarter, true, 'Delta PATCH must restore stripped stored starter isStarter');
+
+  // 5) Client applyAuthoritativeOverrides restores isStarter on client copy
+  const fixedClient = applyAuthoritativeOverrides(legacyDeltaTarget, patchRes.authoritativeOverrides);
+  assert.equal(fixedClient.storage[0].isStarter, true, 'Client applyAuthoritativeOverrides must restore starterUid');
+  appDb.close();
+  console.log('PASS [Round 2 Blocker 1] legacy JSON/Binary/Delta writes cannot strip stored starter + baseStageId priority');
+}
+
+// --- Test S: [Round 2 Blocker 3] Cross-slot / cross-epoch deferred updater isolation ---
+{
+  const charA = ensureV3State(createDemoMemorySave(0));
+  charA.slotIndex = 0;
+  charA.createdAt = '2026-01-01T00:00:00.000Z';
+  charA.pearls = 1000;
+
+  const charB = ensureV3State(createDemoMemorySave(1));
+  charB.slotIndex = 1;
+  charB.createdAt = '2026-02-01T00:00:00.000Z';
+  charB.pearls = 5000;
+
+  // Character A queued a local write during runCredit (+30 pearls)
+  const queuedFromA = [
+    {
+      epoch: 10,
+      slotIndex: 0,
+      createdAt: charA.createdAt,
+      updater: (prev) => ({ ...prev, mapId: 'shanbei' }),
+    },
+  ];
+
+  // Switch to Character B (epoch 11, slot 1) after B's shop purchase (-200 pearls -> 4800):
+  // Guard MUST discard A's queued entries and never pollute B!
+  const charBAfterShop = { ...charB, pearls: 4800 };
+  const drainOnB = drainDeferredSaveUpdaters(charBAfterShop, queuedFromA, {
+    epoch: 11,
+    slotIndex: 1,
+    createdAt: charB.createdAt,
+  });
+  assert.equal(drainOnB.appliedCount, 0);
+  assert.equal(drainOnB.changed, false);
+  assert.equal(drainOnB.next.slotIndex, 1);
+  assert.equal(drainOnB.next.pearls, 4800);
+  assert.equal(drainOnB.next.mapId, charB.mapId);
+
+  // Staying on Character A after runCredit (+30 pearls -> 1030):
+  // Guard DOES apply A's entry cleanly onto A's credited save (preserving +30 pearls!)
+  const charACredited = { ...charA, pearls: 1030 };
+  const drainOnA = drainDeferredSaveUpdaters(charACredited, queuedFromA, {
+    epoch: 10,
+    slotIndex: 0,
+    createdAt: charA.createdAt,
+  });
+  assert.equal(drainOnA.appliedCount, 1);
+  assert.equal(drainOnA.next.pearls, 1030, 'Character A 30-pearl credit preserved');
+  assert.equal(drainOnA.next.mapId, 'shanbei', 'Character A local move preserved');
+  console.log('PASS [Round 2 Blocker 3] deferred updaters strictly isolated by (epoch, slotIndex, createdAt)');
+}
+
+// --- Test T: [Round 2 Blocker 4] PartyV2 evolve/item updaters run on latest prev and preserve shop receipt ---
+{
+  const initial = ensureV3State(createDemoMemorySave(0));
+  initial.pearls = 120000;
+  initial.items = { ...initial.items, ball_normal: 25, donut_mid: 25 };
+  const evolvable = createSpriteInstance('huoxintu', 18, { isStarter: false, crownTarget: 3 });
+  initial.party = [evolvable, ...initial.party.slice(1)];
+
+  // Authoritative shop purchase (-200 pearls -> 119800, +1 ball_normal -> 26) resolves while PartyV2 actions were queued:
+  const afterShop = structuredClone(initial);
+  afterShop.pearls = 119800;
+  afterShop.items.ball_normal = 26;
+
+  // Replay PartyV2's prev-based evolve + single item + chunked item updaters onto afterShop
+  const queued = [
+    {
+      epoch: 3,
+      slotIndex: 0,
+      createdAt: initial.createdAt,
+      updater: (prev) => {
+        const applied = evolvePetInV2Save(prev, evolvable.uid);
+        return applied.ok ? applied.nextSave : prev;
+      },
+    },
+    {
+      epoch: 3,
+      slotIndex: 0,
+      createdAt: initial.createdAt,
+      updater: (prev) => {
+        const applied = applyPetItemToV2Save(prev, evolvable.uid, 'donut_mid', { qty: 1 });
+        return applied.ok ? applied.nextSave : prev;
+      },
+    },
+    {
+      epoch: 3,
+      slotIndex: 0,
+      createdAt: initial.createdAt,
+      updater: (prev) => {
+        const applied = applyPetItemChunkedToV2Save(prev, evolvable.uid, 'donut_mid', 22);
+        return applied.totalUsed > 0 ? applied.nextSave : prev;
+      },
+    },
+  ];
+
+  const drained = drainDeferredSaveUpdaters(afterShop, queued, {
+    epoch: 3,
+    slotIndex: 0,
+    createdAt: initial.createdAt,
+  });
+  assert.equal(drained.next.pearls, 119800, 'Authoritative 119800 pearls MUST NOT revert to 120000');
+  assert.equal(drained.next.items.ball_normal, 26, 'Authoritative 26 pokeballs MUST NOT revert to 25');
+  const finalPet = drained.next.party.find((p) => p.uid === evolvable.uid);
+  assert.equal(finalPet?.speciesId, 'huoweitu', 'Evolution must apply cleanly on top of shop receipt');
+  assert.ok((finalPet?.level ?? 0) > 18, 'Donut EXP must apply cleanly on top of shop receipt');
+  console.log('PASS [Round 2 Blocker 4] PartyV2 evolve/item/chunked updaters preserve concurrent shop pearls & items');
+}
+
+// --- Test V: [Round 2 Suggestion 6] AudioEngine unlock() + same-URL switch clears htmlPlayPending ---
+{
+  let rejectInitial;
+  let resolveUnlock;
+  let plays = 0;
+  class UnlockSameUrlMockAudio {
+    constructor(src) {
+      this.src = src;
+      this.loop = false;
+      this.preload = '';
+      this.volume = 0;
+      this.paused = true;
+      this.error = null;
+      this.readyState = 1;
+      this.currentTime = 0;
+      this.onerror = null;
+    }
+    addEventListener() {}
+    removeAttribute() {}
+    load() {}
+    pause() { this.paused = true; }
+    play() {
+      plays += 1;
+      this.paused = false;
+      if (plays === 1) return new Promise((_r, rej) => { rejectInitial = rej; });
+      return new Promise((res) => { resolveUnlock = res; });
+    }
+  }
+  globalThis.window = { location: { protocol: 'http:' } };
+  globalThis.Audio = UnlockSameUrlMockAudio;
+
+  audio.stopBgm(0);
+  audio.playBgm('town', 0);
+  const blockErr = new Error('Autoplay blocked');
+  blockErr.name = 'NotAllowedError';
+  rejectInitial(blockErr);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(audio.needsGestureUnlock(), true);
+
+  // User gesture triggers unlock() -> play() pending; before it settles, same-URL scene switches to 'route'
+  audio.unlock();
+  assert.equal(audio.needsGestureUnlock(), true);
+  audio.playBgm('route', 0);
+  resolveUnlock();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(audio.needsGestureUnlock(), false, 'unlock() followed by same-URL switch must clear htmlPlayPending');
+  audio.stopBgm(0);
+  delete globalThis.window;
+  delete globalThis.Audio;
+  console.log('PASS [Round 2 Suggestion 6] AudioEngine unlock() + same-URL switch clears htmlPlayPending');
+}
+
+// --- Test W: [Round 2 Suggestion 7] Ops rollback to lower saves.version force-synced by backfillLeaderboardScores ---
+{
+  const dbPath = path.join(tmpDir, 'r2-suggestion7.sqlite');
+  let appDb = new AppDatabase(dbPath);
+  const reg = appDb.createUser({ username: 'r2s7_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const realSave = ensureV3State(createDemoMemorySave(0));
+  const realCp = calcTrainerCp(realSave);
+  const seeded = appDb.upsertSaveSlot(user.id, 0, realSave, 0);
+  assert.equal(seeded.ok, true);
+  appDb.close();
+
+  // Simulate ops restoring saves to lower version (1) while leaderboard_scores still holds higher save_version (10) & inflated CP
+  const raw = new DatabaseSync(dbPath);
+  raw.prepare('UPDATE leaderboard_scores SET save_version = 10, total_power = 999999 WHERE user_id = ? AND slot_index = 0')
+    .run(user.id);
+  raw.close();
+
+  appDb = new AppDatabase(dbPath);
+  const row = appDb.getRawDb()
+    .prepare('SELECT save_version, formula_version, total_power FROM leaderboard_scores WHERE user_id = ? AND slot_index = 0')
+    .get(user.id);
+  assert.equal(row.save_version, seeded.version, 'Backfill must force-sync downgraded ops-restored saves.version');
+  assert.equal(row.formula_version, LEADERBOARD_CP_FORMULA_VERSION);
+  assert.equal(row.total_power, realCp, 'Backfill must clear inflated orphan score after ops restore');
+  appDb.close();
+  console.log('PASS [Round 2 Suggestion 7] backfillLeaderboardScores force-syncs ops-restored lower saves.version');
 }
 `;
 
