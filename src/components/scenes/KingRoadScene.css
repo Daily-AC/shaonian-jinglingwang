@@ -1,0 +1,192 @@
+/* Both paintings use the same album, gold lettering and back-button coordinates. */
+@font-face {
+  font-family: TrailBold;
+  src: local("PingFangSC-Semibold");
+  font-weight: 900;
+}
+.trail-scene {
+  position: absolute;
+  inset: 0;
+  font: 900 22px/1 TrailBold, "PingFang SC", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-font-smoothing: antialiased;
+  --trail-lift: drop-shadow(0 3px 1px #552409bb) drop-shadow(1px 5px 4px #3f1a0b86);
+}
+.trail-scene .trail-book {
+  position: absolute;
+  z-index: 1;
+  left: 95.5px;
+  top: 17px;
+  width: 169px;
+  height: 64px;
+  padding-left: 1.5px;
+  justify-content: flex-start;
+  gap: 7.5px;
+  color: #fff5c7;
+  -webkit-text-stroke: 4.5px #180f36;
+  text-shadow: 0 2px #180f36, 0 3px 5px #2b0b0866;
+}
+.trail-book img { width: 63px; height: 47px; filter: var(--trail-lift); }
+.trail-book::before, .trail-scene h2::before, .kr-medal::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.trail-book::before { inset: -41% -20%; background: radial-gradient(closest-side,#0e153aba,transparent); }
+.trail-scene h2 {
+  position: absolute;
+  z-index: 1;
+  left: 436px;
+  top: 60px;
+  translate: -50% -50%;
+  margin: 0;
+  font: 900 48px/1 var(--sc-serif);
+  letter-spacing: 1px;
+  color: #fff5bd;
+  --ink: #391537;
+  -webkit-text-stroke: 6px var(--ink);
+  text-shadow: 0 4px var(--ink), 0 5px 5px #2b0b0866;
+  pointer-events: none;
+}
+.trail-scene h2::before { inset: -65% -25%; background: radial-gradient(closest-side, var(--aura,#3915377f),transparent); }
+.trail-scene h2 svg:first-child { left: -6.8%; top: 36%; }
+.trail-scene h2 svg:nth-child(2) { left: 99.4%; top: 7%; }
+.trail-scene h2 svg:last-child { left: 105%; top: 34%; }
+[data-scene]:has(.trail-scene) > button:focus-visible { border-radius: 50%; }
+.trail-scene [data-plate] {
+  width: 360px;
+  height: 95px;
+  left: 50%;
+  top: 652px;
+  translate: -50% -50%;
+  font-size: 34px;
+  -webkit-text-stroke: 4.6px #692409;
+  text-shadow: 0 3px #692409, 0 4px 5px #2b0b0866;
+}
+.kr-path, .kr-landscape, .kr-light, .kr-arch { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kr-path .kr-landscape { display: none; }
+.kr-path .kr-gate { position: absolute; isolation: isolate; scale: none; }
+.kr-path .kr-gate:enabled:is(:hover,:active) { scale: none; }
+.kr-gate[data-round="0"] {
+  left: 17%; top: 42.5%; width: 8.4%; height: 32.5%;
+  --w: 172px; --h: 45px; --y: -31px; --size: 21px; --medal: 77px;
+}
+.kr-gate[data-round="1"] {
+  left: 45.94%; top: 28.9%; width: 8.9%; height: 25%;
+  --w: 202px; --h: 51px; --y: -32px; --size: 25px; --medal: 68px;
+}
+.kr-gate[data-round="2"] {
+  left: 70.32%; top: 30.3%; width: 5.05%; height: 11.65%;
+  --w: 148px; --h: 43px; --y: -13px; --size: 21px; --medal: 49px;
+}
+.kr-gate[data-round="3"] {
+  left: 83.95%; top: 24.25%; width: 4%; height: 8.1%;
+  --w: 118px; --h: 37px; --y: -12px; --size: 19px; --medal: 38px;
+}
+/* Same landscape texture, clipped into each stone arch. */
+.kr-arch { overflow: hidden; clip-path: inset(0 round 50% 50% 0 0 / 38% 38% 0 0); }
+.kr-arch img { position: absolute; max-width: none; }
+.kr-arch[data-fill="doors"] img { width: 1990%; height: 890%; left: -1400%; top: -273%; }
+.kr-arch[data-fill="sun"] img { width: 1220%; height: 417%; left: -563%; top: -123%; }
+.kr-arch[data-fill="sky"] img { width: 1280%; height: 329%; left: -220%; top: -143%; }
+.kr-light { background: radial-gradient(ellipse closest-side,#fffcba7d,transparent); }
+.kr-light svg:first-child { left: 33%; top: 50%; }
+.kr-light svg:nth-child(2) { left: 80%; top: 30%; }
+.kr-light svg:last-child { left: 54%; top: 55%; }
+.kr-label, .kr-medal {
+  position: absolute;
+  left: 50%;
+  top: var(--y);
+  translate: -50% -50%;
+  width: var(--w);
+  height: var(--h);
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.kr-label {
+  color: #fffde5;
+  font-size: var(--size);
+  -webkit-text-stroke: 3px #192052;
+  text-shadow: 0 2px #192052, 0 3px 5px #2b0b0866;
+}
+.kr-gate[data-round="1"] .kr-label { left: 55%; }
+.kr-gate[data-status="待战"] .kr-label {
+  color: #fff2ab;
+  -webkit-text-stroke-color: #660d07;
+  text-shadow: 0 2px #660d07, 0 3px 5px #2b0b0866;
+}
+.kr-label img, .kr-flag img {
+  position: absolute;
+  inset: -.9% -.5%;
+  width: 101%;
+  height: 102%;
+  z-index: -1;
+  filter: var(--trail-lift);
+}
+.kr-gate:hover .kr-label { filter: brightness(1.12); }
+.kr-medal { width: var(--medal); height: auto; aspect-ratio: .815; translate: -50% calc(-100% - var(--h) * .56); }
+.kr-medal img { width: 100%; filter: var(--trail-lift); }
+.kr-medal::before { inset: -12% -50% -32%; background: radial-gradient(closest-side,#fff7a2d9,transparent); }
+.kr-medal svg:first-of-type { left: 5%; top: 16%; }
+.kr-medal svg:last-child { right: 2%; top: 36%; }
+.kr-lead { position: absolute; width: 360px; height: 341px; left: calc(15.31% - 180px); bottom: 52px; pointer-events: none; }
+.trail-scene [data-actor] > span > span { filter: none; }
+.trail-scene [data-actor] img {
+  filter: drop-shadow(1px -1px 1px #fffddbad) drop-shadow(0 2px 1px #27172383) drop-shadow(0 2px 4px #5123134d);
+}
+.kr-lead i { bottom: 2.3%; }
+.kr-road .kr-flag {
+  position: absolute;
+  isolation: isolate;
+  translate: -50% -50%;
+  width: 235px;
+  height: 149px;
+  color: #fff3b1;
+  font-size: 23px;
+  -webkit-text-stroke: 3px #750a0b;
+  text-shadow: 0 2px #750a0b, 0 3px 5px #2b0b0866;
+}
+.kr-flag span { translate: -11px -3px; }
+.kr-flag[data-long="true"] span { font-size: .82em; }
+.kr-flag[data-stage="0"] { left: 36.33%; top: 481px; }
+.kr-flag[data-stage="1"] { left: 65.55%; top: 369px; }
+.kr-flag[data-stage="2"] { left: 83.6%; top: 358px; }
+.kr-flag[data-stage="3"] { left: 89.06%; top: 307px; }
+.kr-refill { display: flex; gap: 10px; }
+.kr-refill button { flex: 1; }
+
+/* Widen the playfield on landscape phones, preserving the actors' aspect ratios. */
+@supports (width: calc(1px * (1vw / 1dvh))) {
+  @media (min-aspect-ratio: 16/9) and (max-height: 720px) {
+    [data-screen="world"]:has(.trail-scene) { --stage-w: calc(720px * (100vw / 100dvh)); }
+  }
+}
+@media (orientation: portrait) {
+  .trail-scene .trail-book {
+    top: max(14px, env(safe-area-inset-top)); left: 16%; width: 34%; height: 46px;
+    gap: 1vw; font-size: min(4vw, 20px); -webkit-text-stroke-width: 3px;
+  }
+  .trail-book img { width: min(13vw,60px); height: auto; }
+  .trail-scene h2 { left: 50%; top: max(13%,88px); font-size: min(9vw,5dvh); -webkit-text-stroke-width: 4px; }
+  .trail-scene [data-plate] {
+    top: auto; bottom: max(4%,env(safe-area-inset-bottom)); translate: -50%;
+    width: min(76vw,44dvh); height: auto; aspect-ratio: 3.75; font-size: min(6.9vw,4dvh);
+  }
+  [data-scene] .sc-art-b3-king-road { object-position: 52% 50%; }
+  .kr-path { width: 110%; height: 52%; top: 16%; left: -7%; }
+  .kr-path .kr-landscape { display: block; mask-image: linear-gradient(transparent,#000 6%,#000 86%,transparent); }
+  .kr-path .kr-gate { --w: 24vw; --h: 7.6vw; --size: 3.82vw; --medal: min(9vw,5dvh); --y: -1.7dvh; }
+  .kr-gate[data-round="1"] { --y: -2.4dvh; }
+  .kr-gate[data-round="2"] { --w: 22vw; --y: 1.1dvh; }
+  .kr-gate[data-round="3"] { --w: 19vw; --y: -2dvh; }
+  .kr-label { -webkit-text-stroke-width: 2px; }
+  .kr-lead { width: 51%; left: 1%; height: 31%; bottom: 15%; }
+  .kr-road .kr-flag {
+    left: 74%; top: 69%; width: 46vw; height: auto; aspect-ratio: 1.58;
+    font-size: 4.35vw;
+  }
+  .kr-flag span { translate: -2vw -.6vw; }
+}

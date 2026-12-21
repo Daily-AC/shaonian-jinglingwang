@@ -53,6 +53,7 @@ export const MAX_IV = 31;
 export const MAX_EV_SINGLE = 255;
 export const MAX_EV_TOTAL = 510;
 export const EV_STAT_DIVISOR = 5;
+export const MEICAOLU_WEAKEN_STAMPS = 100;
 export const MAX_PARTY_SIZE = 6;
 export const HUNT_TEMP_BOX_CAP = 16;
 export const SUMMON_EXPAND_COST_PEARLS = 200;
@@ -260,11 +261,12 @@ export interface TrainerCpBreakdown {
   comboCp: number;
   costumeCp: number;
   constellationCp: number;
+  /** Legacy release credit for historical breakdowns only. Excluded from total. */
   releasedCp: number;
   activityCp: number;
 }
 
-/** 计算训练师全维度战斗力拆解（出战精灵 + 护符 + 组合 + 装扮 + 星座 + 爱心放生 + 每日活跃） */
+/** 计算训练师全维度战斗力拆解（出战精灵 + 护符 + 组合 + 装扮 + 星座） */
 export function calcTrainerCpBreakdown(save: SaveSlot): TrainerCpBreakdown {
   const equippedCostume = COSTUMES.find((c) => c.id === save.equippedCostumeId);
   const partyCp = save.party.reduce(
@@ -314,7 +316,7 @@ export function calcTrainerCpBreakdown(save: SaveSlot): TrainerCpBreakdown {
     }
   }
 
-  // 爱心大放生（每放生 1 只 +1 战力）
+  // Keep the historical counter readable without rewarding repeated catches.
   const releasedCp = Math.max(0, Math.floor(save.v3?.releasedCount ?? 0));
 
   // 每日活跃度宝箱战力（每日零点清零，仅作当日活跃展示，不计入永久总战力，防止跨日登录总战力波动）
@@ -326,7 +328,7 @@ export function calcTrainerCpBreakdown(save: SaveSlot): TrainerCpBreakdown {
     }
   }
 
-  const total = partyCp + comboCp + costumeCp + constellationCp + releasedCp;
+  const total = partyCp + comboCp + costumeCp + constellationCp;
   return { total, partyCp, comboCp, costumeCp, constellationCp, releasedCp, activityCp };
 }
 

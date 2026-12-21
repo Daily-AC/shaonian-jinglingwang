@@ -31,7 +31,7 @@ from typing import Any
 
 from PIL import Image
 
-CATEGORIES = ("maps", "sprites", "npcs", "items", "ui", "audio", "video", "v2")
+CATEGORIES = ("maps", "sprites", "npcs", "items", "ui", "audio", "video", "v2", "v3-scenes")
 # Tiny 1x1 transparent lossless WebP + PNG used by the client mirror latency probe
 PROBE_PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -54,6 +54,8 @@ def classify_bundle_pack(rel: str) -> str:
         return "video"
     if lower.startswith("ui/") or lower.startswith("items/") or lower.startswith("npcs/"):
         return "boot"
+    if lower.startswith("v3-scenes/"):
+        return "ondemand"
     if lower.startswith("v2/"):
         return "v2"
     return "multiplayer"

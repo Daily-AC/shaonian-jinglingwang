@@ -27,7 +27,7 @@ if (!QINIU_SCRIPT || !CDN_DOMAIN) {
   console.error('Error: set QINIU_UPLOAD_SCRIPT and CDN_DOMAIN environment variables first.');
   process.exit(1);
 }
-const CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video', 'v2'];
+const CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video', 'v2', 'v3-scenes'];
 const FORBIDDEN_CDN_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|sh)$/i;
 const ALLOWED_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|woff2)$/i;
 

@@ -1,6 +1,6 @@
 /* The stage is already scaled. Keep the panel itself centred inside the mask. */
 [data-v2-modal]:is([data-v2-modal="trainer_card"], [data-v2-modal="friends"], [data-v2-modal="leaderboard"],
-  [data-v2-modal="settings"], [data-v2-modal="quiz"], [data-v2-modal="mailbox"],
+  [data-v2-modal="settings"], [data-v2-modal="quiz"],
   [data-v2-modal="feedback"], [data-v2-modal="updates"], [data-v2-modal="pvp"]) {
   padding-block: 46px;
   font-size: 17px;
@@ -79,7 +79,6 @@ button.isle-tile:enabled:hover { border-color: #cc821c; }
 .isle-stamp { width: 78px; height: 78px; object-fit: contain; float: right; margin-left: 15px; }
 .isle-stack h3, .isle-sheet h3, .isle-sheet h4 { margin: 0; font-weight: 900; font-size: 22px; }
 .isle-stack small, .isle-sheet small, .isle-tile small { font-size: 15px; color: #815020; }
-.isle-letter { clear: both; line-height: 1.9; white-space: pre-wrap; font-weight: 600; padding-top: 10px; }
 .isle-field {
   min-width: 0;
   padding: 10px 16px;
@@ -232,8 +231,6 @@ button.isle-tile:enabled:hover { border-color: #cc821c; }
 
 /* Keep the rainbow grade visible without animating the fifth crown at idle. */
 .isle-crowns > span { animation: none; }
-.isle-rewards { display: flex; align-items: center; gap: 6px; }
-.isle-rewards img { width: 34px; height: 34px; }
 .isle-settings h3 span, .isle-partners b, .isle-tile strong {
   min-width: 0;
   max-width: 100%;

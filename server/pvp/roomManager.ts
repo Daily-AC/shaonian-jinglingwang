@@ -555,6 +555,22 @@ export class PvpRoomManager {
         return { ok: false };
       }
 
+      // A failed pre-match save can leave the cloud roster one allocation behind.
+      // The client snapshot can veto a stale match, never supply combat stats.
+      const expected = msg.party;
+      if (expected && (expected.length !== save.party.length || save.party.some((pet, i) => {
+        const local = expected[i];
+        return local?.uid !== pet.uid || (['hp', 'atk', 'def', 'spatk', 'spdef', 'spd'] as const)
+          .some(stat => local?.evs?.[stat] !== pet.evs[stat]);
+      }))) {
+        this.sendToUser(conn.userId, {
+          type: 'pvp_error',
+          code: 'INVALID_ROSTER',
+          message: '队伍或努力值还没同步好，请稍后再试。',
+          ...(roomIdForError ? { roomId: roomIdForError } : {}),
+        });
+        return { ok: false };
+      }
       return {
         ok: true,
         party: validation.normalizedParty,

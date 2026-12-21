@@ -321,6 +321,26 @@ async function run() {
     await click('.tour-close');
     await until('!document.querySelector(".tour-cover")', 'dream modal closed');
 
+    // Use the full-screen activity hub after the town attempt, with the same save and wallet.
+    await js('window.__SNJLW__.openModal("activities_hub", "dream")');
+    await until('document.querySelector(".dream-count")?.textContent.includes("0 / 4")', 'exhausted hub');
+    await click('.dream-portal .festival-action');
+    await until('document.querySelector(".sc-paper")?.textContent.includes("持有 4 张")', 'voucher confirmation');
+    assert.equal(quotaStore.getQuotaState(user.id).voucherBalance, 4, 'Preview must not spend a voucher');
+    await shot('09_dream_hub_refill.png');
+    await click('.sc-paper .sc-confirm');
+    await until('document.querySelector(".dream-count")?.textContent.includes("1 / 5")', 'refilled hub');
+    assert.equal(quotaStore.getQuotaState(user.id).voucherBalance, 3, 'Exactly one voucher must be spent');
+    await shot('10_dream_hub_refilled.png');
+    await click('.dream-portal .festival-action');
+    await until('document.querySelector("[data-v2-dream-start=true]")', 'travel with a paid attempt');
+    await click('[data-v2-dream-start=true]');
+    await until('document.querySelector(".tour-strike")', 'start the paid attempt');
+    assert.equal(quotaStore.getQuotaState(user.id).voucherBalance, 3, 'Starting the paid attempt must be free');
+    await click('.tour-close');
+    await until('!document.querySelector(".tour-cover")', 'paid dream modal closed');
+    console.log('PASS Dream hub 0/4 to 1/5, 4 to 3 vouchers, paid start at 3');
+
     // Open PartyV2 via HUD dock
     await click('[data-testid="v2-ow-dock-party"]');
     await until('document.querySelector("[data-v2-party-deposit=true]")', 'party quick deposit button');
@@ -415,7 +435,7 @@ async function run() {
 
     assert.deepEqual(consoleErrors, [], `Unexpected console errors: ${consoleErrors.join(' | ')}`);
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join(' | ')}`);
-    console.log('ALL 8 real-browser interactive flows & screenshots passed with 0 console/page errors!');
+    console.log('All real-browser interactive flows & 10 screenshots passed with 0 console/page errors!');
   } finally {
     socket?.close();
     if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {

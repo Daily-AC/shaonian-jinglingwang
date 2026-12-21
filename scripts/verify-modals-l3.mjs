@@ -653,7 +653,16 @@ async function main() {
     const pj = await putR.json().catch(() => ({}));
     if (!putR.ok) throw new Error(`seedSaveAndReload PUT failed: status=${putR.status} ${JSON.stringify(pj)}`);
 
-    await cdp('Page.navigate', { url: baseUrl });
+    await enterSeededWorld();
+  };
+
+  const enterSeededWorld = async (reload = false) => {
+    if (reload) {
+      await cdp('Page.reload', { ignoreCache: true });
+      await waitFor(evalJs, "performance.getEntriesByType('navigation')[0]?.type === 'reload'");
+    } else {
+      await cdp('Page.navigate', { url: baseUrl });
+    }
     await waitFor(evalJs, `document.querySelector('button[aria-label="开始游戏"], .j92-role-card.is-filled, .hud-map-pill')`, 12000);
     // Navigate smoothly into slot 1 world (server is the sole authoritative save source)
     for (let i = 0; i < 6; i++) {
@@ -1062,6 +1071,51 @@ async function main() {
     !ill0.inBattle && ill0.modal === 'heal_machine' && ill0.illusionLeft === 3,
     ill0,
   );
+
+  // D6: Charging the last 100 stamps belongs to successful battle entry.
+  const pressLegend = async (selector) => {
+    await waitFor(evalJs, selector, 4000);
+    await sleep(230);
+    const point = await evalJs(`(() => {
+      const button = ${selector};
+      if (!button || button.disabled) return null;
+      const r = button.getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return button.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    if (!point) throw new Error('Missing or covered legend control ' + selector);
+    await clickPt(point.x, point.y);
+  };
+  for (const canFight of [false, true]) {
+    await seedSaveAndReload((s) => {
+      for (const p of s.party) p.hp = 0;
+      if (canFight) s.party[0].hp = 1;
+      s.flags.tutorialStep = 6;
+      s.stamps = 100;
+      s.v3.legendPity.meicaolu = { attempts: 0, clearedS: false, claimed: false };
+    });
+    const before = await evalJs('window.__SNJLW__.getSave().stamps');
+    const alive = await evalJs('window.__SNJLW__.getSave().party.filter(p => p.hp > 0).length');
+    console.log('Legend entry', { alive, before });
+    await evalJs("window.__SNJLW__.openModal('activities_hub', 'meicaolu')");
+    await pressLegend(`[...document.querySelectorAll('button')].find(b => b.innerText === '邮票削弱')`);
+    await pressLegend(`[...document.querySelectorAll('button')].find(b => b.innerText === '花 100 邮票挑战')`);
+    await waitFor(evalJs, "window.__SNJLW__.stats().inBattle || window.__SNJLW__.stats().activeModal?.kind === 'heal_machine'");
+    const result = await evalJs(`(() => {
+      const { inBattle, activeModal } = window.__SNJLW__.stats();
+      return { inBattle, modal: activeModal?.kind, after: window.__SNJLW__.getSave().stamps };
+    })()`);
+    console.log('Legend destination', result);
+    await sleep(1500);
+    await enterSeededWorld(true);
+    const reloaded = await evalJs('window.__SNJLW__.getSave().stamps');
+    const expected = canFight ? 0 : 100;
+    assertCheck('guard_legend_stamps_' + (canFight ? 'battle' : 'heal'),
+      alive === Number(canFight) && before === 100 && result.after === expected && reloaded === expected &&
+      (canFight ? result.inBattle : !result.inBattle && result.modal === 'heal_machine'),
+      { before, ...result, reloaded });
+    console.log('Legend stamps', { before, ...result, reloaded });
+  }
 
   // Suite E: Global runtime & network invariants
   assertCheck('zero_console_errors', report.consoleErrors.length === 0, { errors: report.consoleErrors });

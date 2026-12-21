@@ -623,7 +623,8 @@ function extractTrainerMetrics(
 }
 
 /** Materialized CP formula version for `leaderboard_scores` (bump whenever `calcTrainerCp` changes). */
-export const LEADERBOARD_CP_FORMULA_VERSION = 2;
+// v2 removed daily activity. v3 also removes release history, including already cached v2 scores.
+export const LEADERBOARD_CP_FORMULA_VERSION = 3;
 
 function upsertLeaderboardScoreInDb(
   rawDb: DatabaseSync,

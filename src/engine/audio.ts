@@ -386,6 +386,16 @@ const PATTERNS: Record<MusicTrackId, SequencerPattern> = {
   },
 };
 
+const MUTE_KEY = 'snjlw_audio_muted_v1';
+
+function readMutePreference(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -399,7 +409,7 @@ export class AudioEngine {
   private step = 0;
   private nextNoteTime = 0;
 
-  private muted = false;
+  private muted = readMutePreference();
   private bgmVolume = 0.48;
   private sfxVolume = 0.72;
   private bgmSource: BgmSource = 'original';
@@ -722,6 +732,11 @@ export class AudioEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+    } catch {
+      // Restricted storage must not prevent changing the live audio output.
+    }
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);

@@ -21,6 +21,7 @@ import {
   getSpriteShinyFilter,
 } from '../data/sprites.ts';
 import { LockKeyhole } from 'lucide-react';
+import { ManorHud } from '../v2/overworld/ManorHud.tsx';
 import { PLAYABLE_GYMS as ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { getDecodedImage, hasDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
@@ -137,6 +138,7 @@ export interface WorldStageProps {
   onClickDisplaySprite?: (ds: MapDisplaySprite) => void;
   onPetFollower?: (speciesName: string) => void;
   tutorialStep?: number;
+  portraitManor?: boolean;
   captureGuideSpeciesId?: string;
   onHomeShortcut?: (kind: HomeShortcutKind) => void;
   onOpenHomeFeature?: (feature: HomeFeatureId) => void;
@@ -255,58 +257,55 @@ interface RemoteInterpState {
   player: RemotePlayerState;
 }
 
-const MANOR_ALTAR_DISC = { x: 206, y: 290, rx: 74, ry: 31 } as const;
-const MANOR_FREE_BADGE_POS = { x: 206, y: 228 } as const;
+const MANOR_ALTAR_DISC = { x: 206, y: 286 } as const;
+const MANOR_FREE_BADGE_POS = { x: 206, y: 85 } as const;
 const MANOR_STOVE_STEAM_POS = { x: 874, y: 210 } as const;
 
-const MANOR_HOTSPOTS: ReadonlyArray<{
-  id: ManorHotspotId;
-  label: string;
-  subLabel?: string;
-  plaqueX: number;
-  plaqueY: number;
-  hit: { x: number; y: number; w: number; h: number };
-  icon: string;
-  accent: string;
-}> = [
-  {
-    id: 'summon_altar',
-    label: '精灵召唤阵',
-    plaqueX: 206,
-    plaqueY: 338,
-    hit: { x: 112, y: 118, w: 174, h: 230 },
-    icon: './assets/v2/overworld/spot_summon.png',
-    accent: '#38E8FF',
-  },
-  {
-    id: 'manor_games',
-    label: '庄园小游戏',
-    subLabel: '排排看',
-    plaqueX: 784,
-    plaqueY: 204,
-    hit: { x: 696, y: 98, w: 176, h: 120 },
-    icon: './assets/v2/overworld/spot_play.png',
-    accent: '#F472B6',
-  },
-  {
-    id: 'manor_cook',
-    label: '庄园烹饪 (+1级)',
-    plaqueX: 862,
-    plaqueY: 298,
-    hit: { x: 806, y: 196, w: 142, h: 138 },
-    icon: './assets/v2/overworld/spot_workshop.png',
-    accent: '#FB923C',
-  },
-  {
-    id: 'manor_farm',
-    label: '3×3 菜地种植',
-    plaqueX: 794,
-    plaqueY: 410,
-    hit: { x: 682, y: 314, w: 224, h: 114 },
-    icon: './assets/v2/overworld/spot_explore.png',
-    accent: '#4ADE80',
-  },
-];
+// The upright courtyard keeps the original world and save coordinates. Give
+// the fire clearing more room than the two edges, in both draw and hit tests.
+const PORTRAIT_WIDTH = 780;
+const PORTRAIT_HEIGHT = 1688;
+const CLEARING_RADIUS = 120;
+const CLEARING_SCALE = 1.3;
+const LAWN_SCALE = .54;
+
+function courtyardPoint(x: number, y: number) {
+  const dx = x - 480;
+  const center = Math.max(-CLEARING_RADIUS, Math.min(CLEARING_RADIUS, dx));
+  return {
+    x: PORTRAIT_WIDTH / 2 + center * CLEARING_SCALE + (dx - center) * LAWN_SCALE,
+    y: 898 + (y - 348) * ENTITY_SCALE,
+  };
+}
+
+function courtyardWorld(x: number, y: number) {
+  const dx = x - PORTRAIT_WIDTH / 2;
+  const radius = CLEARING_RADIUS * CLEARING_SCALE;
+  const center = Math.max(-radius, Math.min(radius, dx));
+  return {
+    x: 480 + center / CLEARING_SCALE + (dx - center) / LAWN_SCALE,
+    y: 348 + (y - 898) / ENTITY_SCALE,
+  };
+}
+
+// Keep the pair clear of each other at the fire and turn the follower back
+// towards the lawn when the player crosses to the kitchen side.
+function manorCompanion(x: number, y: number) {
+  return { x: x + (x < 485 ? 218 : -218), y: y + 7 };
+}
+
+function drawManorShadow(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, .23);
+  const shade = ctx.createRadialGradient(0, 0, 12, 0, 0, 98);
+  shade.addColorStop(0, '#361910bc');
+  shade.addColorStop(.48, '#42211d97');
+  shade.addColorStop(1, '#36181300');
+  ctx.fillStyle = shade;
+  ctx.fillRect(-98, -98, 196, 196);
+  ctx.restore();
+}
 
 // 与 2013 复刻版 map_home.jpg 真实手绘家具像素对齐（绝不遮挡微笑兔子沙发与 7 枚墙挂勋章）
 const HOME_SHORTCUTS: ReadonlyArray<{
@@ -888,7 +887,6 @@ type HoverTarget =
   | { kind: 'portal'; id: string }
   | { kind: 'egg'; id: string }
   | { kind: 'shortcut'; id: HomeFeatureId }
-  | { kind: 'manor'; id: ManorHotspotId }
   | { kind: 'hotspring' }
   | { kind: 'monkey' }
   | { kind: 'follower' }
@@ -1177,93 +1175,6 @@ function drawRoyalRainbowHalo(
     const sx = x + Math.cos(ang) * (prx + 3);
     const sy = y + Math.sin(ang) * (pry + 2);
     drawStarSparkle(ctx, sx, sy, 4.2 + Math.sin(t * 6 + i) * 1.1, i % 2 === 0 ? '#FFF9BF' : '#7CEEFF');
-  }
-}
-
-function drawManorSummonCircle(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  t: number,
-  isHover: boolean,
-  hasReady: boolean,
-): void {
-  const pulse = 0.78 + 0.22 * Math.sin(t * 3.1);
-  const boost = isHover ? 1.25 : hasReady ? 1.08 : 0.92;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(1, ry / rx);
-
-  // 柔和金青法阵地光
-  const aura = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx * 1.18);
-  aura.addColorStop(0, `rgba(255, 240, 140, ${0.42 * pulse * boost})`);
-  aura.addColorStop(0.55, `rgba(56, 232, 255, ${0.28 * pulse * boost})`);
-  aura.addColorStop(1, 'transparent');
-  ctx.fillStyle = aura;
-  ctx.beginPath();
-  ctx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 外圈青金符文圆环
-  ctx.rotate(t * 0.48);
-  ctx.beginPath();
-  ctx.arc(0, 0, rx * 0.94, 0, Math.PI * 2);
-  ctx.strokeStyle = isHover ? '#FFF8B0' : `rgba(82, 240, 255, ${0.84 * pulse})`;
-  ctx.lineWidth = isHover ? 4.2 : 3.2;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.setLineDash([12, 8]);
-  ctx.beginPath();
-  ctx.arc(0, 0, rx * 0.82, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(255, 224, 92, ${0.9 * pulse})`;
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-  ctx.restore();
-
-  // 旋转八芒星（两个互转 45° 的嵌套正方形）
-  const sq = rx * 0.64;
-  for (let k = 0; k < 2; k += 1) {
-    ctx.save();
-    ctx.rotate((k * Math.PI) / 4);
-    ctx.beginPath();
-    ctx.rect(-sq, -sq, sq * 2, sq * 2);
-    ctx.strokeStyle = k === 0 ? '#FFE45E' : '#58F0FF';
-    ctx.lineWidth = isHover ? 3.4 : 2.6;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 中心逆向光核菱形
-  ctx.rotate(-t * 1.15);
-  ctx.beginPath();
-  const cRad = rx * 0.28 * (0.94 + 0.1 * Math.sin(t * 5));
-  ctx.moveTo(0, -cRad);
-  ctx.lineTo(cRad, 0);
-  ctx.lineTo(0, cRad);
-  ctx.lineTo(-cRad, 0);
-  ctx.closePath();
-  ctx.fillStyle = `rgba(255, 250, 190, ${0.66 * pulse})`;
-  ctx.strokeStyle = '#FFFDF0';
-  ctx.lineWidth = 2.4;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.restore();
-
-  // 环绕上升的金青光尘星点
-  const moteCount = hasReady ? 6 : 4;
-  for (let i = 0; i < moteCount; i += 1) {
-    const phase = (t * 0.45 + i / moteCount) % 1;
-    const ang = t * 1.1 + i * ((Math.PI * 2) / moteCount);
-    const mx = x + Math.cos(ang) * (rx * 0.62);
-    const my = y + Math.sin(ang) * (ry * 0.62) - phase * 68;
-    ctx.save();
-    ctx.globalAlpha = Math.sin(phase * Math.PI) * (isHover ? 1 : 0.85);
-    drawStarSparkle(ctx, mx, my, 4.4, i % 2 === 0 ? '#FFE866' : '#67F2FF');
-    ctx.restore();
   }
 }
 
@@ -1785,9 +1696,6 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       if (map.id === 'home') {
         for (const sc of HOME_SHORTCUTS) getCachedImage(sc.icon);
       }
-      if (map.id === 'manor') {
-        for (const hs of MANOR_HOTSPOTS) getCachedImage(hs.icon);
-      }
       if (map.id === 'route15') {
         getCachedImage(YELLOW_DUCK_SRC);
         getCachedImage(SPRING_MONKEY_SRC);
@@ -1879,11 +1787,20 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     if (prevMapId && prevMapId !== map.id) {
       st.mapFadeTimer = 0.18;
     }
-    st.px = safe.x;
-    st.py = safe.y;
+    // Only adjust a fresh arrival, never a player's saved walking position.
+    const courtyard = map.id === 'manor';
+    const byFire = courtyard && prevMapId && prevMapId !== 'manor'
+      && safe.x === map.spawnPoint.x && safe.y === map.spawnPoint.y;
+    st.px = byFire ? 365 : safe.x;
+    st.py = byFire ? 348 : safe.y;
+    if (byFire) {
+      st.facing = 'right';
+      st.dirY = 'f';
+    }
     const party = map.id === 'route11' ? roadParty(map, st) : undefined;
-    st.fx = party?.follower.x ?? safe.x - 44;
-    st.fy = party?.follower.y ?? safe.y;
+    const follower = courtyard ? manorCompanion(st.px, st.py) : party?.follower;
+    st.fx = follower?.x ?? safe.x - 44;
+    st.fy = follower?.y ?? safe.y;
     st.targetX = null;
     st.targetY = null;
     st.waypoints = [];
@@ -2287,6 +2204,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (propsRef.current.disabled || isTypingTarget(e.target)) return;
+      if (propsRef.current.map.id === 'manor' && e.key === ' ' && e.target instanceof HTMLButtonElement) return;
       if (typeof e.key !== 'string') return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -2808,13 +2726,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       // 4. 跟随精灵弹性阻尼追踪（泡汤时乖乖在木梯平台边守护！）
+      const courtyard = p.map.id === 'manor';
       const road = p.map.id === 'route11' ? roadParty(p.map, st) : undefined;
+      const companion = courtyard ? manorCompanion(st.px, st.py) : road?.follower;
       const desiredFx = isSoakingActive
         ? HOT_SPRING_FOLLOWER_DECK_POS.x
-        : road?.follower.x ?? st.px + (st.facing === 'right' ? -44 : 44);
+        : companion?.x ?? st.px + (st.facing === 'right' ? -44 : 44);
       const desiredFy = isSoakingActive
         ? HOT_SPRING_FOLLOWER_DECK_POS.y
-        : road?.follower.y ?? st.py + (st.dirY === 'b' ? 12 : -4);
+        : companion?.y ?? st.py + (st.dirY === 'b' ? 12 : -4);
       const fLerp = 1 - Math.exp(-5.4 * dt);
       const prevFx = st.fx;
       const prevFy = st.fy;
@@ -2905,15 +2825,19 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       // ==================== 绘制阶段 (Native 1280x720 logical, DPR >= 2 backing buffer) ====================
-      const dpr = perf.effectiveDpr;
-      const targetW = Math.round(HD_WIDTH * dpr);
-      const targetH = Math.round(HD_HEIGHT * dpr);
+      const upright = p.portraitManor && !p.disabled;
+      const project = upright ? courtyardPoint : worldToHd;
+      const width = upright ? PORTRAIT_WIDTH : HD_WIDTH;
+      const height = upright ? PORTRAIT_HEIGHT : HD_HEIGHT;
+      const dpr = upright ? 1 : perf.effectiveDpr;
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, HD_WIDTH, HD_HEIGHT);
+      ctx.clearRect(0, 0, width, height);
 
       const s = ENTITY_SCALE;
       const bg = getCachedImage(p.map.bgImage);
@@ -2935,14 +2859,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       // 背景图与场景光照
       if (activeRenderer) {
         activeRenderer.drawBackgroundAndLight(sceneCtx);
-      } else if (bg.status === 'loaded') {
-        ctx.drawImage(bg.img, 0, 0, HD_WIDTH, HD_HEIGHT);
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, HD_HEIGHT);
+      } else if (!upright && bg.status === 'loaded') {
+        if (courtyard) ctx.drawImage(bg.img, 0, -13, HD_WIDTH, HD_HEIGHT + 26);
+        else ctx.drawImage(bg.img, 0, 0, HD_WIDTH, HD_HEIGHT);
+      } else if (!upright) {
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
         grad.addColorStop(0, '#6BC0F2');
         grad.addColorStop(1, '#79C455');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
+        ctx.fillRect(0, 0, width, height);
       }
 
       if (p.festival?.songs[0]) {
@@ -2951,29 +2876,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           perf.reduceParticles || reduceMotion.matches, getCachedImage);
       }
 
-      // 精灵庄园：左侧发光石台八芒星魔法阵（与 map_manor.jpg 像素对齐！）
-      if (p.map.id === 'manor') {
-        const altarHover = st.hover?.kind === 'manor' && st.hover.id === 'summon_altar';
-        const altarHd = worldToHd(MANOR_ALTAR_DISC.x, MANOR_ALTAR_DISC.y);
-        drawManorSummonCircle(
-          ctx,
-          altarHd.x,
-          altarHd.y,
-          MANOR_ALTAR_DISC.rx * s,
-          MANOR_ALTAR_DISC.ry * s,
-          st.time,
-          altarHover,
-          Boolean(p.hasDailySummonReady),
-        );
-        // 宝石游艺木牌星光点缀
-        const gPulse = 0.55 + 0.45 * Math.sin(st.time * 4.2);
-        const sp1 = worldToHd(748, 152);
-        const sp2 = worldToHd(814, 160);
-        ctx.save();
-        ctx.globalAlpha = gPulse;
-        drawStarSparkle(ctx, sp1.x, sp1.y, 5.2 * s, '#7CEEFF');
-        drawStarSparkle(ctx, sp2.x, sp2.y, 5.2 * s, '#FF9CE0');
-        ctx.restore();
+      if (courtyard && p.hasDailySummonReady) {
+        const altar = upright ? { x: 180, y: 500 } : worldToHd(MANOR_ALTAR_DISC.x, MANOR_ALTAR_DISC.y);
+        drawStarSparkle(ctx, altar.x, altar.y, 9 + 2 * Math.sin(st.time * 3), '#fffbd1');
       }
 
       // 15 号公路温泉池：悬停微光提示与柔和池面波纹
@@ -3004,6 +2909,21 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       // Queue only labels that need to clear a local foot ring with the actors.
       const drawables: Array<{ y: number; draw: () => void }> = [];
 
+      if (courtyard) {
+        const fire = getCachedImage('./assets/v3-scenes/b2-manor-fire.webp');
+        if (fire.status === 'loaded') drawables.push({ y: 361, draw: () => {
+          ctx.save();
+          if (upright) ctx.translate(390 - 639, 944 - 415);
+          const glow = ctx.createRadialGradient(639, 415, 10, 639, 415, 100);
+          glow.addColorStop(0, '#ffac00bb');
+          glow.addColorStop(1, '#ffac0000');
+          ctx.fillStyle = glow;
+          ctx.fillRect(539, 315, 200, 200);
+          ctx.drawImage(fire.img, 596, 342, 86, 124);
+          ctx.restore();
+        } });
+      }
+
       // 传送阵光环（底层地面）
       const isFtueWorld = (p.tutorialStep ?? 6) < 6;
       for (const portal of p.map.portals) {
@@ -3012,6 +2932,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           if (portal.id === 'p_home_to_manor') continue;
           if (isFtueWorld && portal.id === 'p_home_to_bc') continue;
         }
+        if (portal.id === 'p_manor_to_home') continue;
         const ptHd = worldToHd(portal.x, portal.y);
         const isHover = st.hover?.kind === 'portal' && st.hover.id === portal.id;
         const isQuestBlue =
@@ -3085,8 +3006,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           }
         }
 
-        // 庄园回小屋采用精致 DOM 铭牌按钮，避免文字双重叠加
-        if (portal.id === 'p_manor_to_home' || portal.lockedHint) {
+        if (portal.lockedHint) {
           continue;
         }
         const tagPrefix =
@@ -3115,7 +3035,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       // 地面绿色星点点击涟漪
       if (st.ripple) {
-        const ripHd = worldToHd(st.ripple.x, st.ripple.y);
+        const ripHd = project(st.ripple.x, st.ripple.y);
         const k = st.ripple.age / st.ripple.duration;
         const alpha = 1 - k;
         const rx = (8 + k * 28) * s;
@@ -3140,7 +3060,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       for (let i = 0; i < MAX_PARTICLES; i += 1) {
         const pt = st.particles[i];
         if (!pt.active || pt.kind !== 'ripple') continue;
-        const ptHd = worldToHd(pt.x, pt.y);
+        const ptHd = project(pt.x, pt.y);
         const a = pt.life / pt.maxLife;
         ctx.save();
         ctx.globalAlpha = a * 0.72;
@@ -3728,39 +3648,44 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawables.push({
           y: st.fy,
           draw: () => {
-            const fHd = worldToHd(st.fx, st.fy);
+            const fHd = project(st.fx, st.fy);
             const dispId = getDisplaySpeciesId(lead);
             const isHover = st.hover?.kind === 'follower';
             const leadShiny = isSpriteShiny(lead);
             const hasRainbow =
               lead.crownGrade >= 5 || isMaxIvs(lead.ivs) || leadShiny;
-            if (hasRainbow) {
+            if (!courtyard && hasRainbow) {
               ctx.save();
               ctx.globalAlpha = 0.48;
               drawRoyalRainbowHalo(ctx, fHd.x, fHd.y, 35 * s, 13 * s, st.time);
               ctx.restore();
             }
-            drawClassicGreenFootRing(ctx, fHd.x, fHd.y, 28 * s, 10.5 * s);
-            drawContactShadow(ctx, fHd.x, fHd.y, 25 * s, 8.8 * s, 0.30);
+            if (courtyard) drawManorShadow(ctx, fHd.x + (st.followerFacing === 'left' ? -15 : 15), fHd.y);
+            else {
+              drawClassicGreenFootRing(ctx, fHd.x, fHd.y, 28 * s, 10.5 * s);
+              drawContactShadow(ctx, fHd.x, fHd.y, 25 * s, 8.8 * s, 0.30);
+            }
 
             const { img, filter } = resolveSpriteImage(dispId, leadShiny);
-            const sz = 104 * s;
+            const sz = courtyard ? 256 : 104 * s;
             const runHop = (followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0) * s;
             const petK = st.petAnimTimer > 0 ? 1 - st.petAnimTimer / 0.65 : 0;
             const petHop = (st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0) * s;
             const petSpinX = st.petAnimTimer > 0 ? Math.cos(petK * Math.PI * 2) : 1;
             const baseFlip = st.followerFacing === 'right' ? -1 : 1;
+            // The full-height courtyard art faces right in the source sheet.
+            const facing = courtyard ? -baseFlip : baseFlip;
             const breathe =
               followerSpeed <= 22 ? 1 + 0.022 * Math.sin(st.time * 3.1) : 1;
 
             if (img) {
               ctx.save();
               ctx.translate(fHd.x, fHd.y - runHop - petHop);
-              ctx.scale(baseFlip * petSpinX, breathe);
+              ctx.scale(facing * petSpinX, breathe);
               if (filter || isHover) {
                 ctx.filter = `${filter ?? ''} ${isHover ? 'drop-shadow(0 0 8px #FF85B3)' : ''}`.trim();
               }
-              ctx.drawImage(img, -sz / 2, -sz * 0.92, sz, sz);
+              ctx.drawImage(img, -sz / 2, -sz * (courtyard ? .95 : .92), sz, sz);
               ctx.restore();
             }
           },
@@ -3772,13 +3697,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawables.push({
           y: st.py,
           draw: () => {
-            const pHd = worldToHd(st.px, st.py);
+            const pHd = project(st.px, st.py);
             const genderKey: 'boy' | 'girl' = p.save.gender === 'F' ? 'girl' : 'boy';
             const isDefaultCostume = !costume || costume === 'starter_cap';
             const wadeClip = p.map.id === 'route15' && st.inHotSpring;
             const wadeDropY = (wadeClip ? 18 : 0) * s;
 
-            if (!wadeClip) {
+            if (courtyard) {
+              drawManorShadow(ctx, pHd.x, pHd.y);
+            } else if (!wadeClip) {
               drawClassicGreenFootRing(ctx, pHd.x, pHd.y, 25 * s, 9.5 * s);
               drawContactShadow(ctx, pHd.x, pHd.y, 21 * s, 7.8 * s, 0.32);
             } else {
@@ -3804,7 +3731,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               ctx.clip();
             }
 
-            if (isDefaultCostume) {
+            if (isDefaultCostume && (!courtyard || st.moving)) {
               const frameKey = st.moving ? WALK_SEQUENCE[st.walkSeqIdx] : 'idle';
               const src = resolveHeroWalkFrame(genderKey, st.dirY, frameKey);
               let hImg = getCachedImage(src);
@@ -3812,7 +3739,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 const fb = getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
                 if (fb.status === 'loaded') hImg = fb;
               }
-              const drawH = 98 * s;
+              const drawH = courtyard ? 256 : 98 * s;
               const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
               const breatheY = st.moving ? 1 : 1 + 0.018 * Math.sin(st.time * 2.8);
               const breatheX = st.moving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
@@ -3828,7 +3755,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             } else {
               const src = resolveHeroCostumeSprite(genderKey, costume);
               const cImg = getCachedImage(src);
-              const drawH = 104 * s;
+              const drawH = courtyard ? 265 : 104 * s;
               const flipX =
                 genderKey === 'boy'
                   ? st.facing === 'right'
@@ -3851,7 +3778,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 ctx.save();
                 ctx.translate(pHd.x, pHd.y - hop + wadeDropY);
                 ctx.rotate(rot);
-                ctx.scale(flipX * sx, sy);
+                ctx.scale((courtyard && isDefaultCostume ? -flipX : flipX) * sx, sy);
                 ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
                 ctx.restore();
               }
@@ -3879,8 +3806,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               drawSpeechBubble(ctx, pHd.x, pHd.y - 108 * s + wadeDropY, '「爽死了，我想整天待这里！」');
             }
 
-            const headNameY = pHd.y - (isDefaultCostume ? 99 : 106) * s + wadeDropY;
-            drawOutlinedText(
+            const headNameY = pHd.y - (courtyard ? 265 : (isDefaultCostume ? 99 : 106) * s) + wadeDropY;
+            if (!courtyard) drawOutlinedText(
               ctx,
               p.save.playerName,
               pHd.x,
@@ -3904,7 +3831,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const pt = st.particles[i];
         if (!pt.active || pt.kind === 'ripple') continue;
         if (perf.reduceParticles && pt.kind === 'ambient' && (i & 1) === 1) continue;
-        const ptHd = worldToHd(pt.x, pt.y);
+        const ptHd = upright && pt.kind === 'steam'
+          ? { x: 152 + pt.x - MANOR_STOVE_STEAM_POS.x, y: 1130 + pt.y - MANOR_STOVE_STEAM_POS.y }
+          : project(pt.x, pt.y);
         const a = Math.min(1, pt.life / pt.maxLife);
         if (pt.kind === 'heart') {
           drawHeart(ctx, ptHd.x, ptHd.y, pt.size * s, a);
@@ -3953,7 +3882,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const k = Math.min(1, st.mapFadeTimer / 0.18);
         ctx.save();
         ctx.fillStyle = `rgba(18, 7, 3, ${(k * k * 0.56).toFixed(3)})`;
-        ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
+        ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
 
@@ -4015,9 +3944,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   // 坐标换算（将 1280x720 缩放舞台坐标准确映射回 960x560 canonical 世界坐标）
   const toStageCoords = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const hx = ((e.clientX - rect.left) / (rect.width || HD_WIDTH)) * HD_WIDTH;
-    const hy = ((e.clientY - rect.top) / (rect.height || HD_HEIGHT)) * HD_HEIGHT;
-    return hdToWorld(hx, hy);
+    const x = (e.clientX - rect.left) / (rect.width || HD_WIDTH);
+    const y = (e.clientY - rect.top) / (rect.height || HD_HEIGHT);
+    return propsRef.current.portraitManor
+      ? courtyardWorld(x * PORTRAIT_WIDTH, y * PORTRAIT_HEIGHT)
+      : hdToWorld(x * HD_WIDTH, y * HD_HEIGHT);
   };
 
   const hitTest = (x: number, y: number): HoverTarget => {
@@ -4045,6 +3976,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     const isFtueHit = (p.tutorialStep ?? 6) < 6;
     const portal = p.map.portals.find((pt) => {
+      if (p.portraitManor && pt.id === 'p_manor_to_home') return false;
       if (p.map.id === 'home') {
         if (pt.id === 'p_home_to_manor') return false;
         if (isFtueHit && pt.id === 'p_home_to_bc') return false;
@@ -4056,7 +3988,10 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     const insideRing = portal &&
       Math.hypot(x - portal.x, (y - portal.y) / PORTAL_ASPECT) <= portal.radius * PORTAL_INNER_RING;
     const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
-    if (!insideRing && lead && Math.hypot(x - st.fx, y - (st.fy - 34)) <= 38) {
+    const petHit = p.map.id === 'manor'
+      ? Math.hypot((x - st.fx) / 59, (y - st.fy + 84) / 87) <= 1
+      : Math.hypot(x - st.fx, y - (st.fy - 34)) <= 38;
+    if (!insideRing && lead && petHit) {
       return { kind: 'follower' };
     }
     // 5. 小屋家具快捷点（新手期隐藏，避免干扰主线；解锁后保持原像素热区一触即开）
@@ -4073,14 +4008,6 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       if (collected && egg.id !== 'egg_sb_heal_machine') continue;
       if (inRect(x, y, egg, 6)) {
         return { kind: 'egg', id: egg.id };
-      }
-    }
-    // 7. 精灵庄园四大手绘场景热点（精准匹配 map_manor.jpg）
-    if (p.map.id === 'manor' && p.onTriggerManorHotspot) {
-      for (const hs of MANOR_HOTSPOTS) {
-        if (inRect(x, y, hs.hit, 4)) {
-          return { kind: 'manor', id: hs.id };
-        }
       }
     }
     // 8. 15 号公路池畔温泉小猴
@@ -4150,8 +4077,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     j.pointerId = e.pointerId;
     j.startClientX = e.clientX;
     j.startClientY = e.clientY;
-    j.originHx = Math.max(64, Math.min(HD_WIDTH - 64, hx));
-    j.originHy = Math.max(64, Math.min(HD_HEIGHT - 64, hy));
+    j.originHx = propsRef.current.portraitManor ? e.clientX - rect.left : Math.max(64, Math.min(HD_WIDTH - 64, hx));
+    j.originHy = propsRef.current.portraitManor ? e.clientY - rect.top : Math.max(64, Math.min(HD_HEIGHT - 64, hy));
     j.vx = 0;
     j.vy = 0;
     j.dragging = false;
@@ -4170,7 +4097,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    const scaleX = HD_WIDTH / (rect.width || HD_WIDTH);
+    const scaleX = propsRef.current.portraitManor ? 1 : HD_WIDTH / (rect.width || HD_WIDTH);
     const dxScreen = e.clientX - j.startClientX;
     const dyScreen = e.clientY - j.startClientY;
     const distScreen = Math.hypot(dxScreen, dyScreen);
@@ -4237,7 +4164,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         spawnParticle({
           kind: 'heart',
           x: st.fx + (i - (heartCount - 1) / 2) * 12 + (Math.random() - 0.5) * 6,
-          y: st.fy - 54 - Math.random() * 10,
+          y: st.fy - (p.map.id === 'manor' ? 160 : 54) - Math.random() * 10,
           vx: (Math.random() - 0.5) * 34,
           vy: -42 - Math.random() * 24,
           life: 0.95 + Math.random() * 0.25,
@@ -4267,12 +4194,6 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       audio.playSfx('furnitureBounce');
       if (p.onOpenHomeFeature) p.onOpenHomeFeature(sc.id);
       else p.onHomeShortcut?.(sc.kind);
-      return;
-    }
-
-    if (hit.kind === 'manor') {
-      audio.playSfx('click');
-      p.onTriggerManorHotspot?.(hit.id);
       return;
     }
 
@@ -4403,28 +4324,33 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   const ringCirc = 2 * Math.PI * ringR;
   const ringDashOffset = ringCirc * (1 - soakRatio);
 
+  const upright = Boolean(props.portraitManor && !props.disabled);
   const overlayPointer: React.CSSProperties['pointerEvents'] = props.disabled ? 'none' : 'auto';
 
   const soakPosHd = worldToHd(HOT_SPRING_SOAK_POS.x, HOT_SPRING_SOAK_POS.y);
   const monkeyGiftHd = monkeyGift ? worldToHd(monkeyGift.x, monkeyGift.y) : null;
   const giftBurstHd = giftBurst ? worldToHd(giftBurst.x, giftBurst.y) : null;
-  const manorFreeHd = worldToHd(MANOR_FREE_BADGE_POS.x, MANOR_FREE_BADGE_POS.y);
 
   return (
     <div
+      data-scene={upright ? 'manor' : undefined}
       style={{
         position: 'absolute',
         inset: 0,
-        width: HD_WIDTH,
-        height: HD_HEIGHT,
+        width: upright ? '100%' : HD_WIDTH,
+        height: upright ? '100%' : HD_HEIGHT,
         zIndex: 'var(--z-stage, 1)',
-        overflow: 'hidden',
+        overflow: props.map.id === 'manor' ? 'visible' : 'hidden',
       }}
     >
+      {upright && <div className="courtyard-land" aria-hidden>
+        <div className="courtyard-hills" />
+        <div className="courtyard-garden" />
+      </div>}
       <canvas
         ref={canvasRef}
-        width={Math.round(HD_WIDTH * renderDpr)}
-        height={Math.round(HD_HEIGHT * renderDpr)}
+        width={upright ? PORTRAIT_WIDTH : Math.round(HD_WIDTH * renderDpr)}
+        height={upright ? PORTRAIT_HEIGHT : Math.round(HD_HEIGHT * renderDpr)}
         onMouseMove={handleMouseMove}
         onMouseLeave={() => {
           stateRef.current.hover = null;
@@ -4438,8 +4364,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         style={{
           position: 'absolute',
           inset: 0,
-          width: HD_WIDTH,
-          height: HD_HEIGHT,
+          width: upright ? '100%' : HD_WIDTH,
+          height: upright ? '100%' : HD_HEIGHT,
           display: 'block',
           touchAction: 'none',
         }}
@@ -4824,129 +4750,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           </div>
         )}
 
-        {/* 3. 精灵庄园（map_manor.jpg）四大像素对齐交互铭牌 + 今日免费宠徽章 + 回小屋门牌 */}
-        {props.map.id === 'manor' && (
-          <>
-            {props.hasDailySummonReady && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: manorFreeHd.x,
-                  top: manorFreeHd.y,
-                  transform: 'translate(-50%, -50%)',
-                  pointerEvents: 'none',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    audio.playSfx('click');
-                    props.onTriggerManorHotspot?.('summon_altar');
-                  }}
-                  style={{
-                    display: 'inline-block',
-                    padding: '4px 12px',
-                    borderRadius: 999,
-                    background: 'linear-gradient(180deg, #FFF799 0%, #FFB524 56%, #E26206 100%)',
-                    border: '2.5px solid #1B0904',
-                    boxShadow: '0 0 14px rgba(255, 224, 90, 0.92), 0 3px 0 #1B0904',
-                    fontSize: 13.5,
-                    fontWeight: 900,
-                    color: '#2B0D02',
-                    whiteSpace: 'nowrap',
-                    animation: 'gentleFloat 1.4s ease-in-out infinite',
-                    cursor: 'pointer',
-                    pointerEvents: overlayPointer,
-                  }}
-                >
-                  今日免费宠!
-                </button>
-              </div>
-            )}
-
-            {MANOR_HOTSPOTS.map((hs) => {
-              const hsHd = worldToHd(hs.plaqueX, hs.plaqueY);
-              return (
-              <button
-                key={hs.id}
-                type="button"
-                onClick={() => {
-                  audio.playSfx('click');
-                  if (props.onTriggerManorHotspot) {
-                    props.onTriggerManorHotspot(hs.id);
-                  } else {
-                    props.onToast?.(`前往【${hs.label}】！`);
-                  }
-                }}
-                style={{
-                  position: 'absolute',
-                  left: hsHd.x,
-                  top: hsHd.y,
-                  transform: 'translate(-50%, -50%)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '4px 11px 4px 7px',
-                  borderRadius: 999,
-                  background: 'linear-gradient(180deg, #4B2210 0%, #261006 100%)',
-                  border: '2.4px solid #1B0904',
-                  boxShadow: `inset 0 0 0 1.5px ${hs.accent}, 0 3px 0 #1B0904`,
-                  fontSize: 13,
-                  fontWeight: 900,
-                  color: '#FFF9DF',
-                  textShadow: '0 1.5px 0 #1B0904',
-                  whiteSpace: 'nowrap',
-                  cursor: 'pointer',
-                  pointerEvents: overlayPointer,
-                  transition: 'transform 100ms ease, filter 100ms ease',
-                }}
-              >
-                <img
-                  src={assetUrl(hs.icon)}
-                  alt=""
-                  width={22}
-                  height={22}
-                  draggable={false}
-                  style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }}
-                />
-                <span>{hs.label}</span>
-                {hs.subLabel && (
-                  <span
-                    style={{
-                      padding: '0 6px',
-                      borderRadius: 999,
-                      background: '#F472B6',
-                      border: '1.5px solid #1B0904',
-                      fontSize: 13,
-                      fontWeight: 900,
-                      color: '#2B0818',
-                      textShadow: 'none',
-                    }}
-                  >
-                    {hs.subLabel}
-                  </span>
-                )}
-              </button>
-              );
-            })}
-
-            {/* 左下角 2013 原版裸浮「小屋」返回图标（与小屋左下「庄园」对称，无现代蓝胶囊） */}
-            <button
-              type="button"
-              className="hud-float-icon-btn h13-room-manor-btn"
-              onClick={() => triggerPortalDirect('p_manor_to_home')}
-              aria-label="返回我的小屋"
-              title="返回我的小屋 (H)"
-              style={{ pointerEvents: overlayPointer }}
-            >
-              <img
-                src={assetUrl(UI_ICONS.home)}
-                alt="小屋"
-                draggable={false}
-              />
-              <span className="flash-icon-label">小屋</span>
-            </button>
-          </>
+        {props.map.id === 'manor' && !props.disabled && (
+          <ManorHud upright={upright} free={Boolean(props.hasDailySummonReady)}
+            badge={worldToHd(MANOR_FREE_BADGE_POS.x, MANOR_FREE_BADGE_POS.y)}
+            onVisit={id => props.onTriggerManorHotspot?.(id)}
+            onHome={() => triggerPortalDirect('p_manor_to_home')} />
         )}
 
         {/* 4. 我的小屋（map_home.jpg）1:1 复古清爽卧室：新手期全隐藏；解锁后 6 枚微光金星（悬停显名）+ 左下角篝火「庄园」 */}

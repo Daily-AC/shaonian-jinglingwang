@@ -130,13 +130,9 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const expFillRef = useRef<HTMLDivElement | null>(null);
   const levelFlashRef = useRef<HTMLDivElement | null>(null);
 
-  // The world clock rebuilds the summary wrapper every second. Only a new
-  // settlement should restart the animation or reset an open skill picker.
-  const { heroPet, levelUp, expGained, costumeBonus } = summary;
-  const model = useMemo(
-    () => resolveVictoryModel({ heroPet, levelUp, expGained, costumeBonus }),
-    [heroPet, levelUp, expGained, costumeBonus],
-  );
+  // One plate is mounted per resolved battle. Snapshot its EXP model once:
+  // equivalent pet or costume copies must not replay the entrance or close the skill picker.
+  const [model] = useState(() => resolveVictoryModel(summary));
   const [animProgress, setAnimProgress] = useState(0);
   const [leveledFlash, setLeveledFlash] = useState(false);
   const [equippedSkillIds, setEquippedSkillIds] = useState<string[]>(() => [
@@ -144,12 +140,6 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   ]);
   const [skillHoverOpen, setSkillHoverOpen] = useState(false);
   const [skillSwapOpen, setSkillSwapOpen] = useState(false);
-
-  useEffect(() => {
-    setEquippedSkillIds([...model.afterPet.skillIds]);
-    setSkillSwapOpen(false);
-    setSkillHoverOpen(false);
-  }, [model]);
 
   useV2FocusTrap(modalRef, !skillSwapOpen);
   useV2EscapeHatch('v2-pb-victory-esc', !skillSwapOpen, onContinue, 48);

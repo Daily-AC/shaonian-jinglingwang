@@ -1,19 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { MailMessage } from '../data/types.ts';
-import type { ServerPlayerMail } from '../engine/api.ts';
-import type { V3ModalBaseProps, V3PickupToastFn } from './V3DailyModals.tsx';
+import type { ClaimServerMailResponse, ServerPlayerMail } from '../engine/api.ts';
+import type { V3ModalBaseProps } from './V3DailyModals.tsx';
 import { ITEMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { ensureV3State } from '../engine/save.ts';
-import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import { V2EmptyState, V2GameButton, V2ModalFrame } from '../v2/kit/V2SurfaceKit.tsx';
-import '../styles/adventure-panels.css';
+import { ChevronRight, CircleHelp, Package, Sparkle } from 'lucide-react';
+import { Art, Scene, SceneAction } from './scenes/Scene.tsx';
+import './scenes/MailDesk.css';
 
 export interface MailBoxModalProps extends V3ModalBaseProps {
-  onPickupToast?: V3PickupToastFn;
   serverMails?: ServerPlayerMail[];
   onReadServerMail?: (mail: ServerPlayerMail) => void | Promise<void>;
-  onClaimServerMail?: (mail: ServerPlayerMail) => Promise<boolean> | boolean;
+  onClaimServerMail?: (mail: ServerPlayerMail) => Promise<ClaimServerMailResponse['granted'] | null>;
 }
 
 function hasServerMailReward(mail: ServerPlayerMail): boolean {
@@ -65,345 +64,191 @@ function getServerMailBadgeLabel(kind: string): string {
   return '官方回信';
 }
 
+interface Reward {
+  name: string;
+  count: number;
+  icon?: string;
+  pearls?: boolean;
+}
+
+function localItem(id?: string) {
+  return id && Object.hasOwn(ITEMS, id) ? ITEMS[id] : undefined;
+}
+
+function rewardsFor(mail: MailMessage | ServerPlayerMail): Reward[] {
+  const rewards: Reward[] = [];
+  if (mail.rewardPearls && mail.rewardPearls > 0) {
+    rewards.push({ name: '珍珠', count: mail.rewardPearls, pearls: true });
+  }
+  if ('rewardStamps' in mail) {
+    if (mail.rewardStamps > 0) rewards.push({ name: '邮票', count: mail.rewardStamps, icon: './assets/v2/overworld/icon_stamp_reward.png' });
+    if (mail.rewardVouchers > 0) rewards.push({ name: '重置券', count: mail.rewardVouchers, icon: './assets/items/restore_card.png' });
+  } else if (mail.itemIcon) {
+    const item = localItem(mail.itemIcon);
+    rewards.push({ name: item?.name ?? '未知包裹', count: 1, icon: item?.iconPath });
+  }
+  return rewards;
+}
+
+function RewardTile({ reward }: { reward: Reward }) {
+  const label = reward.name + ' ×' + reward.count.toLocaleString();
+  return <div className="desk-prize" role="img" title={label} aria-label={label}>
+    <div>
+      {reward.pearls ? Array.from({ length: 6 }, (_, i) => (
+        <Art key={i} path="./assets/v2/overworld/icon_pearl_reward.png" />
+      )) : reward.icon ? <Art path={reward.icon} /> : <Package size="86%" color="#93441b" />}
+      {!reward.pearls && !reward.icon && <CircleHelp className="desk-parcel-status" aria-hidden />}
+      <Sparkle className="sc-glint" aria-hidden size={16} /><Sparkle className="sc-glint" aria-hidden size={12} />
+    </div>
+    <span><small>{reward.name}</small> ×{reward.count.toLocaleString()}</span>
+  </div>;
+}
+
 export const MailBoxModal: React.FC<MailBoxModalProps> = ({
-  save,
-  onUpdateSave,
-  onToast,
-  onClose,
-  onPickupToast,
-  serverMails = [],
-  onReadServerMail,
-  onClaimServerMail,
+  save, onUpdateSave, onToast, onClose, serverMails = [], onReadServerMail, onClaimServerMail,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const serverRefKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const m of serverMails) {
-      if (m.refKey) keys.add(m.refKey);
-    }
-    return keys;
-  }, [serverMails]);
-  const localMails = useMemo(
-    () => hydrated.v3.mailbox.filter((m) => !isLocalMailSupersededByServer(m, serverRefKeys)),
-    [hydrated.v3.mailbox, serverRefKeys],
-  );
-
-  const pickDefaultKey = (srv: ServerPlayerMail[], loc: MailMessage[]): string => {
-    const urgentSrv = srv.find((m) => !m.readAt || isServerMailUnclaimed(m));
-    if (urgentSrv) return `srv:${urgentSrv.id}`;
-    if (srv[0]) return `srv:${srv[0].id}`;
-    const unreadLoc = loc.find((m) => !m.read);
-    if (unreadLoc) return `loc:${unreadLoc.id}`;
-    if (loc[0]) return `loc:${loc[0].id}`;
-    return '';
-  };
-
-  const [selectedKey, setSelectedKey] = useState<string>(() => pickDefaultKey(serverMails, localMails));
-  const [claimingServerId, setClaimingServerId] = useState<number | null>(null);
-  const [claimingAll, setClaimingAll] = useState(false);
-  const manualSelectRef = useRef(false);
-
-  // If official server mails hydrate asynchronously after modal open, focus the newest unread/unclaimed one
+  const serverKeys = new Set(serverMails.flatMap(m => m.refKey ? [m.refKey] : []));
+  const locals = hydrated.v3.mailbox.filter(m => !isLocalMailSupersededByServer(m, serverKeys));
+  const letters = [
+    ...serverMails.map(mail => ({
+      mail, key: 'srv:' + mail.id, pending: isServerMailUnclaimed(mail), read: !!mail.readAt,
+      claimed: !!mail.claimedAt, date: formatServerMailDate(mail.createdAt), sender: mail.sender,
+      source: getServerMailBadgeLabel(mail.kind),
+    })),
+    ...locals.map(mail => ({
+      mail, key: 'loc:' + mail.id, pending: !mail.rewardClaimed && rewardsFor(mail).length > 0, read: mail.read,
+      claimed: !!mail.rewardClaimed, date: mail.date, sender: '趣丸岛精灵协会', source: '岛上来信',
+    })),
+  ];
+  const [selection, setSelection] = useState('');
+  const [opened, setOpened] = useState(false);
+  const [receipt, setReceipt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const mounted = useRef(false);
   useEffect(() => {
-    if (manualSelectRef.current) return;
-    const urgentSrv = serverMails.find((m) => !m.readAt || isServerMailUnclaimed(m));
-    if (urgentSrv) {
-      setSelectedKey(`srv:${urgentSrv.id}`);
-      return;
-    }
-    if (!selectedKey && (serverMails.length > 0 || localMails.length > 0)) {
-      setSelectedKey(pickDefaultKey(serverMails, localMails));
-    }
-  }, [serverMails, localMails, selectedKey]);
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-  const currentServerMail: ServerPlayerMail | null = useMemo(() => {
-    if (selectedKey.startsWith('srv:')) {
-      const id = Number(selectedKey.slice(4));
-      const found = serverMails.find((m) => m.id === id);
-      if (found) return found;
-    }
-    if (!selectedKey.startsWith('loc:') && serverMails[0]) {
-      return serverMails[0];
-    }
-    return null;
-  }, [selectedKey, serverMails]);
-
-  const currentLocalMail: MailMessage | null = useMemo(() => {
-    if (currentServerMail) return null;
-    if (selectedKey.startsWith('loc:')) {
-      const id = selectedKey.slice(4);
-      const found = localMails.find((m) => m.id === id);
-      if (found) return found;
-    }
-    return localMails[0] ?? null;
-  }, [currentServerMail, selectedKey, localMails]);
-
-  // Automatically mark an official server mail as read when viewed
+  // Freeze the displayed letter through read/claim updates, including late delivery of cloud mail.
+  const selected = letters.find(l => l.key === selection) ?? letters.find(l => l.pending || !l.read) ?? letters[0];
+  const letter = selected?.mail;
+  const rewards = letter ? rewardsFor(letter) : [];
+  const pending = letters.filter(l => l.pending &&
+    !('itemIcon' in l.mail && l.mail.itemIcon && !localItem(l.mail.itemIcon)));
+  const unknown = letter && 'itemIcon' in letter && letter.itemIcon && !localItem(letter.itemIcon);
+  const urgent = letters.filter(l => !l.read || l.pending).length;
   useEffect(() => {
-    if (!currentServerMail || currentServerMail.readAt) return;
-    void onReadServerMail?.(currentServerMail);
-  }, [currentServerMail, onReadServerMail]);
-
-  const totalMailCount = serverMails.length + localMails.length;
-  const unreadServerCount = serverMails.filter((m) => !m.readAt || isServerMailUnclaimed(m)).length;
-  const unreadLocalCount = localMails.filter((m) => !m.read).length;
-  const unreadCount = unreadServerCount + unreadLocalCount;
-
-  const unclaimedServerMails = serverMails.filter(isServerMailUnclaimed);
-  const unclaimedLocalCount = localMails.filter(
-    (m) => !m.rewardClaimed && ((m.rewardPearls ?? 0) > 0 || Boolean(m.itemIcon)),
-  ).length;
-  const unclaimedCount = unclaimedServerMails.length + unclaimedLocalCount;
-
-  const markLocalRead = (id: string) => {
-    const target = localMails.find((m) => m.id === id);
-    if (!target || target.read) return;
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      return {
-        ...h,
-        v3: {
-          ...h.v3,
-          mailbox: h.v3.mailbox.map((m) => (m.id === id ? { ...m, read: true } : m)),
-        },
-      };
-    });
-  };
-
-  const handleClaimLocalMail = (mail: MailMessage) => {
-    if (mail.rewardClaimed) return;
-    const pearls = mail.rewardPearls ?? 0;
-    const itemId = mail.itemIcon && ITEMS[mail.itemIcon] ? mail.itemIcon : undefined;
-    if (pearls <= 0 && !itemId) return;
-
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      const found = h.v3.mailbox.find((m) => m.id === mail.id);
-      if (!found || found.rewardClaimed) return prev;
-      return {
-        ...h,
-        pearls: h.pearls + pearls,
-        items: itemId ? { ...h.items, [itemId]: (h.items[itemId] ?? 0) + 1 } : h.items,
-        v3: {
-          ...h.v3,
-          mailbox: h.v3.mailbox.map((m) => (m.id === mail.id ? { ...m, read: true, rewardClaimed: true } : m)),
-        },
-      };
-    });
-    audio.playSfx('pickupSweep');
-    const parts: string[] = [];
-    if (pearls > 0) parts.push(`${pearls.toLocaleString()} 珍珠`);
-    if (itemId) parts.push(`${ITEMS[itemId].name} ×1`);
-    onPickupToast?.({
-      itemId,
-      itemName: itemId ? ITEMS[itemId].name : '邮件珍珠',
-      message: `已领取邮件附件：${parts.join(' + ')}！`,
-    });
-    onToast(`领取附件成功！获得 ${parts.join(' + ')}！`);
-  };
-
-  const handleClaimServerMailClick = async (mail: ServerPlayerMail) => {
-    if (!onClaimServerMail || claimingServerId !== null || !isServerMailUnclaimed(mail)) return;
-    setClaimingServerId(mail.id);
-    try {
-      await onClaimServerMail(mail);
-    } finally {
-      setClaimingServerId((cur) => (cur === mail.id ? null : cur));
+    if (!letter) return;
+    setSelection(selected.key);
+    if ('readAt' in letter) {
+      if (!letter.readAt) void onReadServerMail?.(letter);
+    } else if (!letter.read) {
+      onUpdateSave(prev => {
+        const h = ensureV3State(prev);
+        const mailbox = h.v3.mailbox.map(m => m.id === letter.id ? { ...m, read: true } : m);
+        return { ...h, v3: { ...h.v3, mailbox } };
+      });
     }
-  };
+  }, [letter, selected?.key, onReadServerMail, onUpdateSave]);
 
-  const handleClaimAll = async () => {
-    if (unclaimedCount === 0 || claimingAll) return;
-    setClaimingAll(true);
+  const collect = async (batch: boolean) => {
+    if (inFlight.current || !selected) return;
+    inFlight.current = true;
+    setBusy(true);
+    setReceipt('');
+    const targets = batch ? pending : [selected];
+    const totals = new Map<string, number>();
+    const add = (name: string, count: number) => {
+      if (count > 0) totals.set(name, (totals.get(name) ?? 0) + count);
+    };
+    let received = 0;
     try {
-      if (unclaimedLocalCount > 0) {
-        // Compute claimed pearls & itemized rewards synchronously from current state
-        // (never depend on React 18 batched state updater executing before onToast!)
-        let claimedPearls = 0;
-        const claimedItemMap: Record<string, number> = {};
-        for (const m of hydrated.v3.mailbox) {
-          if (isLocalMailSupersededByServer(m, serverRefKeys) || m.rewardClaimed) continue;
-          const mp = m.rewardPearls ?? 0;
-          if (mp > 0) claimedPearls += mp;
-          if (m.itemIcon && ITEMS[m.itemIcon]) {
-            claimedItemMap[m.itemIcon] = (claimedItemMap[m.itemIcon] ?? 0) + 1;
-          }
-        }
-
-        onUpdateSave((prev) => {
+      const ids = new Set(targets.filter(l => l.pending).map(l => l.mail.id));
+      if (locals.some(mail => ids.has(mail.id))) {
+        // App.updateSave runs synchronously against saveRef. Only count changes it accepts.
+        onUpdateSave(prev => {
           const h = ensureV3State(prev);
-          const nextItems = { ...h.items };
-          let p = 0;
-          const nextMails = h.v3.mailbox.map((m) => {
-            if (isLocalMailSupersededByServer(m, serverRefKeys)) return m;
-            if (m.rewardClaimed) return { ...m, read: true };
-            const mp = m.rewardPearls ?? 0;
-            const mi = m.itemIcon && ITEMS[m.itemIcon] ? m.itemIcon : undefined;
-            if (mp > 0) p += mp;
-            if (mi) {
-              nextItems[mi] = (nextItems[mi] ?? 0) + 1;
-            }
+          const items = { ...h.items };
+          let pearls = h.pearls;
+          const mailbox = h.v3.mailbox.map(m => {
+            if (!ids.has(m.id) || m.rewardClaimed || isLocalMailSupersededByServer(m, serverKeys)) return m;
+            const item = localItem(m.itemIcon);
+            if (m.itemIcon && !item) return m; // Keep unrecognised parcels intact for a future client.
+            if (!item && !(m.rewardPearls && m.rewardPearls > 0)) return m;
+            if (item) items[item.id] = (items[item.id] ?? 0) + 1;
+            pearls += Math.max(0, m.rewardPearls ?? 0);
+            for (const reward of rewardsFor(m)) add(reward.name, reward.count);
+            received++;
             return { ...m, read: true, rewardClaimed: true };
           });
-          return {
-            ...h,
-            pearls: h.pearls + p,
-            items: nextItems,
-            v3: { ...h.v3, mailbox: nextMails },
-          };
+          return received ? { ...h, items, pearls, v3: { ...h.v3, mailbox } } : prev;
         });
-        audio.playSfx('pickupSweep');
-        if (unclaimedServerMails.length === 0) {
-          const parts: string[] = [];
-          if (claimedPearls > 0) parts.push(`+${claimedPearls.toLocaleString()} 珍珠`);
-          for (const [itemId, qty] of Object.entries(claimedItemMap)) {
-            parts.push(`${ITEMS[itemId]?.name ?? itemId} ×${qty}`);
-          }
-          onToast(
-            parts.length > 0 ? `一键领取完成！获得 ${parts.join('、')}！` : '一键领取完成！所有邮件已阅读！',
-          );
-        }
       }
-      if (onClaimServerMail && unclaimedServerMails.length > 0) {
-        for (const srvMail of unclaimedServerMails) {
-          await onClaimServerMail(srvMail);
-        }
+      for (const { mail, pending } of targets) {
+        if (!mounted.current) return;
+        if (!pending || !('readAt' in mail)) continue;
+        const grant = await onClaimServerMail?.(mail);
+        if (!grant) continue;
+        received++;
+        add('珍珠', grant.pearls);
+        add('邮票', grant.stamps);
+        add('重置券', grant.vouchers);
+      }
+      if (!mounted.current) return;
+      if (received) audio.playSfx('pickupSweep');
+      if (batch) {
+        const summary = [...totals].map(([name, amount]) => name + ' ×' + amount.toLocaleString()).join('、');
+        const failed = targets.length - received;
+        setReceipt(`新收下 ${received} 封${failed ? `，${failed} 封未到账` : ''}。${summary}`);
+      } else if (!received && 'read' in selected.mail) {
+        onToast('附件还没收好，请稍后再试。');
       }
     } finally {
-      setClaimingAll(false);
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
     }
   };
 
-  const busy = claimingAll || claimingServerId !== null;
-  const letter = currentServerMail ?? currentLocalMail;
-  const item = currentLocalMail?.itemIcon && ITEMS[currentLocalMail.itemIcon];
-  const rewards = [
-    letter?.rewardPearls ? `${letter.rewardPearls.toLocaleString()} 珍珠` : '',
-    currentServerMail?.rewardStamps ? `${currentServerMail.rewardStamps} 邮票` : '',
-    currentServerMail?.rewardVouchers ? `${currentServerMail.rewardVouchers} 重置券` : '',
-    item ? `${item.name} ×1` : '',
-  ].filter(Boolean);
+  const close = () => setOpened(false);
+  const list = <>
+    <div className="desk-list" aria-label="收到的信件">
+      {letters.map(l => (
+        <button key={l.key} type="button" aria-pressed={l.key === selected?.key} onClick={() => {
+          setSelection(l.key);
+          close();
+        }}>
+          <strong>{l.mail.title}</strong>
+          <small>{l.source} · {'readAt' in l.mail ? l.date.slice(0, 10) : l.date} {l.pending ? '· 待领取' : l.claimed ? '· 已领取' : !l.read && '· 未读'}</small>
+        </button>
+      ))}
+    </div>
+    {receipt && <p role="status" className="desk-receipt">{receipt}</p>}
+    {pending.length > 0 && <button className="sc-confirm" type="button" disabled={busy} onClick={() => void collect(true)}>
+      {busy ? '领取中…' : `一键领附件 (${pending.length})`}
+    </button>}
+  </>;
 
-  return (
-    <V2ModalFrame modalId="mailbox" heading="精灵邮箱" width={958} height={548} onClose={onClose}>
-      {!letter ? (
-        <V2EmptyState
-          heading="还没有来信"
-          hint="去挑战道馆或传说精灵吧！"
-          icon="./assets/v2/overworld/mini_mail.png"
-        />
-      ) : (
-        <div className="isle-split">
-          <div className="isle-stack">
-            <strong>
-              待处理 {unreadCount} / 共 {totalMailCount} 封
-            </strong>
-            <div className="isle-list" aria-label="收到的信件">
-              {serverMails.map((mail) => (
-                <button
-                  key={mail.id}
-                  type="button"
-                  className="isle-tile"
-                  aria-pressed={currentServerMail?.id === mail.id}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    manualSelectRef.current = true;
-                    setSelectedKey(`srv:${mail.id}`);
-                  }}
-                >
-                  <strong>{mail.title}</strong>
-                  <small>
-                    {getServerMailBadgeLabel(mail.kind)} · {formatServerMailDate(mail.createdAt).slice(0, 10)}
-                    {isServerMailUnclaimed(mail)
-                      ? ' · 待领取'
-                      : mail.claimedAt
-                        ? ' · 已领取'
-                        : !mail.readAt && ' · 未读'}
-                  </small>
-                </button>
-              ))}
-              {localMails.map((mail) => (
-                <button
-                  key={mail.id}
-                  type="button"
-                  className="isle-tile"
-                  aria-pressed={currentLocalMail?.id === mail.id}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    manualSelectRef.current = true;
-                    setSelectedKey(`loc:${mail.id}`);
-                    markLocalRead(mail.id);
-                  }}
-                >
-                  <strong>{mail.title}</strong>
-                  <small>
-                    {mail.date}
-                    {!mail.read && ' · 未读'}
-                    {mail.rewardClaimed ? ' · 已领取' : mail.itemIcon || mail.rewardPearls ? ' · 含附件' : ''}
-                  </small>
-                </button>
-              ))}
-            </div>
-            {unclaimedCount > 0 && (
-              <V2GameButton tone="wood" disabled={busy} onClick={() => void handleClaimAll()}>
-                {claimingAll ? '领取中…' : `一键领附件 (${unclaimedCount})`}
-              </V2GameButton>
-            )}
-          </div>
-          <article className="isle-sheet isle-stack">
-            <div className="isle-scroll" key={selectedKey}>
-              <img
-                className="isle-stamp"
-                src={assetUrl('./assets/v2/overworld/mini_mail.png')}
-                alt=""
-                onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-              />
-              <h3>{letter.title}</h3>
-              <small>
-                {currentServerMail
-                  ? `${currentServerMail.sender} · ${formatServerMailDate(currentServerMail.createdAt)}`
-                  : `趣丸岛精灵协会 · ${currentLocalMail?.date}`}
-              </small>
-              <p className="isle-letter">{letter.body}</p>
-            </div>
-            {rewards.length > 0 && (
-              <div className="isle-row">
-                <strong className="isle-rewards">
-                  {letter.rewardPearls ? (
-                    <img
-                      alt=""
-                      src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
-                      onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                    />
-                  ) : null}
-                  {rewards.join(' · ')}
-                </strong>
-                {currentServerMail ? (
-                  currentServerMail.claimedAt ? (
-                    <b>已领取</b>
-                  ) : (
-                    <V2GameButton
-                      disabled={busy || !onClaimServerMail}
-                      onClick={() => void handleClaimServerMailClick(currentServerMail)}
-                    >
-                      {busy ? '领取中…' : currentServerMail.kind === 'feedback_thanks' ? '领取谢礼' : '领取贺礼'}
-                    </V2GameButton>
-                  )
-                ) : (
-                  currentLocalMail &&
-                  (currentLocalMail.rewardClaimed ? (
-                    <b>已领取附件</b>
-                  ) : (
-                    <V2GameButton disabled={busy} onClick={() => handleClaimLocalMail(currentLocalMail)}>
-                      领取附件
-                    </V2GameButton>
-                  ))
-                )}
-              </div>
-            )}
-          </article>
-        </div>
-      )}
-    </V2ModalFrame>
-  );
+  return <Scene id="mailbox" title="精灵邮箱" background="mailDesk" onClose={onClose}
+    panel={opened ? { title: `信件 · 共 ${letters.length} 封`, side: 'left', close, content: list } : undefined}>
+    {!!letters.length && <button className="desk-stack" type="button" aria-label={`信件列表，共 ${letters.length} 封，待处理 ${urgent} 封`}
+      onClick={() => setOpened(true)}>
+      {[0, 1, 2].map(i => <Art key={i} path="./assets/v2/overworld/mini_mail.png" />)}
+      <b>{urgent || letters.length}</b>信件<ChevronRight size={18} />
+    </button>}
+    <article key={selected?.key} className="desk-letter" data-long={letter && letter.title.length > 12}>
+      <h2>{letter?.title ?? '还没有来信'}</h2>
+      <p tabIndex={0}>{letter?.body ?? '去挑战道馆或传说精灵吧！'}</p>
+      {selected && <footer><small>{selected.date}</small>{selected.sender}</footer>}
+    </article>
+    {rewards.length > 0 && <div className="desk-tray" key={'tray-' + selected.key}>
+      <div className="desk-rewards">{rewards.map(r => <RewardTile key={r.name} reward={r} />)}</div>
+      {selected.claimed ? <strong className="desk-seal" role="status">已领取</strong> :
+        unknown ? <strong className="desk-unknown" role="status">未知包裹，请更新后领取</strong> :
+          <SceneAction plate="gift" disabled={busy || ('readAt' in selected.mail && !onClaimServerMail)}
+            onClick={() => void collect(false)}>{busy ? '领取中…' : '开心收下'}</SceneAction>}
+    </div>}
+  </Scene>;
 };

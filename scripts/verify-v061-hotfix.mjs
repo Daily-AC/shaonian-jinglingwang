@@ -5,7 +5,7 @@
  * Covers all 8 implementation items + P2 #54 audio autoplay recovery, including
  * negative/adversarial assertions:
  *   1. [P0 #92 / #4422] Red-ring Dream Space visibility at 3/3 + authoritative voucher refill/play + no free-riding at 0 vouchers + stale hour protection + midnight reset
- *   2. [P0 #93] Permanent trainer CP zero-drift across midnight dailyActivity reset + server leaderboard formula_version=2 startup backfill
+ *   2. [P0 #93] Permanent trainer CP zero-drift across midnight dailyActivity reset + server leaderboard formula_version startup backfill
  *   3. [P1 #96] Protected sprite unlock-release (Lv.100 & 5★ shiny unlockable with high-risk confirm; starter permanently locked)
  *   4. [P1] Storage full 17-type filter popover (including 普/地/虫/超/飞/毒/恶/岩/钢)
  *   5. [P1] iOS safe-area insets in src/v2/, enlarged toast typography + timer cleanup, silent WS foreground resume grace
@@ -145,9 +145,11 @@ assert.ok(tmpDir);
 {
   const save = ensureV3State(createDemoMemorySave(0));
   save.v3.dailyActivity.claimedChests = [];
+  save.v3.releasedCount = 50;
   const cpBeforeChests = calcTrainerCp(save);
   const bdBefore = calcTrainerCpBreakdown(save);
   assert.equal(bdBefore.activityCp, 0);
+  assert.equal(bdBefore.releasedCp, 50);
 
   save.v3.dailyActivity.claimedChests = [25, 50, 75, 100];
   const cpAfterChests = calcTrainerCp(save);
@@ -156,7 +158,7 @@ assert.ok(tmpDir);
   assert.equal(cpAfterChests, cpBeforeChests, 'Daily activity chests must NOT inflate permanent total CP');
   assert.equal(
     bdAfter.total,
-    bdAfter.partyCp + bdAfter.comboCp + bdAfter.costumeCp + bdAfter.constellationCp + bdAfter.releasedCp,
+    bdAfter.partyCp + bdAfter.comboCp + bdAfter.costumeCp + bdAfter.constellationCp,
   );
 
   // Midnight reset clears claimedChests -> CP remains strictly unchanged
@@ -165,7 +167,7 @@ assert.ok(tmpDir);
   console.log('PASS [P0 #93] calcTrainerCp zero-drift across midnight');
 }
 
-// --- Test B: [P0 #93] Server leaderboard formula_version=2 startup backfill ---
+// --- Test B: [P0 #93] Server leaderboard formula_version startup backfill ---
 {
   const dbPath = path.join(tmpDir, 'lb-backfill.sqlite');
   let appDb = new AppDatabase(dbPath);
@@ -188,7 +190,7 @@ assert.ok(tmpDir);
   assert.equal(beforeRow.total_power, expectedCp + 125);
   raw.close();
 
-  // Re-open AppDatabase -> backfillLeaderboardScores must recompute and bump formula_version to 2
+  // Re-open AppDatabase -> backfillLeaderboardScores must recompute and bump formula_version
   appDb = new AppDatabase(dbPath);
   const board = appDb.getGlobalLeaderboardSnapshot('power').rows;
   const row = board.find((e) => e.entry.quwanId === user.quwanId);
@@ -761,11 +763,14 @@ assert.ok(tmpDir);
   const cpV1 = calcTrainerCp(saveV1);
 
   const saveV2 = structuredClone(saveV1);
-  saveV2.v3.releasedCount = 50; // +100 CP higher than v1
+  saveV2.v3.releasedCount = 50;
+  assert.equal(calcTrainerCp(saveV2), cpV1, 'Releases must not change CP');
+  saveV2.party[0].evs.atk += 50; // Training actually raises CP, so stale overwrites are visible.
   const r2 = appDb.upsertSaveSlot(user.id, 0, saveV2, r1.version);
   assert.equal(r2.ok, true);
   const cpV2 = calcTrainerCp(saveV2);
   assert.ok(cpV2 > cpV1);
+  assert.equal(cpV2 - cpV1, 50);
 
   // Mark dirty and attempt a stale v1 syncLeaderboardScoreRow -> MUST NOT overwrite v2 (cpV2) or clear dirty
   const rawDb = appDb.getRawDb();

@@ -10,7 +10,7 @@ export interface AssetManifestEntry {
   path: string; // canonical './assets/...'
   bytes: number;
   pack: 'boot' | 'multiplayer' | 'video' | 'ondemand';
-  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video' | 'v2';
+  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video' | 'v2' | 'v3-scenes';
 }
 
 export interface AssetManifest {
@@ -26,7 +26,7 @@ export interface AssetManifest {
   entries: AssetManifestEntry[];
 }
 
-const MANIFEST_CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video', 'v2'] as const;
+const MANIFEST_CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video', 'v2', 'v3-scenes'] as const;
 type ManifestCategory = (typeof MANIFEST_CATEGORIES)[number];
 
 const FORBIDDEN_MANIFEST_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|sh)$/i;
@@ -105,6 +105,8 @@ export function classifyAsset(
       return { pack: 'multiplayer', group: 'audio' };
     case 'sprites':
       return { pack: isBootSpriteFilename(lowerFile) ? 'boot' : 'multiplayer', group: 'sprites' };
+    case 'v3-scenes':
+      return { pack: 'ondemand', group: category };
     case 'v2':
       // Catalogued in manifest & CDN upload, fetched on-demand so entering the first multiplayer map
       // does not block behind 26 MB of V2 modal art.

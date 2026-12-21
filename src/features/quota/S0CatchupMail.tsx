@@ -1,19 +1,16 @@
 import React from 'react';
 import type { S0CatchupMailPayload } from '../../../shared/protocol.ts';
 import { ItemSpriteIcon, UiIcon } from '../../components/FlashChrome.tsx';
-import {
-  V2GameButton,
-  V2ModalFrame,
-  V2PaperCard,
-} from '../../v2/kit/V2SurfaceKit.tsx';
+import { Sparkle } from 'lucide-react';
+import { CalendarDeskScene } from '../../components/scenes/CalendarDeskScene.tsx';
+import { Art, SceneAction } from '../../components/scenes/Scene.tsx';
+import { useV2ActionLock } from '../../v2/runtime/interactionGuards.ts';
+import type { UseQuotaStateResult } from './useQuotaState.ts';
 import { InlineSpinner } from '../../components/InlineSpinner.tsx';
 import { audio } from '../../engine/audio.ts';
 import { formatDoubleGrowthRemaining, formatIslandDate } from './quotaMeta.ts';
 import '../../styles/quota-ghibli.css';
 import './S0CatchupMail.css';
-
-const DEFAULT_FRIENDLY_LETTER = '欢迎回到趣丸岛！这是送给你的冒险补给礼物~';
-const DEFAULT_SAFE_NOTE = '你以前的精灵、珍珠和背包道具全部完整保留，放心冒险吧！';
 
 /** Illustrated scalloped crimson-gold (or meadow-green claimed) wax seal badge. */
 const WaxSealEmblem: React.FC<{ claimed?: boolean; size?: number }> = ({
@@ -219,74 +216,88 @@ export const S0CatchupMailCard: React.FC<S0CatchupMailCardProps> = ({
 };
 
 export interface S0CatchupMailModalProps {
-  mail: S0CatchupMailPayload;
-  claiming?: boolean;
-  /** Optional server-adjusted clock ms to display remaining double-growth blessing days. */
-  nowMs?: number;
-  /** Current voucher balance after claim, shown in the modal footer. */
-  voucherBalance?: number;
-  /** Optional inline feedback text (e.g. error or freshly claimed notice). */
-  statusText?: string | null;
-  onClaim: () => Promise<unknown> | void;
+  entry: 'island_calendar' | 's0_catchup';
+  quota: UseQuotaStateResult;
+  stamps: number;
+  donuts: number;
+  signedIn: boolean;
+  statusText: string | null;
+  onClaim: () => Promise<void>;
   onClose: () => void;
 }
 
-export const S0CatchupMailModal: React.FC<S0CatchupMailModalProps> = ({
-  mail,
-  claiming = false,
-  nowMs,
-  voucherBalance,
-  statusText,
-  onClaim,
-  onClose,
-}) => {
-  const blessingLeft = mail.claimed
-    ? formatDoubleGrowthRemaining(mail.doubleGrowthUntil, nowMs)
-    : null;
+const prizes = {
+  stamps: './assets/v2/overworld/icon_stamp_reward.png',
+  vouchers: './assets/items/restore_card.png',
+  donuts: './assets/items/donut_small.png',
+  growth: './assets/ui/hud_nature_heart.png',
+};
 
-  // Keep postcard text joyfully concise for 8-year-old readers (1 warm sentence).
-  const trimmedBody = mail.body.trim();
-  const warmLetter =
-    trimmedBody.length > 0 && trimmedBody.length <= 42 ? trimmedBody : DEFAULT_FRIENDLY_LETTER;
-
-  const trimmedBoundary = mail.boundaryNote.trim();
-  const safeNote =
-    trimmedBoundary.length > 0 && trimmedBoundary.length <= 36
-      ? trimmedBoundary
-      : DEFAULT_SAFE_NOTE;
-
-  const isWarnStatus = Boolean(
-    statusText && /(失败|错误|不足|无法|稍后|重试|网络|登录)/.test(statusText),
+function Prize({ kind, children }: { kind: keyof typeof prizes; children: React.ReactNode }) {
+  const stacked = kind === 'stamps' || kind === 'vouchers';
+  return (
+    <div className="supply-prize" data-good={kind}>
+      <div aria-hidden="true">
+        {stacked && <><Art path={prizes[kind]} /><Art path={prizes[kind]} /></>}
+        <Art path={prizes[kind]} />
+        {[14, 18, 9, 8].map(size => <Sparkle key={size} size={size} className="sc-glint" />)}
+      </div>
+      <span>{children}</span>
+    </div>
   );
+}
+
+export function S0CatchupMailModal({
+  entry, quota, stamps, donuts, signedIn, statusText, onClaim, onClose,
+}: S0CatchupMailModalProps) {
+  const { busy, runLocked } = useV2ActionLock();
+  const { catchupMail: mail, state, status, displayDate, displayResetInMs, displayNowMs } = quota;
+  const [connected, setConnected] = React.useState(navigator.onLine);
+  React.useEffect(() => {
+    const lost = () => setConnected(false);
+    const restored = () => { setConnected(true); void quota.refresh(); };
+    window.addEventListener('offline', lost);
+    window.addEventListener('online', restored);
+    return () => {
+      window.removeEventListener('offline', lost);
+      window.removeEventListener('online', restored);
+    };
+  }, [quota.refresh]);
+
+  const offline = !signedIn || !connected || status === 'offline' || status === 'guest';
+  const ready = !offline && status === 'ready' && !!state;
+  const pending = busy || quota.claimingMail;
+  const claimed = ready && mail?.claimed === true;
+  const eligible = ready && mail?.claimed === false && mail.voucherCount > 0 && mail.doubleGrowthDays > 0;
+  const remaining = formatDoubleGrowthRemaining(state?.doubleGrowthUntil ?? null, displayNowMs);
+  const message = !signedIn || status === 'guest' ? '离线预览 · 登录后查看补给'
+    : offline ? '离线预览 · 联网后再试'
+    : !ready || pending ? '正在同步补给…'
+    : !mail ? '补给尚未同步'
+    : !eligible ? '暂未满足领取条件'
+    : statusText && quota.errorMessage ? statusText : null;
+  const retry = signedIn && connected && !pending &&
+    (status === 'offline' || (ready && (!mail || (eligible && message))));
 
   return (
-    <V2ModalFrame modalId="s0_catchup" heading="冒险补给礼" width={820} height={572} onClose={onClose}
-      subtitle={`来自趣丸岛冒险协会 · ${formatIslandDate(mail.date, true)}`}>
-      <div className="w3-catchup">
-        <h3><WaxSealEmblem claimed={mail.claimed} size={42} />{mail.title}</h3>
-        <p>{warmLetter}</p>
-        <div className="w3-catchup-gifts">
-          <V2PaperCard heading={`活动重置券 ×${mail.voucherCount}`}
-            illustration={<ItemSpriteIcon itemId="restore_card" size={86} alt="活动重置券" />}
-            meta={[typeof voucherBalance === 'number' ? `现有 ${voucherBalance} 张` : '补充活动次数']} />
-          <V2PaperCard heading={`双倍成长 · ${mail.doubleGrowthDays} 天`}
-            illustration={<UiIcon name="blessingStar" size={86} alt="双倍成长祝福" />}
-            meta={[mail.claimed ? blessingLeft || '祝福已结束' : '领取后立即生效']} />
+    <CalendarDeskScene entry={entry} date={displayDate} resetInMs={displayResetInMs} online={ready} onClose={onClose}>
+      <section className="supply-box" aria-label="冒险补给">
+        {/* Only vouchers and growth are granted. The left column is the player's existing inventory. */}
+        <Prize kind="stamps">现有邮票 ×{stamps}</Prize>
+        <Prize kind="vouchers">
+          {eligible ? '重置券 +' + mail.voucherCount : '现有重置券 ' + (ready ? '×' + state.voucherBalance : '—')}
+        </Prize>
+        <Prize kind="donuts">现有小甜甜圈 ×{donuts}</Prize>
+        <Prize kind="growth">
+          双倍成长 {eligible ? mail.doubleGrowthDays + '天' : ready ? remaining ?? '未开启' : '—'}
+        </Prize>
+        <div className="supply-action" aria-live="polite">
+          {claimed ? <strong className="supply-seal">已收下</strong>
+            : message ? <span>{message}{retry &&
+              <button type="button" onClick={() => void runLocked(quota.refresh)}>刷新</button>}</span>
+            : <SceneAction plate="gift" onClick={() => void runLocked(onClaim)}>领冒险礼物</SceneAction>}
         </div>
-        <p>{safeNote}</p>
-        {statusText && <p role="status" data-warning={isWarnStatus}>{statusText}</p>}
-        {mail.claimed ? (
-          <V2GameButton onClick={() => {
-            audio.playSfx('uiClose');
-            onClose();
-          }}>已领取 · 去冒险！</V2GameButton>
-        ) : (
-          <V2GameButton disabled={claiming} onClick={() => {
-            audio.playSfx('cardSnap');
-            void onClaim();
-          }}>{claiming ? '正在放进背包…' : '一键领取礼物！'}</V2GameButton>
-        )}
-      </div>
-    </V2ModalFrame>
+      </section>
+    </CalendarDeskScene>
   );
-};
+}

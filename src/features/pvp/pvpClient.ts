@@ -1,4 +1,4 @@
-import { openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { getPageAccountEpoch, openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
 import { SPECIES, getSpecies } from '../../data/sprites.ts';
 import { NATURES } from '../../data/world.ts';
 import type { SpriteInstance } from '../../data/types.ts';
@@ -70,6 +70,8 @@ export interface PvpCreatedRoomInfo {
 export interface PvpClientState {
   connectionStatus: PvpConnectionStatus;
   view: 'lobby' | 'battle';
+  pendingLobby: 'queue' | 'create' | 'join' | null;
+  recoverableRoomId: string | null;
   queuedMode: PvpMode | null;
   queueSize: number;
   queuedAt: number | null;
@@ -310,6 +312,8 @@ function createInitialState(): PvpClientState {
   return {
     connectionStatus: 'disconnected',
     view: 'lobby',
+    pendingLobby: null,
+    recoverableRoomId: null,
     queuedMode: null,
     queueSize: 0,
     queuedAt: null,
@@ -363,7 +367,10 @@ export class PvpClientController {
   setConnectionStatus(status: PvpConnectionStatus): void {
     const prev = this.state.connectionStatus;
     if (prev === status) return;
-    this.update({ connectionStatus: status });
+    // The server drops queues and waiting rooms on disconnect, but keeps live matches.
+    this.update(status === 'disconnected' ? {
+      connectionStatus: status, pendingLobby: null, queuedMode: null, queuedAt: null, queueSize: 0, createdRoom: null,
+    } : { connectionStatus: status });
 
     if (status === 'disconnected' && this.state.snapshot?.phase === 'active') {
       this.onTelemetry?.('pvp_disconnect', {
@@ -387,6 +394,8 @@ export class PvpClientController {
   returnToLobby(): void {
     this.update({
       view: 'lobby',
+      pendingLobby: null,
+      recoverableRoomId: null,
       queuedMode: null,
       queueSize: 0,
       queuedAt: null,
@@ -400,6 +409,15 @@ export class PvpClientController {
       errorMessage: null,
       validationIssues: [],
     });
+  }
+
+  private sendLobby(kind: NonNullable<PvpClientState['pendingLobby']>, payload: PvpClientWsMessage): boolean {
+    if (this.state.pendingLobby || this.state.queuedMode || this.state.createdRoom ||
+        this.state.recoverableRoomId || this.state.view !== 'lobby') return false;
+    this.update({ pendingLobby: kind });
+    if (this.send(payload)) return true;
+    this.update({ pendingLobby: null });
+    return false;
   }
 
   joinQueue(params: {
@@ -420,7 +438,7 @@ export class PvpClientController {
       ...(params.nickname ? { nickname: params.nickname } : {}),
       ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
     };
-    const ok = this.send(payload);
+    const ok = this.sendLobby('queue', payload);
     if (ok) {
       this.onTelemetry?.('pvp_queue', { action: 'join', mode: params.mode });
     }
@@ -429,7 +447,7 @@ export class PvpClientController {
 
   leaveQueue(): boolean {
     const ok = this.send({ type: 'pvp_queue_leave' });
-    this.update({ queuedMode: null, queueSize: 0, queuedAt: null });
+    this.update({ pendingLobby: null, queuedMode: null, queueSize: 0, queuedAt: null });
     return ok;
   }
 
@@ -451,7 +469,7 @@ export class PvpClientController {
       ...(params.nickname ? { nickname: params.nickname } : {}),
       ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
     };
-    return this.send(payload);
+    return this.sendLobby('create', payload);
   }
 
   joinRoom(params: {
@@ -477,7 +495,7 @@ export class PvpClientController {
       ...(params.nickname ? { nickname: params.nickname } : {}),
       ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
     };
-    return this.send(payload);
+    return this.sendLobby('join', payload);
   }
 
   leaveRoom(roomId?: string): boolean {
@@ -523,6 +541,8 @@ export class PvpClientController {
     switch (msg.type) {
       case 'pvp_queued':
         this.update({
+          pendingLobby: null,
+          recoverableRoomId: null,
           queuedMode: msg.mode,
           queueSize: msg.queueSize,
           queuedAt: msg.queuedAt,
@@ -534,6 +554,8 @@ export class PvpClientController {
 
       case 'pvp_queue_left':
         this.update({
+          pendingLobby: null,
+          recoverableRoomId: null,
           queuedMode: null,
           queueSize: 0,
           queuedAt: null,
@@ -543,6 +565,8 @@ export class PvpClientController {
 
       case 'pvp_room_created':
         this.update({
+          pendingLobby: null,
+          recoverableRoomId: null,
           queuedMode: null,
           queueSize: 0,
           queuedAt: null,
@@ -562,6 +586,8 @@ export class PvpClientController {
         const opp = snap.yourSide === 'p1' ? snap.p2 : snap.p1;
         this.update({
           view: 'battle',
+          pendingLobby: null,
+          recoverableRoomId: null,
           queuedMode: null,
           queueSize: 0,
           queuedAt: null,
@@ -591,7 +617,13 @@ export class PvpClientController {
         const selfPub = snap.yourSide === 'p1' ? snap.p1 : snap.p2;
         this.update({
           view: 'battle',
+          pendingLobby: null,
+          recoverableRoomId: null,
           queuedMode: null,
+          queuedAt: null,
+          queueSize: 0,
+          errorMessage: null,
+          validationIssues: [],
           createdRoom: null,
           snapshot: snap,
           lastTurnResolution: null,
@@ -714,6 +746,9 @@ export class PvpClientController {
 
       case 'pvp_error':
         this.update({
+          pendingLobby: null,
+          recoverableRoomId: msg.code === 'ALREADY_IN_BATTLE' ? msg.roomId ?? null : null,
+          createdRoom: msg.code === 'ROOM_EXPIRED' ? null : this.state.createdRoom,
           errorMessage: msg.message,
           validationIssues: msg.issues ?? [],
           // Clear optimistic pending action if server rejected the command
@@ -888,6 +923,10 @@ export async function fetchPvpHistory(options?: {
   return (await res.json()) as PvpHistoryResponse;
 }
 
+// Serialize edits for this page account. A delayed PUT must never undo a newer
+// allocation or race the initial GET when the arena is immediately reopened.
+let fairWrite: { epoch: number; done: Promise<boolean> } | undefined;
+
 /**
  * Fetches the authenticated player's cloud-synced `ranked_fair` preset.
  * Returns `null` gracefully when unauthenticated (401), offline, or unset.
@@ -895,6 +934,9 @@ export async function fetchPvpHistory(options?: {
 export async function fetchCloudFairTeam(): Promise<PvpFairBuildEntry[] | null> {
   if (typeof fetch !== 'function') return null;
   try {
+    const epoch = getPageAccountEpoch();
+    if (fairWrite?.epoch === epoch) await fairWrite.done;
+    if (epoch !== getPageAccountEpoch()) return null;
     const res = await fetch('/api/pvp/fair-team', {
       method: 'GET',
       credentials: 'include',
@@ -935,7 +977,11 @@ export async function saveCloudFairTeam(
     .filter((entry): entry is PvpFairBuildEntry => entry !== null)
     .slice(0, 6);
   if (sanitized.length === 0) return false;
-  try {
+  const epoch = getPageAccountEpoch();
+  const previous = fairWrite?.epoch === epoch ? fairWrite.done : undefined;
+  const done = (async () => {
+    if (previous) await previous;
+    if (epoch !== getPageAccountEpoch()) return false;
     const res = await fetch('/api/pvp/fair-team', {
       method: 'PUT',
       credentials: 'include',
@@ -944,7 +990,11 @@ export async function saveCloudFairTeam(
       body: JSON.stringify({ builds: sanitized }),
     });
     return res.ok;
-  } catch {
-    return false;
+  })().catch(() => false);
+  fairWrite = { epoch, done };
+  try {
+    return await done;
+  } finally {
+    if (fairWrite?.done === done) fairWrite = undefined;
   }
 }

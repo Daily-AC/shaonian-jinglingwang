@@ -1164,7 +1164,7 @@ export interface V3SaveExtension {
   shells: number;
   /** 小屋努力值分配仪储存池 */
   evPool: number;
-  /** 爱心大放生累计数量（每放生 1 只 +1 战力） */
+  /** 爱心大放生累计数量，仅供统计 */
   releasedCount: number;
   /** 四大三阶猎命养成模块 */
   hunts: Record<HuntKind, HuntModuleState>;

@@ -24,7 +24,8 @@ import {
   type PwaInstallState,
 } from '../utils/pwaInstall.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import { V2EmptyState, V2GameButton, V2ModalFrame, V2PaperCard, V2TabsBar } from '../v2/kit/V2SurfaceKit.tsx';
+import { V2EmptyState, V2GameButton, V2ModalFrame, V2PaperCard } from '../v2/kit/V2SurfaceKit.tsx';
+import { DeskButton, DeskVolume, SettingsDeskScene } from './scenes/SettingsDeskScene.tsx';
 import { BatchVoucherBar } from '../features/quota/QuotaStatusBar.tsx';
 import '../styles/adventure-panels.css';
 import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
@@ -481,27 +482,6 @@ const SHORTCUTS: ReadonlyArray<{ keys: string; desc: string }> = [
   { keys: 'Esc', desc: '关闭窗口' },
 ];
 
-function OptionToggle({ label, value, onChange }: { label: string; value: boolean; onChange: () => void }) {
-  return (
-    <div className="isle-row">
-      {label}
-      <V2GameButton
-        tone={value ? 'emerald' : 'wood'}
-        className="isle-compact"
-        role="switch"
-        aria-label={label}
-        aria-checked={value}
-        onClick={() => {
-          audio.playSfx('click');
-          onChange();
-        }}
-      >
-        {value ? '已开启' : '已关闭'}
-      </V2GameButton>
-    </div>
-  );
-}
-
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   muted,
   bgmVol,
@@ -745,362 +725,152 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           : `流畅 ${m.rttMs}ms`
         : '流畅';
 
-  const [detail, setDetail] = useState<'resources' | 'display' | 'keys' | null>(null);
+  const [opened, setOpened] = useState(false);
+  const resources = React.useRef<HTMLElement>(null);
   const close = () => {
     if (showInstallGuide) setShowInstallGuide(false);
     else if (confirmLogout) setConfirmLogout(false);
-    else if (detail) setDetail(null);
+    else if (opened) setOpened(false);
     else onClose();
   };
-  const lines = (
-    <div className="isle-row">
-      <V2TabsBar
-        label="选择资源加载线路"
-        tabs={[{ id: 'auto', label: '自动优选' }, ...visibleMirrors.map((m) => ({ id: m.id, label: m.label }))]}
-        value={netSnap.preferredMirrorId}
-        onChange={handleSelectMirror}
-      />
-      <V2GameButton
-        className="isle-compact"
-        tone="wood"
-        disabled={probingNet}
-        onClick={handleReprobeMirrors}
-        aria-label="重新测速"
-      >
-        {probingNet ? '检查中…' : '重新测速'}
-      </V2GameButton>
-    </div>
+  const changeDate = (mode: 'gregorian' | 'quwan213' | 'quwan214') => {
+    audio.playSfx('click');
+    const calendar = mode === 'gregorian' ? 'gregorian' : 'quwan';
+    setLocalCalendarMode(calendar);
+    onChangeCalendarMode?.(calendar);
+    if (calendar === 'quwan' && (mode === 'quwan213') !== activeRetro) {
+      if (onToggleRetroDateEgg) onToggleRetroDateEgg();
+      else setLocalRetro(mode === 'quwan213');
+    }
+  };
+  const switchButton = (name: string, label: string, checked: boolean, toggle: () => void) => (
+    <DeskButton role="switch" aria-label={name} aria-checked={checked} title={name + (checked ? ' · 已开启' : ' · 已关闭')}
+      onClick={() => { audio.playSfx('click'); toggle(); }}>
+      {label}<small>{checked ? '开' : '关'}</small>
+    </DeskButton>
   );
-  const guide = (
-    <OptionToggle
-      label="新手引导提示"
-      value={activeGuide}
-      onChange={onToggleGuideHints ?? (() => setLocalGuide(!activeGuide))}
-    />
-  );
-  const heading = showInstallGuide
-    ? '存到桌面'
-    : detail === 'resources'
-      ? '资源线路与缓存'
-      : detail === 'display'
-        ? '画面与战斗'
-        : detail === 'keys'
-          ? '常用按键'
-          : '游戏设置';
+
   return (
-    <V2ModalFrame
-      modalId="settings"
-      heading={heading}
-      width={detail ? 808 : 1080}
-      height={detail ? 550 : 612}
-      onClose={close}
-    >
-      {detail || showInstallGuide ? (
-        <div className="isle-stack isle-details">
-          <div className="isle-scroll isle-sheet">
-            {showInstallGuide ? (
-              <div role="region" aria-label="存到桌面步骤说明">
-                <h3>{pwaState.guideTitle}</h3>
-                <ol>
-                  {pwaState.guideSteps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-                <p>{pwaState.guideTip}</p>
-              </div>
-            ) : detail === 'resources' ? (
-              <div className="isle-stack">
-                {lines}
-                <div className="isle-row">
-                  <PanelArt name="hud_world_compass" />
-                  <div className="isle-stack">
-                    <h3>当前线路 · {activeMirrorObj?.label ?? netSnap.activeMirrorId}</h3>
-                    {visibleMirrors.map((m) => (
-                      <small key={m.id}>
-                        {m.label}　{mirrorStatusText(m)}
-                      </small>
-                    ))}
-                    {mirrorHealth.originOnly && deadMirrors.length > 0 && (
-                      <small>已切换到直连源，优先读取本地缓存。</small>
-                    )}
-                  </div>
-                  {deadMirrors.length > 0 && (
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      onClick={() => setShowDeadMirrors(!showDeadMirrors)}
-                    >
-                      {showDeadMirrors ? '收起不可用' : `不可用 (${deadMirrors.length})`}
-                    </V2GameButton>
-                  )}
-                </div>
-                <div className="isle-row">
-                  <div>
-                    <h3>离线资源</h3>
-                    <small>{cacheStats ? `已缓存 ${cachedCount} / ${totalPackCount} 项` : '读取缓存中…'}</small>
-                  </div>
-                  {onDownloadAllAssets && (
-                    <V2GameButton
-                      onClick={() => {
-                        onClose();
-                        onDownloadAllAssets();
-                      }}
-                    >
-                      {cacheStats?.allReady ? '已存全量画面' : '预下全量资源'}
-                    </V2GameButton>
-                  )}
-                  {cachedCount > 0 && (
-                    <V2GameButton tone="wood" disabled={clearingCache} onClick={handleClearCache}>
-                      {clearingCache ? '清理中…' : '清理缓存'}
-                    </V2GameButton>
-                  )}
-                </div>
-                <details>
-                  <summary>缓存有什么用？</summary>
-                  提前下载精灵、服装和地图，进图更快。清理后将重新下载，冒险进度不受影响。
-                </details>
-              </div>
-            ) : detail === 'display' ? (
-              <div className="isle-stack">
-                <div className="isle-row">
-                  画质与省电
-                  <V2TabsBar
-                    label="画质与省电模式"
-                    value={perfPref}
-                    onChange={handleSelectPerf}
-                    tabs={[
-                      { id: 'auto', label: '自动' },
-                      { id: 'saver', label: '省电' },
-                      { id: 'balanced', label: '流畅' },
-                      { id: 'ultra', label: '高清' },
-                    ]}
-                  />
-                </div>
-                <div className="isle-row">
-                  外框背景
-                  <V2TabsBar
-                    label="外框背景"
-                    tabs={[
-                      { id: 'sky', label: '晴空' },
-                      { id: 'theater', label: '暗边' },
-                    ]}
-                    value={theaterMode ? 'theater' : 'sky'}
-                    onChange={(v) => {
-                      if ((v === 'theater') !== theaterMode) onToggleTheater();
-                    }}
-                  />
-                  <V2GameButton tone="wood" className="isle-compact" onClick={handleFullscreen}>
-                    {activeFs ? '退全屏' : '全屏'}
-                  </V2GameButton>
-                </div>
-                <OptionToggle
-                  label="战斗震屏反馈"
-                  value={activeShake}
-                  onChange={onToggleShake ?? (() => setLocalShake(!activeShake))}
-                />
-                <OptionToggle label="战斗 20 秒倒计时" value={timerEnabled} onChange={onToggleTimer} />
-                <OptionToggle
-                  label="战后自动回复"
-                  value={activeAutoHeal}
-                  onChange={onToggleAutoHealAfterBattle ?? (() => setLocalAutoHeal(!activeAutoHeal))}
-                />
-                {onToggleV2Battle && (
-                  <OptionToggle
-                    label="新版高清战斗演出"
-                    value={v2BattleProp !== false}
-                    onChange={onToggleV2Battle}
-                  />
-                )}
-              </div>
-            ) : (
-              <div className="isle-keys">
-                {SHORTCUTS.map((s) => (
-                  <div key={s.keys}>
-                    <kbd>{s.keys}</kbd>　{s.desc}
-                  </div>
-                ))}
-              </div>
-            )}
+    <SettingsDeskScene muted={muted} toggleSound={() => {
+      emitAudio({ muted: !muted });
+      if (muted) audio.playSfx('click');
+    }} pref={perfPref} choose={handleSelectPerf}
+      autoHeal={activeAutoHeal} toggleHeal={onToggleAutoHealAfterBattle ?? (() => setLocalAutoHeal(!activeAutoHeal))}
+      opened={opened} open={() => setOpened(true)} close={close}
+      title={showInstallGuide ? '存到桌面' : confirmLogout ? '切换账号' : '更多设置'}>
+      {confirmLogout ? (
+        <section>
+          <h4>确认返回登录界面？</h4>
+          <p>冒险进度自动保存</p>
+          <div>
+            <DeskButton onClick={close}>取消</DeskButton>
+            <DeskButton onClick={onReturnLogin}>确认</DeskButton>
           </div>
-          <V2GameButton tone="wood" onClick={close}>
-            {showInstallGuide ? '收起桌面添加提示' : '返回设置'}
-          </V2GameButton>
-        </div>
+        </section>
+      ) : showInstallGuide ? (
+        <section role="region" aria-label="存到桌面步骤说明">
+          <h4>{pwaState.guideTitle}</h4>
+          <ol>{pwaState.guideSteps.map(step => <li key={step}>{step}</li>)}</ol>
+          <p>{pwaState.guideTip}</p>
+        </section>
       ) : (
         <>
-          <div className="isle-settings">
-            <section data-modal-section className="isle-sheet">
-              <div className="isle-row">
-                <h3>
-                  <PanelArt name="icon_sound_on" />
-                  音乐与音效
-                </h3>
-                <V2TabsBar
-                  label="背景音乐源"
-                  value={activeBgmSource}
-                  onChange={(bgmSource) => emitAudio({ bgmSource })}
-                  tabs={[
-                    { id: 'original', label: '乐曲原声' },
-                    { id: 'synth', label: '合成旋律' },
-                  ]}
-                />
-              </div>
-              <label className="isle-row">
-                音乐音量
-                <input
-                  aria-label="背景音乐音量"
-                  type="range"
-                  value={Math.round(bgmVol * 100)}
-                  onChange={(e) => emitAudio({ bgmVol: e.currentTarget.valueAsNumber / 100 })}
-                />
-              </label>
-              <label className="isle-row">
-                游戏音效
-                <input
-                  aria-label="动作与界面音效"
-                  type="range"
-                  value={Math.round(sfxVol * 100)}
-                  onChange={(e) => emitAudio({ sfxVol: e.currentTarget.valueAsNumber / 100 })}
-                />
-              </label>
-              <OptionToggle label="静音模式" value={muted} onChange={() => emitAudio({ muted: !muted })} />
-            </section>
-            <section data-modal-section className="isle-sheet">
-              <div className="isle-row">
-                <h3>
-                  <PanelArt name="mini_daily" />
-                  冒险偏好
-                </h3>
-                <V2GameButton tone="wood" className="isle-compact" onClick={() => setDetail('display')}>
-                  画面与战斗
-                </V2GameButton>
-              </div>
-              {guide}
-              <div className="isle-row">
-                日期
-                <V2TabsBar
-                  label="纪年显示"
-                  value={
-                    activeCalendarMode === 'gregorian' ? 'gregorian' : activeRetro ? 'quwan213' : 'quwan214'
-                  }
-                  onChange={(next) => {
-                    audio.playSfx('click');
-                    if (next === 'gregorian') {
-                      setLocalCalendarMode('gregorian');
-                      onChangeCalendarMode?.('gregorian');
-                    } else {
-                      setLocalCalendarMode('quwan');
-                      onChangeCalendarMode?.('quwan');
-                      const wantRetro = next === 'quwan213';
-                      if (wantRetro !== activeRetro) {
-                        if (onToggleRetroDateEgg) onToggleRetroDateEgg();
-                        else setLocalRetro(wantRetro);
-                      }
-                    }
-                  }}
-                  tabs={[
-                    { id: 'quwan214', label: '趣丸历 214年' },
-                    { id: 'quwan213', label: '213 复古' },
-                    { id: 'gregorian', label: '公历' },
-                  ]}
-                />
-              </div>
-              <div className="isle-row">
-                温泉
-                <V2TabsBar
-                  label="温泉泡汤速度"
-                  value={activeHotSpringSpeed}
-                  onChange={(speed) => {
-                    setLocalHotSpringSpeed(speed);
-                    onChangeHotSpringSpeedMode?.(speed);
-                  }}
-                  tabs={[
-                    { id: 'fast30s', label: '快速泡汤 30秒' },
-                    { id: 'classic10m', label: '悠闲泡汤 10分钟' },
-                  ]}
-                />
-              </div>
-            </section>
-            <section data-modal-section className="isle-sheet">
-              <div className="isle-row">
-                <h3>
-                  <PanelArt name="hud_world_compass" />
-                  资源线路
-                </h3>
-                <small>当前 · {activeMirrorObj?.label ?? netSnap.activeMirrorId}</small>
-              </div>
-              {lines}
-              <div className="isle-row">
-                <small>{cacheStats ? `已缓存 ${cachedCount} / ${totalPackCount} 项` : '正在读取缓存…'}</small>
-                <V2GameButton tone="wood" className="isle-compact" onClick={() => setDetail('resources')}>
-                  线路与缓存
-                </V2GameButton>
-              </div>
-            </section>
-            <section data-modal-section className="isle-sheet">
-              <div className="isle-row">
-                <h3>
-                  <PanelArt name="mini_friends" />
-                  <span>{playerName || '冒险账号'}</span>
-                </h3>
-                {quwanId && (
-                  <V2GameButton
-                    tone="wood"
-                    className="isle-compact"
-                    onClick={handleCopyQuwanId}
-                    aria-label="复制趣丸号"
-                  >
-                    {copiedId ? '已复制' : `趣丸号 ${quwanId} · 复制`}
-                  </V2GameButton>
-                )}
-              </div>
-              <small>
-                {quotaSummary?.doubleGrowthActive && '双倍成长 · '}每日 00:00 刷新 ·{' '}
-                {formatCountdown(effectiveResetMs)}
-                {quotaSummary && ` · 重置券 ${quotaSummary.voucherBalance} 张`}
-              </small>
-              {confirmLogout ? (
-                <div className="isle-row">
-                  确认返回登录界面？
-                  <V2GameButton className="isle-compact" onClick={onReturnLogin}>
-                    确认
-                  </V2GameButton>
-                  <V2GameButton tone="wood" className="isle-compact" onClick={() => setConfirmLogout(false)}>
-                    取消
-                  </V2GameButton>
-                </div>
-              ) : (
-                <div className="isle-row">
-                  <small>冒险进度自动保存</small>
-                  <V2GameButton tone="wood" className="isle-compact" onClick={() => setConfirmLogout(true)}>
-                    返回登录界面
-                  </V2GameButton>
-                </div>
-              )}
-            </section>
-          </div>
-          <div className="isle-actions">
-            <V2GameButton tone="wood" className="isle-compact" onClick={() => setDetail('keys')}>
-              常用按键 · Esc 关闭
-            </V2GameButton>
-            {!pwaState.isStandalone && (
-              <V2GameButton tone="wood" className="isle-compact" onClick={handleSaveToDesktop}>
-                存到桌面
-              </V2GameButton>
-            )}
-            {onOpenUpdates && (
-              <V2GameButton tone="wood" className="isle-compact" onClick={onOpenUpdates}>
-                更新公告
-              </V2GameButton>
-            )}
-            {onOpenFeedback && (
-              <V2GameButton className="isle-compact" onClick={onOpenFeedback}>
-                意见信箱
-              </V2GameButton>
-            )}
-          </div>
+          <section>
+            <h4>音乐与音效微调</h4>
+            <DeskVolume label="背景音乐" name="背景音乐音量" volume={bgmVol} change={bgmVol => emitAudio({ bgmVol })} />
+            <DeskVolume label="游戏音效" name="动作与界面音效" volume={sfxVol} change={sfxVol => emitAudio({ sfxVol })} />
+            <div role="group" aria-label="背景音乐源">
+              <DeskButton aria-pressed={activeBgmSource === 'original'} onClick={() => emitAudio({ bgmSource: 'original' })}>乐曲原声</DeskButton>
+              <DeskButton aria-pressed={activeBgmSource === 'synth'} onClick={() => emitAudio({ bgmSource: 'synth' })}>合成旋律</DeskButton>
+            </div>
+          </section>
+          <section>
+            <h4>资源线路与缓存</h4>
+            <div>
+              <DeskButton onClick={() => resources.current?.scrollIntoView({ block: 'start' })}>切换线路</DeskButton>
+              <DeskButton disabled={clearingCache} onClick={handleClearCache}>{clearingCache ? '清理中…' : '清理缓存'}</DeskButton>
+            </div>
+          </section>
+          <section>
+            <h4>战斗演出与账号帮助</h4>
+            <div>
+              {onToggleV2Battle && switchButton('新版高清战斗演出', '演出', v2BattleProp !== false, onToggleV2Battle)}
+              {switchButton('战斗震屏反馈', '震屏', activeShake, onToggleShake ?? (() => setLocalShake(!activeShake)))}
+              {switchButton('战斗 20 秒倒计时', '倒计时', timerEnabled, onToggleTimer)}
+            </div>
+            <div>
+              <DeskButton onClick={() => { setOpened(true); setConfirmLogout(true); }}>切换账号<small>返回登录界面</small></DeskButton>
+              {onOpenFeedback && <DeskButton onClick={onOpenFeedback}>问题反馈<small>意见信箱</small></DeskButton>}
+            </div>
+          </section>
+          <section ref={resources}>
+            <h4>线路与缓存</h4>
+            <p>当前线路 · {activeMirrorObj?.label ?? netSnap.activeMirrorId}</p>
+            <div role="group" aria-label="选择资源加载线路">
+              <DeskButton aria-pressed={netSnap.preferredMirrorId === 'auto'} onClick={() => handleSelectMirror('auto')}>自动优选</DeskButton>
+              {visibleMirrors.map(m => <DeskButton key={m.id} aria-pressed={netSnap.preferredMirrorId === m.id}
+                onClick={() => handleSelectMirror(m.id)}>{m.label}<small>{mirrorStatusText(m)}</small></DeskButton>)}
+            </div>
+            <div>
+              <DeskButton disabled={probingNet} onClick={handleReprobeMirrors} aria-label="重新测速">
+                {probingNet ? '检查中…' : '重新测速'}
+              </DeskButton>
+              {deadMirrors.length > 0 && <DeskButton onClick={() => setShowDeadMirrors(!showDeadMirrors)}>
+                {showDeadMirrors ? '收起不可用' : '不可用 (' + deadMirrors.length + ')'}
+              </DeskButton>}
+            </div>
+            {mirrorHealth.originOnly && deadMirrors.length > 0 && <p>已切换到直连源，优先读取本地缓存。</p>}
+            <p>{cacheStats ? '已缓存 ' + cachedCount + ' / ' + totalPackCount + ' 项' : '读取缓存中…'}</p>
+            {onDownloadAllAssets && <div>
+              <DeskButton onClick={() => { onClose(); onDownloadAllAssets(); }}>
+                {cacheStats?.allReady ? '已存全量画面' : '预下全量资源'}
+              </DeskButton>
+            </div>}
+            <p>提前下载精灵、服装和地图，进图更快。清理后将重新下载，冒险进度不受影响。</p>
+          </section>
+          <section>
+            <h4>画面与冒险偏好</h4>
+            <div>
+              <DeskButton aria-pressed={perfPref === 'auto'} onClick={() => handleSelectPerf('auto')}>自动推荐画质</DeskButton>
+              {document.fullscreenEnabled && <DeskButton onClick={handleFullscreen}>{activeFs ? '退全屏' : '全屏'}</DeskButton>}
+            </div>
+            <div role="group" aria-label="外框背景">
+              <DeskButton aria-pressed={!theaterMode} onClick={() => { if (theaterMode) onToggleTheater(); }}>晴空外框</DeskButton>
+              <DeskButton aria-pressed={theaterMode} onClick={() => { if (!theaterMode) onToggleTheater(); }}>暗边外框</DeskButton>
+            </div>
+            <div>{switchButton('新手引导提示', '新手引导提示', activeGuide, onToggleGuideHints ?? (() => setLocalGuide(!activeGuide)))}</div>
+            <div role="group" aria-label="纪年显示">
+              <DeskButton aria-pressed={activeCalendarMode === 'quwan' && !activeRetro} onClick={() => changeDate('quwan214')}>趣丸历 214年</DeskButton>
+              <DeskButton aria-pressed={activeCalendarMode === 'quwan' && activeRetro} onClick={() => changeDate('quwan213')}>213 复古</DeskButton>
+              <DeskButton aria-pressed={activeCalendarMode === 'gregorian'} onClick={() => changeDate('gregorian')}>公历</DeskButton>
+            </div>
+            <div role="group" aria-label="温泉泡汤速度">
+              {(['fast30s', 'classic10m'] as const).map(speed =>
+                <DeskButton key={speed} aria-pressed={activeHotSpringSpeed === speed}
+                  onClick={() => { setLocalHotSpringSpeed(speed); onChangeHotSpringSpeedMode?.(speed); }}>
+                  {speed === 'fast30s' ? '快速泡汤 30秒' : '悠闲泡汤 10分钟'}
+                </DeskButton>)}
+            </div>
+            <p>静音模式下也可以调整音量，重新开启声音后生效。</p>
+            <p>连战塔、精灵王之路和田忌赛马胜利后不会自动回血。战败和小武教学后总会恢复。</p>
+          </section>
+          <section>
+            <h4>{playerName || '冒险账号'}</h4>
+            {quwanId && <div><DeskButton onClick={handleCopyQuwanId} aria-label="复制趣丸号">
+              {copiedId ? '已复制' : '趣丸号 ' + quwanId + ' · 复制'}
+            </DeskButton></div>}
+            <p>{quotaSummary?.doubleGrowthActive && '双倍成长 · '}每日 00:00 刷新
+              {opened && ' · ' + formatCountdown(effectiveResetMs)}
+              {quotaSummary && ' · 重置券 ' + quotaSummary.voucherBalance + ' 张'}</p>
+            <div>
+              {!pwaState.isStandalone && <DeskButton onClick={handleSaveToDesktop}>存到桌面</DeskButton>}
+              {onOpenUpdates && <DeskButton onClick={onOpenUpdates}>更新日志</DeskButton>}
+            </div>
+            <h4>常用按键</h4>
+            <dl>{SHORTCUTS.map(s => <React.Fragment key={s.keys}><dt>{s.keys}</dt><dd>{s.desc}</dd></React.Fragment>)}</dl>
+          </section>
         </>
       )}
-    </V2ModalFrame>
+    </SettingsDeskScene>
   );
 };

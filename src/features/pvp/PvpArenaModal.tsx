@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import { ChevronDown } from 'lucide-react';
+import { Badge, Scene, SceneAction } from '../../components/scenes/Scene.tsx';
+import { ArenaTeam } from './ArenaTeam.tsx';
+import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
+import './ArenaGate.css';
 import type { SaveSlot } from '../../data/types.ts';
 import { sendDuelInviteApi } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { pageAccountHeaders } from '../../engine/pageAccount.ts';
-import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import type { PvpFairBuildEntry, PvpMode } from '../../../shared/protocol.ts';
 import { PvpBattleV2 } from './PvpBattleV2.tsx';
 import { PvpBattleView } from './PvpBattleView.tsx';
@@ -60,19 +63,9 @@ export interface PvpArenaModalProps {
 type VisibleLobbyTab = 'match' | 'builder' | 'rank' | 'history';
 
 const SEASON_LABEL = 'S0';
-const ARENA_BANNER_PATH = './assets/maps/battle_pvp_arena_ghibli.jpg';
-
-const MODE_DISPLAY: Record<PvpMode, { title: string; badge: string; desc: string }> = {
-  ranked_fair: {
-    title: '公平排位赛',
-    badge: '统一 100 级 · 人人公平',
-    desc: '自由搭配招式与性格，赢取赛季积分。',
-  },
-  casual_free: {
-    title: '自由友谊赛',
-    badge: '带自己的伙伴',
-    desc: '派出随身伙伴，保留异色与皇冠。',
-  },
+const MODE_DISPLAY = {
+  ranked_fair: { title: '公平排位赛' },
+  casual_free: { title: '自由友谊赛' },
 };
 
 function normalizeVisibleTab(tab: PvpLobbyTab): VisibleLobbyTab {
@@ -85,35 +78,6 @@ function formatTimerClock(sec: number): string {
   const s = sec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
-
-const MiniSpriteOrb: React.FC<{
-  speciesId: string;
-  isShiny?: boolean;
-  alt: string;
-}> = ({ speciesId, isShiny = false, alt }) => {
-  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const useFallback = failedKey === activeKey;
-
-  const rawPath = getSpriteAssetPath(speciesId, isShiny && !useFallback);
-  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, useFallback);
-
-  return (
-    <img
-      key={`${activeKey}:${useFallback ? 1 : 0}`}
-      src={assetUrl(rawPath)}
-      alt={alt}
-      width={42}
-      height={42}
-      draggable={false}
-      onError={(e) => {
-        if (applyLocalAssetFallback(e.currentTarget)) return;
-        if (isShiny && !useFallback) setFailedKey(activeKey);
-      }}
-      style={{ width: 42, height: 42, objectFit: 'contain', filter: shinyFilter }}
-    />
-  );
-};
 
 export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   save,
@@ -155,7 +119,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [tab, setTab] = useState<VisibleLobbyTab>(() =>
     cleanedAutoJoinCode || autoCreateFriendTarget ? 'match' : normalizeVisibleTab(initialTab),
   );
-  const [highlightFriendBar, setHighlightFriendBar] = useState(
+  const [friendOpen, setFriendOpen] = useState(
     initialTab === 'friend' || Boolean(cleanedAutoJoinCode) || Boolean(autoCreateFriendTarget),
   );
   const [mode, setMode] = useState<PvpMode>(initialMode);
@@ -262,29 +226,25 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     if (!autoCreateFriendTarget) return;
     setInvitedFriend(autoCreateFriendTarget);
     setTab('match');
-    setHighlightFriendBar(true);
+    setFriendOpen(true);
   }, [autoCreateFriendTarget]);
 
   useEffect(() => {
     if (!cleanedAutoJoinCode) return;
     setJoinCode(cleanedAutoJoinCode);
     setTab('match');
-    setHighlightFriendBar(true);
+    setFriendOpen(true);
   }, [cleanedAutoJoinCode]);
 
   useEffect(() => {
     if (initialTab !== 'friend' && !cleanedAutoJoinCode && !autoCreateFriendTarget) return;
-    setHighlightFriendBar(true);
+    setFriendOpen(true);
     const id = window.setTimeout(() => {
       if (!autoCreateFriendTarget) {
         joinInputRef.current?.focus();
       }
     }, 120);
-    const clearId = window.setTimeout(() => setHighlightFriendBar(false), 3600);
-    return () => {
-      window.clearTimeout(id);
-      window.clearTimeout(clearId);
-    };
+    return () => window.clearTimeout(id);
   }, [initialTab, cleanedAutoJoinCode, autoCreateFriendTarget]);
 
   useEffect(() => {
@@ -296,25 +256,21 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       setQueueElapsedSec(Math.max(0, Math.floor((Date.now() - state.queuedAt!) / 1000)));
     };
     update();
-    const id = window.setInterval(update, 500);
+    const id = window.setInterval(update, 1000);
     return () => window.clearInterval(id);
   }, [state.queuedAt]);
 
-  const loadLeaderboard = useCallback(async (targetMode: PvpMode, silent = false) => {
-    if (!silent) {
-      setRankLoading(true);
-      setRankNotice(null);
-    }
+  const loadLeaderboard = useCallback(async (targetMode: PvpMode) => {
+    setRankLoading(true);
+    setRankNotice(null);
     try {
       const boardRes = await fetchPvpLeaderboard(targetMode, SEASON_LABEL, 30);
       setRankEntries(boardRes.entries);
       setSelfRating(boardRes.selfRating);
     } catch {
-      if (!silent) {
-        setRankNotice('现在还没连上排行榜，登录联网后再点刷新就能看到啦！');
-      }
+      setRankNotice('现在还没连上排行榜，登录联网后再点刷新就能看到啦！');
     } finally {
-      if (!silent) setRankLoading(false);
+      setRankLoading(false);
     }
   }, []);
 
@@ -334,13 +290,6 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     }
   }, []);
 
-  // Quietly refresh player's own rank crest when online
-  useEffect(() => {
-    if (state.connectionStatus === 'connected' && state.view === 'lobby') {
-      void loadLeaderboard(rankMode, true);
-    }
-  }, [state.connectionStatus, state.view, rankMode, loadLeaderboard]);
-
   useEffect(() => {
     if (tab === 'rank' && state.view === 'lobby') {
       void loadLeaderboard(rankMode);
@@ -355,22 +304,10 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   const isInBattle = state.view === 'battle' && state.snapshot !== null;
 
-  // Prevent accidental Escape exiting an active full-bleed PVP battle
-  useEffect(() => {
-    if (!isInBattle) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
-      if (state.snapshot?.phase === 'active') {
-        e.preventDefault();
-        onToast?.('对战正在进行中，想退出请点右下角「认输」哦！');
-      } else {
-        e.preventDefault();
-        controller.returnToLobby();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [controller, isInBattle, onToast, state.snapshot?.phase]);
+  useV2EscapeHatch('pvp-battle', isInBattle, () => {
+    if (state.snapshot?.phase === 'active') onToast?.('对战正在进行中，想退出请点右下角「认输」哦！');
+    else controller.returnToLobby();
+  }, 76);
 
   const saveEditedTeam = useCallback(() => {
     window.clearTimeout(fairTeamSyncTimerRef.current);
@@ -416,7 +353,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   // A room code doesn't specify the mode, so joining needs both lineups.
   const prepareLineup = useCallback(
     async (kind: PvpMode | 'join', send: () => void) => {
-      if (actionBusyRef.current) return;
+      const live = controller.getState();
+      if (actionBusyRef.current || live.pendingLobby || live.createdRoom || live.queuedMode ||
+          live.recoverableRoomId || live.view !== 'lobby') return;
       const read = fairReadRef.current!;
       actionBusyRef.current = true;
       setActionBusy(true);
@@ -431,6 +370,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         }
         if (kind !== 'ranked_fair') await onFlushSaveBeforePvpRef.current?.();
         if (read.current() && controller.getState().connectionStatus === 'connected') send();
+      } catch {
+        if (read.current()) onToastRef.current?.('阵容还没同步好，请稍后重试。');
       } finally {
         if (read === fairReadRef.current) {
           actionBusyRef.current = false;
@@ -478,7 +419,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         .trim()
         .toUpperCase()
         .replace(/[^A-Z0-9]/g, '');
-      if (targetCode.length < 4) return;
+      if (targetCode.length !== 6) return;
       return prepareLineup('join', () => {
         if (overrideCode) autoJoinFiredRef.current = targetCode;
         audio.playSfx('cardSnap');
@@ -537,7 +478,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   // LIVE-#46: Auto-join friend room once when opened from duel invite notification
   useEffect(() => {
-    if (cleanedAutoJoinCode.length < 4) return;
+    if (cleanedAutoJoinCode.length !== 6) return;
     if (
       state.connectionStatus !== 'connected' ||
       state.view !== 'lobby' ||
@@ -574,7 +515,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       onToast?.('对战仍在进行中！若想退出，请先在右下角点击「认输」。');
       return;
     }
-    if (state.queuedMode) {
+    if (state.pendingLobby && state.pendingLobby !== 'queue') {
+      onToast?.('正在确认好友房，请稍候。');
+      return;
+    }
+    if (state.queuedMode || state.pendingLobby === 'queue') {
       controller.leaveQueue();
     }
     if (state.createdRoom) {
@@ -590,6 +535,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     const handlePlayAgain = () => {
       const lastMode = state.snapshot?.mode ?? mode;
       controller.returnToLobby();
+      setFriendOpen(false);
       setMode(lastMode);
       setTab('match');
       void handleStartQueue(lastMode);
@@ -644,237 +590,115 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   const isConnected = state.connectionStatus === 'connected';
   const isConnecting = state.connectionStatus === 'connecting';
-  const connText = isConnected ? '在线对战 · 已连接' : isConnecting ? '正在连线…' : '离线模式';
   const room = state.createdRoom;
-  return (
-    <V2ModalFrame
-      modalId="pvp"
-      heading="趣丸竞技场"
-      width={1070}
-      height={618}
-      quota={connText}
-      onClose={handleRequestClose}
-    >
-      <div className="isle-stack ring-lobby">
-        <V2TabsBar
-          label="竞技场分页"
-          tabs={[
-            { id: 'match', label: '开始对战' },
-            { id: 'builder', label: '公平配队' },
-            { id: 'rank', label: '排行榜' },
-            { id: 'history', label: '战绩' },
-          ]}
-          value={tab}
-          onChange={(next) => {
-            audio.playSfx('pageTurn');
-            controller.clearError();
-            setTab(next);
-          }}
-        />
-        {state.errorMessage && (
-          <div className="isle-row isle-alert" role="status">
-            {state.errorMessage}
-            {state.validationIssues.length > 1 && `（还有 ${state.validationIssues.length - 1} 处可以调整）`}
-            <V2GameButton className="isle-compact" tone="wood" onClick={() => controller.clearError()}>
-              知道了
-            </V2GameButton>
-          </div>
-        )}
-        {tab === 'match' &&
-          (state.queuedMode ? (
-            <V2EmptyState
-              heading={`正在寻找${MODE_DISPLAY[state.queuedMode].title}的对手…`}
-              icon="./assets/v2/overworld/hud_world_compass.png"
-              hint={`已等待 ${formatTimerClock(queueElapsedSec)} · 排队 ${state.queueSize} 人`}
-              action={
-                <V2GameButton tone="wood" onClick={() => controller.leaveQueue()}>
-                  取消匹配
-                </V2GameButton>
-              }
-            />
-          ) : (
-            <div className="isle-stack ring-match">
-              <div className="ring-scenery">
-                <img
-                  src={assetUrl(ARENA_BANNER_PATH)}
-                  alt=""
-                  onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                />
-                <b>
-                  {SEASON_LABEL} 赛季{selfRating && ` · ${selfRating.rating} 分`}
-                </b>
-              </div>
-              <div className="ring-grid">
-                {(['ranked_fair', 'casual_free'] as const).map((track) => {
-                  const info = MODE_DISPLAY[track];
-                  const selected = mode === track;
-                  const isCasual = track === 'casual_free';
-                  const previewList = isCasual
-                    ? save.party.slice(0, 6).map((pet) => ({
-                        key: pet.uid,
-                        speciesId: pet.displaySpeciesId ?? pet.speciesId,
-                        isShiny: pet.isShiny,
-                        name: pet.nickname || getSpecies(pet.speciesId).name,
-                      }))
-                    : fairTeam.slice(0, 6).map((entry, idx) => ({
-                        key: `${entry.speciesId}_${idx}`,
-                        speciesId: entry.speciesId,
-                        isShiny: Boolean(entry.isShiny),
-                        name: getSpecies(entry.speciesId).name,
-                      }));
+  const recover = state.recoverableRoomId;
+  const queued = state.queuedMode;
+  const busy = actionBusy || !!state.pendingLobby;
+  const locked = !!(busy || queued || room || recover);
+  const track = queued ?? room?.mode ?? mode;
+  const fair = track === 'ranked_fair';
+  const team = fair ? fairTeam : save.party;
+  const leaveRoom = () => {
+    if (!room) return;
+    controller.leaveRoom(room.roomId);
+    setInvitedFriend(null);
+    setInviteDelivered(null);
+    setFriendOpen(false);
+  };
+  const showLobby = () => {
+    if (fairTeamSyncTimerRef.current !== undefined) saveEditedTeam();
+    setTab('match');
+  };
 
-                  return (
-                    <button
-                      key={track}
-                      type="button"
-                      aria-pressed={selected}
-                      className="isle-tile"
-                      onClick={() => {
-                        audio.playSfx('cardSnap');
-                        setMode(track);
-                      }}
-                    >
-                      <span className="isle-row">
-                        <b>{info.title}</b>
-                        <small>
-                          {info.badge}
-                          {isCasual && casualOverflowCount > 0 && ' · 入场折算'}
-                        </small>
-                      </span>
-                      <span className="ring-party" aria-label="当前出战队伍预览">
-                        {previewList.map((p) => (
-                          <MiniSpriteOrb
-                            key={p.key}
-                            speciesId={p.speciesId}
-                            isShiny={p.isShiny}
-                            alt={p.name}
-                          />
-                        ))}
-                        {!previewList.length && <small>先带上伙伴吧！</small>}
-                      </span>
-                      <small>{info.desc}</small>
-                    </button>
-                  );
-                })}
-              </div>
-              {!room && (
-                <div className="isle-actions">
-                  <V2GameButton
-                    tone="wood"
-                    disabled={!isConnected}
-                    onClick={() => controller.requestReconnect()}
-                  >
-                    回到对局
-                  </V2GameButton>
-                  <V2GameButton disabled={!isConnected || actionBusy} onClick={() => handleStartQueue(mode)}>
-                    {actionBusy
-                      ? '正在同步阵容…'
-                      : isConnected
-                        ? '开始匹配！'
-                        : isConnecting
-                          ? '正在连线…'
-                          : '登录后匹配'}
-                  </V2GameButton>
-                  <V2GameButton tone="wood" onClick={() => setTab('builder')}>
-                    调整配队
-                  </V2GameButton>
-                </div>
-              )}
-              <div className="isle-tile isle-person ring-room" data-chosen={highlightFriendBar || !!room}>
-                <div className="isle-stack">
-                  <b>{room && invitedFriend ? `约战等待中 · ${invitedFriend.nickname}` : '好友房'}</b>
-                  <small>
-                    {state.createdRoom && invitedFriend
-                      ? inviteDelivered === null
-                        ? '正在发送约战邀请…'
-                        : inviteDelivered
-                          ? '已发出邀请，等待好友加入…'
-                          : '邀请未送达，可以复制房号给好友。'
-                      : state.createdRoom
-                        ? `等待加入 · ${MODE_DISPLAY[state.createdRoom.mode].title}`
-                        : cleanedAutoJoinCode && actionBusy
-                          ? `正在自动加入好友约战房 ${cleanedAutoJoinCode}…`
-                          : `按当前「${MODE_DISPLAY[mode].title}」规则约战`}
-                  </small>
-                </div>
-                {room ? (
-                  <>
-                    <strong aria-label="好友房间号">{room.roomCode}</strong>
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      onClick={() => handleCopyCode(room.roomCode)}
-                    >
-                      {copiedCode ? '已复制' : '复制房号'}
-                    </V2GameButton>
-                    {invitedFriend && (
-                      <V2GameButton
-                        className="isle-compact"
-                        disabled={inviteDelivered === null}
-                        onClick={() => setInviteAttempt((attempt) => attempt + 1)}
-                      >
-                        {inviteDelivered === null ? '发送中…' : '再次提醒'}
-                      </V2GameButton>
-                    )}
-                    <V2GameButton
-                      tone="wood"
-                      className="isle-compact"
-                      onClick={() => {
-                        controller.leaveRoom(room.roomId);
-                        setInvitedFriend(null);
-                        setInviteDelivered(null);
-                      }}
-                    >
-                      {invitedFriend ? '取消约战' : '关闭房间'}
-                    </V2GameButton>
-                  </>
-                ) : (
-                  <>
-                    <V2GameButton
-                      className="isle-compact"
-                      tone="wood"
-                      disabled={!isConnected || actionBusy}
-                      onClick={() => handleCreateRoom(mode)}
-                    >
-                      {actionBusy && invitedFriend ? '建房中…' : '创建房间'}
-                    </V2GameButton>
-                    <input
-                      ref={joinInputRef}
-                      type="text"
-                      maxLength={10}
-                      value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                      onKeyDown={(e) => {
-                        if (
-                          !e.nativeEvent.isComposing &&
-                          e.key === 'Enter' &&
-                          joinCode.length >= 4 &&
-                          isConnected &&
-                          !actionBusy
-                        ) {
-                          void handleJoinRoom();
-                        }
-                      }}
-                      placeholder="输入 6 位房间号"
-                      aria-label="好友房间号"
-                      className="isle-field"
-                    />
-                    <V2GameButton
-                      className="isle-compact"
-                      tone="wood"
-                      disabled={!isConnected || actionBusy || joinCode.length < 4}
-                      onClick={() => handleJoinRoom()}
-                    >
-                      {actionBusy && joinCode.length >= 4 ? '加入中…' : '加入房间'}
-                    </V2GameButton>
-                  </>
-                )}
-              </div>
-              <small>
-                {save.playerName} · 趣丸号 {save.quwanId}　每回合 20 秒出招，掉线 30 秒内可重连
-              </small>
-            </div>
-          ))}
+  if (tab === 'match' || queued || room || recover) {
+    const action = recover ? '回到对局' : queued ? '取消匹配' : room ? '离开房间'
+      : busy ? '同步中…' : isConnecting ? '连线中…' : !isConnected ? '返回游戏'
+        : !team.length ? (fair ? '去配队' : '切到排位') : '开始对战';
+    const activate = () => {
+      if (recover) controller.requestReconnect(recover);
+      else if (queued) controller.leaveQueue();
+      else if (room) leaveRoom();
+      else if (!isConnected) handleRequestClose();
+      else if (!team.length) {
+        if (fair) setTab('builder');
+        else setMode('ranked_fair');
+      } else void handleStartQueue(mode);
+    };
+    const status = queued ? `寻找对手中 · ${formatTimerClock(queueElapsedSec)} · 排队 ${state.queueSize} 人`
+      : recover ? '上场对战还在进行中' : room ? '等待好友 · ' + room.roomCode
+        : busy ? '正在同步阵容…' : isConnecting ? '正在连接竞技场…'
+          : !isConnected ? '暂时离线，登录联网后再来对战吧'
+            : !team.length ? (fair ? '先选好公平对战的伙伴' : '随身队为空，请先从仓库带上伙伴')
+              : !fair && casualOverflowCount ? '努力值将在入场时折算' : '';
+    const teamHint = !locked && !isConnecting && (!isConnected || !team.length);
+    const notice = state.errorMessage && <button className="gate-error" type="button" onClick={() => controller.clearError()}>
+      {state.errorMessage}{state.validationIssues.length > 1 && `（还有 ${state.validationIssues.length - 1} 处可以调整）`} · 知道了
+    </button>;
+    const drawer = friendOpen && !queued && !recover;
+    const joinReady = isConnected && !busy && joinCode.length === 6;
+    const friend = <>
+      {notice}
+      {!isConnected && <p>正在等待联网，连接后即可约战。</p>}
+      {room ? <>
+        <p>{MODE_DISPLAY[room.mode].title} · 等待{invitedFriend?.nickname ?? '好友'}加入</p>
+        <strong className="gate-code" aria-label="好友房间号">{room.roomCode}</strong>
+        <button type="button" className="sc-confirm" onClick={() => void handleCopyCode(room.roomCode)}>
+          {copiedCode ? '已复制' : '复制房号'}
+        </button>
+        {invitedFriend && <>
+          <p role="status">{inviteDelivered === null ? '正在发送约战邀请…' : inviteDelivered
+            ? '已发出邀请，等待好友加入…' : '邀请未送达，可以复制房号给好友。'}</p>
+          <button type="button" className="sc-secondary" disabled={inviteDelivered === null}
+            onClick={() => setInviteAttempt(attempt => attempt + 1)}>再次提醒</button>
+        </>}
+        <button type="button" className="sc-secondary" onClick={leaveRoom}>{invitedFriend ? '取消约战' : '离开房间'}</button>
+      </> : <>
+        <p>按当前的{MODE_DISPLAY[mode].title}规则约战</p>
+        <button type="button" className="sc-confirm" disabled={!isConnected || busy || !team.length}
+          onClick={() => void handleCreateRoom(mode)}>{busy && !joinCode ? '正在准备…' : '创建房间'}</button>
+        <label className="gate-join">已有房间号
+          <input ref={joinInputRef} type="text" maxLength={6} value={joinCode}
+            onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+            onKeyDown={e => { if (!e.nativeEvent.isComposing && e.key === 'Enter' && joinReady) void handleJoinRoom(); }}
+            placeholder="输入 6 位房间号" aria-label="好友房间号" />
+        </label>
+        <button type="button" className="sc-secondary" disabled={!joinReady} onClick={() => void handleJoinRoom()}>
+          {busy && joinCode ? '加入中…' : '加入房间'}
+        </button>
+        <button type="button" className="gate-resume" disabled={!isConnected || busy}
+          onClick={() => controller.requestReconnect()}>找回对局</button>
+      </>}
+    </>;
+    return <Scene id="pvp" title="趣丸竞技场" background="arenaGate" onClose={handleRequestClose}
+      panel={drawer ? { title: '好友房', content: friend, close: () => setFriendOpen(false) } : undefined}>
+      <ArenaTeam team={team} />
+      <div className="sc-tools">
+        <Badge icon="./assets/ui/icon_home.png" disabled={!!queued || !!recover || busy} onClick={() => setFriendOpen(true)}>好友房</Badge>
+        <Badge icon="./assets/v2/overworld/mini_friends.png" disabled={locked} onClick={() => setTab('builder')}>配队</Badge>
+        <Badge icon="./assets/v2/overworld/mini_rank.png" disabled={locked} onClick={() => setTab('rank')}>荣誉榜</Badge>
+      </div>
+      <div className="gate-news" role="status" data-by-team={teamHint}>
+        {!drawer && !recover && notice}
+        {status && <span>{status}</span>}
+      </div>
+      <button type="button" className="gate-mode" data-fair={fair} disabled={locked}
+        title="切换对战模式" onClick={() => {
+          audio.playSfx('cardSnap');
+          controller.clearError();
+          setMode(fair ? 'casual_free' : 'ranked_fair');
+        }}>
+        <i aria-hidden />{fair ? '公平排位 · 统一 100 级' : '自由友谊 · 随身队'} <ChevronDown size={22} strokeWidth={3} />
+      </button>
+      <SceneAction plate="match" disabled={busy || isConnecting || (!!recover && !isConnected)}
+        onClick={e => { if (e.detail < 2) activate(); }}>{action}</SceneAction>
+    </Scene>;
+  }
+  return (
+    <V2ModalFrame modalId="pvp" heading={tab === 'builder' ? '公平配队' : '荣誉榜'} width={1070} height={618} onClose={showLobby}>
+      <div className="isle-stack ring-lobby">
+        {tab !== 'builder' && <V2TabsBar label="荣誉榜分页" tabs={[
+          { id: 'rank', label: '排行榜' }, { id: 'history', label: '战绩' },
+        ]} value={tab} onChange={setTab} />}
         {tab === 'builder' && (
           <PvpFairTeamBuilder
             team={fairTeam}
@@ -887,7 +711,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                 void handleStartQueue('ranked_fair');
               } else {
                 if (fairTeamSyncTimerRef.current !== undefined) saveEditedTeam();
-                onToast?.('登录联网后点「开始匹配！」就能开战～');
+                onToast?.('登录联网后点「开始对战」就能开战！');
               }
             }}
           />

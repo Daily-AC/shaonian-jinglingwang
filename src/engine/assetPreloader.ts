@@ -33,7 +33,7 @@ export interface AssetManifestEntry {
   path: string; // canonical './assets/...'
   bytes: number;
   pack: 'boot' | 'multiplayer' | 'video' | 'ondemand';
-  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video' | 'v2';
+  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video' | 'v2' | 'v3-scenes';
 }
 
 export interface AssetManifest {

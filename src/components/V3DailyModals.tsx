@@ -2,11 +2,8 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import {
   getSpecies,
   getSpriteAssetPath,
-  getSpriteShinyFilter,
   SPECIES,
 } from '../data/sprites.ts';
-import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import { DreamPortal } from '../v2/island/DreamPortal.tsx';
 import type { MapId } from '../data/types.ts';
 import { trackEvent } from '../engine/telemetry.ts';
 import type {
@@ -65,7 +62,6 @@ import type {
 import type { QuotaHitPayload, QuotaLoadStatus } from '../features/quota/useQuotaState.ts';
 import { BatchVoucherBar } from '../features/quota/QuotaStatusBar.tsx';
 import { getAuthoritativeIslandClock, getPeriodLabel, getPeriodResetHint, QUOTA_ACTIVITY_LABELS } from '../features/quota/quotaMeta.ts';
-import { ItemSpriteIcon } from './FlashChrome.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
 import '../styles/trainer-card-ghibli.css';
 import '../styles/wave56-2013.css';
@@ -311,47 +307,6 @@ const ModalQuotaPanel: React.FC<{
   );
 };
 
-const SpriteArt: React.FC<{
-  speciesId: string;
-  isShiny?: boolean;
-  size: number;
-  className?: string;
-  style?: React.CSSProperties;
-}> = ({ speciesId, isShiny = false, size, className, style }) => {
-  const activeKey = `${speciesId}:${isShiny ? 's' : 'n'}`;
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const fallback = failedKey === activeKey;
-  const src = assetUrl(
-    fallback
-      ? getSpriteAssetPath(speciesId, false)
-      : getSpriteAssetPath(speciesId, isShiny),
-  );
-  const filter = getSpriteShinyFilter(speciesId, isShiny, fallback);
-  return (
-    <img
-      key={`${activeKey}:${fallback ? 'fb' : 'raw'}`}
-      src={src}
-      alt={getSpecies(speciesId).name}
-      draggable={false}
-      className={className}
-      onError={(e) => {
-        if (applyLocalAssetFallback(e.currentTarget)) return;
-        if (isShiny && !fallback) setFailedKey(activeKey);
-      }}
-      style={{
-        width: size,
-        height: size,
-        objectFit: 'contain',
-        filter: [filter, 'drop-shadow(0 5px 6px rgba(18, 6, 2, 0.56))']
-          .filter(Boolean)
-          .join(' '),
-        flexShrink: 0,
-        ...style,
-      }}
-    />
-  );
-};
-
 const DRAGON_STAR_LAYOUTS: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, ReadonlyArray<readonly [number, number]>>> = {
   1: [[24, 24]],
   2: [[17.5, 29.5], [30.5, 18.5]],
@@ -484,133 +439,198 @@ export interface HotSpringSignModalProps extends V3ModalBaseProps {
   ) => void;
 }
 
+// The world callback dismisses the scene and auto-claims. Here the player stays
+// in the pool until they explicitly collect, using the same slot timer.
+import { cancelServerTimer, claimServerTimer, fetchServerTimers, isApiError, startServerTimer } from '../engine/api.ts';
+import { HOT_SPRING_PEARL_REWARD } from '../data/economyConfig.ts';
+import { useV2ActionLock as useDailySceneLock } from '../v2/runtime/interactionGuards.ts';
+import type { ServerTimerRecord } from '../../shared/protocol.ts';
+
+type Soak = { until: number; total: number; online: boolean };
+
+function readSoak(timer: ServerTimerRecord, now: number): Soak {
+  return {
+    total: (timer.readyAtMs - timer.startedAtMs) / 1000,
+    until: performance.now() + timer.readyAtMs - now,
+    online: true,
+  };
+}
+
 export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
-  save,
-  onUpdateSave,
-  onToast,
-  onClose,
-  quota,
-  onEnterHotSpring,
+  save, onUpdateSave, onToast, onClose, quota,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
   const hs = hydrated.v3.hotSpring;
-  const vipLv = hydrated.v3.honorVip.level;
-  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
-  const expectedExp = calcHotSpringSoakExp(
-    hydrated.party[0]?.level ?? 10,
-    vipLv,
-    doubleGrowthActive,
-  );
-  const alreadySoaked = hs.lastSoakDay === day;
-  const noMonthlyLeft = hs.monthlyRemaining <= 0;
-  const [entering, setEntering] = useState(false);
+  const online = !!quota && quota.status !== 'guest';
+  const activity = quota?.status === 'ready' ? quota.state?.activities.hotspring : undefined;
+  const day = online ? quota.displayDate : getVirtualDayKey(hydrated);
+  const growth = Boolean(quota?.state?.doubleGrowthActive);
+  const expectedExp = calcHotSpringSoakExp(hydrated.party[0]?.level ?? 10, hydrated.v3.honorVip.level, growth);
+  const remaining = activity
+    ? activity.mode === 'unlimited' || activity.remaining === null ? Infinity : Math.max(0, activity.remaining)
+    : hs.lastSoakDay === day || hs.monthlyRemaining <= 0 ? 0 : 1;
+  const { runLocked, busy } = useDailySceneLock();
+  const [soak, setSoak] = useState<Soak>();
+  const [check, setCheck] = useState<'checking' | 'failed' | 'ready'>(online ? 'checking' : 'ready');
+  const [receipt, setReceipt] = useState('');
+  const timerKey = { slotIndex: save.slotIndex, kind: 'hotspring_soak', refKey: 'default' } as const;
+  const current = useRef(false);
 
-  const isQuotaBlocking = isQuotaSyncBlocking(quota);
-  const hotspringAct = quota?.status === 'ready' ? (quota.state?.activities.hotspring ?? null) : null;
-  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !hotspringAct);
-  const isUnlimited = Boolean(
-    hotspringAct && (hotspringAct.mode === 'unlimited' || hotspringAct.remaining === null),
-  );
-  const serverRemaining = hotspringAct
-    ? isUnlimited
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, hotspringAct.remaining ?? 0)
-    : null;
-  const isQuotaExhausted = hotspringAct
-    ? !isUnlimited && (serverRemaining ?? 0) <= 0
-    : isQuotaUnready
-      ? false
-      : alreadySoaked;
-  const blockedByMonthly = !hotspringAct && !isQuotaUnready && noMonthlyLeft;
-  const redEggCount = hydrated.items.hotspring_egg_red ?? 0;
-  const whiteEggCount = hydrated.items.hotspring_egg_white ?? 0;
+  useEffect(() => {
+    current.current = true;
+    return () => { current.current = false; };
+  }, [save.slotIndex, save.createdAt]);
 
-  const handleEnterSpring = async () => {
-    if (entering) return;
-    if (isQuotaUnready) {
-      audio.playSfx('errorBuzz');
-      onToast(getQuotaBlockingMessage(quota));
+  useEffect(() => {
+    if (!online || check !== 'checking') return;
+    let disposed = false;
+    void fetchServerTimers(save.slotIndex, 'hotspring_soak').then(({ timers, serverTime }) => {
+      if (disposed) return;
+      const found = timers.find(t => t.refKey === 'default' && !t.claimedAt);
+      if (found) setSoak(readSoak(found, serverTime));
+      setCheck('ready');
+    }).catch(() => { if (!disposed) setCheck('failed'); });
+    return () => { disposed = true; };
+  }, [online, check, save.slotIndex]);
+
+  const syncing = online && (check === 'checking' || quota?.status === 'loading');
+  const retry = online && !syncing && (!activity || check === 'failed');
+  const blocked = syncing ? '读取次数中…' : retry ? '重新同步' :
+    remaining > 0 ? undefined : !online && hs.monthlyRemaining <= 0 ? '本月次数已用完' :
+      (activity ? getPeriodLabel(activity.mode) : '今日') + '次数已用完';
+
+  const start = async () => {
+    if (retry) {
+      if (check === 'failed') setCheck('checking');
+      if (!activity) await quota?.refresh?.();
       return;
     }
-    if (blockedByMonthly) {
-      onToast('本月 30 次温泉泡汤额度已全部泡完啦！');
-      return;
-    }
-    if (isQuotaExhausted) {
-      audio.playSfx('errorBuzz');
-      onToast('今日温泉泡汤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
-      return;
-    }
-    if (hotspringAct) {
-      setEntering(true);
-      try {
-        const res = await quota!.consume('hotspring', 1);
-        if (!res) {
-          onToast('今日温泉泡汤次数不足，可使用重置券补充次数哦！');
-          return;
-        }
-      } finally {
-        setEntering(false);
+    if (soak || blocked) return;
+    setReceipt('');
+    const speedMode = hs.speedMode;
+    const total = speedMode === 'fast30s' ? 30 : 600;
+    if (online) {
+      const consumed = await quota.consume('hotspring', 1);
+      if (!current.current) return;
+      if (!consumed) {
+        onToast('未能确认泡汤次数，请稍后再试。');
+        return;
       }
+      try {
+        const { timer, serverTime } = await startServerTimer({ ...timerKey, durationMs: total * 1000, meta: { speedMode } });
+        if (!current.current) return;
+        setSoak(readSoak(timer, serverTime));
+      } catch {
+        setCheck('checking');
+        onToast('已消耗一次，正在重新核对温泉计时。');
+        return;
+      }
+    } else {
+      setSoak({ total, until: performance.now() + total * 1000, online: false });
     }
     audio.playSfx('splashDuck');
-    onEnterHotSpring(hs.speedMode, { quotaConsumed: Boolean(hotspringAct) });
+    trackEvent('hotspring_start', { mapId: 'route15', meta: { speedMode } });
   };
 
-  const setSpeedMode = (mode: 'fast30s' | 'classic10m') => {
-    audio.playSfx('click');
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      return {
-        ...h,
-        v3: {
-          ...h.v3,
-          hotSpring: { ...h.v3.hotSpring, speedMode: mode },
-        },
-      };
-    });
-  };
-
-  const handleExchangeEgg = (eggId: 'hotspring_egg_red' | 'hotspring_egg_white', all = false) => {
-    const unit = eggId === 'hotspring_egg_red' ? 2500 : 1200;
-    const label = eggId === 'hotspring_egg_red' ? '温泉红蛋' : '温泉白蛋';
-    const owned = hydrated.items[eggId] ?? 0;
-    if (owned <= 0) {
-      onToast(`背包里还没有${label}哦！泡温泉或点池畔小猴即可获得！`);
+  const finish = async (claim: boolean) => {
+    if (!soak || claim !== (performance.now() >= soak.until)) return;
+    if (soak.online) {
+      try {
+        if (claim) await claimServerTimer(timerKey);
+        else await cancelServerTimer(timerKey);
+      } catch (err) {
+        if (isApiError(err) && err.code === 'TIMER_NOT_READY') {
+          setSoak({ ...soak, until: performance.now() + (err.remainingMs ?? 1000) });
+        } else if (isApiError(err) && (err.code === 'TIMER_ALREADY_CLAIMED' || err.code === 'TIMER_NOT_FOUND')) {
+          setSoak(undefined);
+          onToast('这次泡汤已经结束。');
+        } else onToast('未能确认泡汤结果，请稍后再试。');
+        return;
+      }
+    }
+    if (!current.current) return;
+    setSoak(undefined);
+    if (!claim) {
+      onUpdateSave(prev => {
+        const h = ensureV3State(prev);
+        return { ...h, v3: { ...h.v3, hotSpring: { ...h.v3.hotSpring, lastSoakDay: day } } };
+      });
+      onToast('已提前离开，这次泡汤没有奖励。');
       return;
     }
-    const qty = all ? owned : 1;
-    const totalPearls = qty * unit;
-    onUpdateSave((prev) => {
-      const cur = prev.items[eggId] ?? 0;
-      const take = Math.min(cur, qty);
-      if (take <= 0) return prev;
-      return {
-        ...prev,
-        pearls: prev.pearls + take * unit,
-        items: { ...prev.items, [eggId]: cur - take },
-      };
+    const red = Math.random() < 0.5;
+    const egg = red ? 'hotspring_egg_red' : 'hotspring_egg_white';
+    const count = Math.random() < 0.45 ? 2 : 1;
+    const gift = Math.random() < 0.5 ? 'ev_fruit' : 'donut_mid';
+    // Keep world-soak party shares, drops and activity credit together in one save.
+    onUpdateSave(prev => {
+      if (prev.slotIndex !== save.slotIndex || prev.createdAt !== save.createdAt) return prev;
+      const h = ensureV3State(prev);
+      const party = h.party.map(cloneSprite);
+      const lead = party.length === 1 ? expectedExp : Math.round(expectedExp / 2);
+      const share = Math.max(100, Math.round((expectedExp - lead) / Math.max(1, party.length - 1)));
+      party.forEach((p, i) => addExp(p, i === 0 ? lead : share));
+      const spring = h.v3.hotSpring;
+      return recordDailyTask({
+        ...h, party, stamina: h.maxStamina, pearls: h.pearls + HOT_SPRING_PEARL_REWARD,
+        items: { ...h.items, [egg]: (h.items[egg] ?? 0) + count, [gift]: (h.items[gift] ?? 0) + 1 },
+        stats: { ...h.stats, hotSpringTicks: h.stats.hotSpringTicks + 1 },
+        v3: { ...h.v3, hotSpring: {
+          ...spring, lastSoakDay: day, totalSoaks: spring.totalSoaks + 1,
+          monthlyRemaining: Math.max(0, spring.monthlyRemaining - 1),
+        } },
+      }, 'act_hotspring', quota?.displayDate).save;
     });
-    audio.playSfx('coin');
-    onToast(`兑换成功！${label} ×${qty} → 获得 ${totalPearls.toLocaleString()} 珍珠！`);
+    trackEvent('hotspring_done', { mapId: 'route15', meta: { totalExp: expectedExp } });
+    audio.playSfx('victoryFanfare');
+    setReceipt(`全队 +${expectedExp.toLocaleString()} EXP · 珍珠 +${HOT_SPRING_PEARL_REWARD.toLocaleString()} · ${red ? '红蛋' : '白蛋'} ×${count} · ${gift === 'ev_fruit' ? '努力值果实' : '中甜甜圈'} ×1`);
   };
+
+  const eggs = [
+    { id: 'hotspring_egg_red', name: '温泉红蛋', count: hydrated.items.hotspring_egg_red ?? 0, price: 2500 },
+    { id: 'hotspring_egg_white', name: '温泉白蛋', count: hydrated.items.hotspring_egg_white ?? 0, price: 1200 },
+  ] as const;
 
   return (
     <W3HotSpringView
       monthlyRemaining={hs.monthlyRemaining}
+      remaining={syncing || retry ? null : remaining}
+      period={activity ? getPeriodLabel(activity.mode) : '今日'}
       pearls={hydrated.pearls}
       expectedExp={expectedExp}
       totalSoaks={hs.totalSoaks}
-      redEggCount={redEggCount}
-      whiteEggCount={whiteEggCount}
+      eggs={eggs}
       speedMode={hs.speedMode}
-      entering={entering}
+      busy={busy}
+      soak={soak}
+      receipt={receipt}
       quota={<ModalQuotaPanel quota={quota} activityKey="hotspring" onToast={onToast} showDoubleGrowth />}
-      blockedLabel={isQuotaUnready ? getQuotaBlockingButtonLabel(quota) : blockedByMonthly ? '本月次数已用完' : isQuotaExhausted ? '今日次数已用完' : undefined}
-      onEnter={() => void handleEnterSpring()}
-      onSpeed={setSpeedMode}
-      onExchange={handleExchangeEgg}
+      blockedLabel={blocked}
+      retry={retry}
+      onEnter={() => void runLocked(start)}
+      onFinish={claim => void runLocked(() => finish(claim))}
+      onSpeed={mode => {
+        audio.playSfx('click');
+        setReceipt('');
+        onUpdateSave(prev => {
+          const h = ensureV3State(prev);
+          return { ...h, v3: { ...h.v3, hotSpring: { ...h.v3.hotSpring, speedMode: mode } } };
+        });
+      }}
+      onExchange={(egg, all) => {
+        const count = all ? egg.count : 1;
+        if (egg.count < count || count < 1) return;
+        onUpdateSave(prev => {
+          const owned = prev.items[egg.id] ?? 0;
+          if (owned < count) return prev;
+          return {
+            ...prev, pearls: prev.pearls + count * egg.price,
+            items: { ...prev.items, [egg.id]: owned - count },
+          };
+        });
+        audio.playSfx('coin');
+        onToast(`换掉 ${count} 枚${egg.name}，珍珠 +${(count * egg.price).toLocaleString()}`);
+      }}
       onClose={onClose}
     />
   );
@@ -720,7 +740,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       ? Number.POSITIVE_INFINITY
       : Math.max(0, huntAct.remaining ?? 0)
     : null;
-  const isExhausted = Boolean(huntAct && !isUnlimited && (serverRemaining ?? 0) <= 0);
+  const remaining = serverRemaining ?? (activeKind === 'feast'
+    ? Math.max(0, FEAST_DAILY_CAP - mod.todayTries)
+    : Number.POSITIVE_INFINITY);
+  const isExhausted = remaining <= 0;
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
 
   const switchKind = (next: HuntKind) => {
@@ -737,9 +760,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       onToast(getQuotaBlockingMessage(quota));
       return;
     }
-    if (mod.tempBox.length >= HUNT_TEMP_BOX_CAP) {
+    if (mod.tempBox.length + count > HUNT_TEMP_BOX_CAP) {
       audio.playSfx('errorBuzz');
-      onToast('暂存箱已满（16/16），请先点击「一键拾取」！');
+      onToast('暂存篮的空位不够啦，先收取战利品吧！');
       return;
     }
     if (hydrated.pearls < cost) {
@@ -747,9 +770,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       onToast(`珍珠不足！本轮需要 ${cost.toLocaleString()} 珍珠。`);
       return;
     }
-    if (huntAct && isExhausted) {
+    if (count > 1 && !canQuickBurst) return;
+    if (remaining < count) {
       audio.playSfx('errorBuzz');
-      onToast('今日小屋大餐与探险次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      onToast('今日剩余次数不足，可使用重置券加次或等明天再来！');
       return;
     }
 
@@ -774,25 +798,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           mapId: 'home',
           meta: { kind: r.kind, count: r.rolledCount },
         });
-        if (r.promoted) {
-          audio.playSfx('rouletteWin');
-          const promotedName = navMeta.tierCards[r.nextTier - 1]?.name ?? `第 ${r.nextTier} 阶`;
-          setTicker(
-            r.rolledCount > 1
-              ? `一键速成 ×${r.rolledCount} 完成！当前跃升至【${promotedName}】！${dgTag}`
-              : `收获「${r.rewardLabel}」！好运爆棚，晋升至【${promotedName}】！${dgTag}`,
-          );
-        } else if (r.triggeredPity) {
-          audio.playSfx('levelUp');
-          setTicker(`大厨馈赠触发！必得「${r.rewardLabel}」！${dgTag}`);
-        } else {
-          audio.playSfx('coin');
-          setTicker(
-            r.rolledCount > 1
-              ? `一键速成 ×${r.rolledCount} 完成，消耗 ${r.costPearls.toLocaleString()} 珍珠！${dgTag}`
-              : `获得「${r.rewardLabel}」，已放入暂存箱（${nextBoxLen}/16）！${dgTag}`,
-          );
-        }
+        audio.playSfx(r.promoted ? 'rouletteWin' : r.triggeredPity ? 'levelUp' : 'coin');
+        const reward = r.rolledCount > 1 ? `速成 ${r.rolledCount} 次` : r.rewardLabel;
+        setTicker(`${reward} · 花费 ${r.costPearls.toLocaleString()} 珍珠${dgTag} · 暂存篮 ${nextBoxLen}/${HUNT_TEMP_BOX_CAP}`);
       } finally {
         setRolling(false);
       }
@@ -806,25 +814,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let pityAny = false;
     let lastLootLabel = '';
 
-    const localFeastRemain =
-      activeKind === 'feast' && !huntAct
-        ? Math.max(0, FEAST_DAILY_CAP - curState.todayTries)
-        : count;
-    if (activeKind === 'feast' && !huntAct && localFeastRemain <= 0) {
-      audio.playSfx('errorBuzz');
-      onToast(`今日小屋大餐已享用满 ${FEAST_DAILY_CAP} 次，明天再来品尝吧！`);
-      return;
-    }
-
-    const maxByQuota = huntAct
-      ? isUnlimited
-        ? count
-        : Math.min(count, Math.max(0, serverRemaining ?? 0))
-      : Math.min(count, localFeastRemain);
-
     setRolling(true);
     try {
-      for (let i = 0; i < maxByQuota; i++) {
+      for (let i = 0; i < count; i++) {
         const stepCost = getHuntCostPearls(activeKind, curState);
         if (curPearls < stepCost || curState.tempBox.length >= HUNT_TEMP_BOX_CAP) break;
         if (huntAct) {
@@ -874,33 +866,19 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       return recordDailyTask(nextSave, 'act_hunt').save;
     });
 
-    if (promotedAny) {
-      audio.playSfx('rouletteWin');
-      const promotedName = navMeta.tierCards[finalState.tier - 1]?.name ?? `第 ${finalState.tier} 阶`;
-      setTicker(
-        rolledCount > 1
-          ? `一键速成 ×${rolledCount} 完成！当前跃升至【${promotedName}】！`
-          : `收获「${lastLootLabel}」！好运爆棚，晋升至【${promotedName}】！`,
-      );
-    } else if (pityAny) {
-      audio.playSfx('levelUp');
-      setTicker(`大厨馈赠触发！必得「${lastLootLabel}」！`);
-    } else {
-      audio.playSfx('coin');
-      setTicker(
-        rolledCount > 1
-          ? `一键速成 ×${rolledCount} 完成，消耗 ${spent.toLocaleString()} 珍珠！`
-          : `获得「${lastLootLabel}」，已放入暂存箱（${finalState.tempBox.length}/16）！`,
-      );
-    }
+    audio.playSfx(promotedAny ? 'rouletteWin' : pityAny ? 'levelUp' : 'coin');
+    const reward = rolledCount > 1 ? `速成 ${rolledCount} 次` : lastLootLabel;
+    setTicker(`${reward} · 花费 ${spent.toLocaleString()} 珍珠 · 暂存篮 ${finalState.tempBox.length}/${HUNT_TEMP_BOX_CAP}`);
   };
 
-  const handlePickupAll = async () => {
+  const handlePickup = async (lootId?: string) => {
     if (rolling) return;
     if (mod.tempBox.length === 0) {
-      onToast('暂存箱还是空的，快先来一轮吧！');
+      onToast('暂存篮还是空的，快先来一轮吧！');
       return;
     }
+    // The server always settles the entire basket in one transaction.
+    if (authoritativeAction?.enabled && lootId !== undefined) return;
     if (authoritativeAction?.enabled) {
       setRolling(true);
       try {
@@ -934,20 +912,23 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           );
         }
         const summary = summaryParts.join(' · ') || `战利品 ×${r.loots.length}`;
-        setTicker(`一键拾取成功：${summary}！`);
+        setTicker(`已收取 · ${summary}`);
         onPickupToast?.({
           itemId: sumEv > 0 ? 'ev_fruit' : firstIcon,
+          iconSrc: sumCharms ? './assets/v3-scenes/b3-feast-compass.webp' : undefined,
           itemName: `${cfg.title}战利品`,
           count: r.loots.length,
-          message: `一键拾取：${summary}！`,
+          message: `已收取 · ${summary}`,
         });
-        onToast(`一键拾取完成！${summary}`);
+        onToast(`已收取！${summary}`);
       } finally {
         setRolling(false);
       }
       return;
     }
-    const itemsToCollect = [...mod.tempBox];
+    const selected = (entry: typeof mod.tempBox[number]) => lootId === undefined || entry.id === lootId;
+    const itemsToCollect = mod.tempBox.filter(selected);
+    if (!itemsToCollect.length) return;
     const capturedKind = activeKind;
     let sumExp = 0;
     let sumEv = 0;
@@ -955,11 +936,11 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let sumItemUnits = 0;
     let firstIcon = 'donut_mid';
 
-    const expMult = doubleGrowthActive ? 2 : 1;
+    const multiplier = (alreadyApplied: number | string) => doubleGrowthActive && alreadyApplied !== 1 ? 2 : 1;
     for (const entry of itemsToCollect) {
       const p = entry.payload;
-      if (typeof p.exp === 'number') sumExp += p.exp * expMult;
-      if (typeof p.evPool === 'number') sumEv += p.evPool;
+      if (typeof p.exp === 'number') sumExp += p.exp * multiplier(p.doubleGrowthApplied);
+      if (typeof p.evPool === 'number') sumEv += p.evPool * multiplier(p.doubleGrowthApplied);
       if (typeof p.charmId === 'string') sumCharms += 1;
       if (typeof p.itemId === 'string') {
         firstIcon = p.itemId;
@@ -969,7 +950,8 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
 
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      const box = h.v3.hunts[capturedKind].tempBox;
+      const currentBox = h.v3.hunts[capturedKind].tempBox;
+      const box = currentBox.filter(selected);
       if (box.length === 0) return prev;
       const nextItems = { ...h.items };
       const nextCharms = [...h.charmInventory];
@@ -986,10 +968,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           nextCharms.push(p.charmId);
         }
         if (typeof p.evPool === 'number') {
-          evGain += p.evPool;
+          evGain += p.evPool * multiplier(p.doubleGrowthApplied);
         }
         if (typeof p.exp === 'number') {
-          expGain += p.exp * expMult;
+          expGain += p.exp * multiplier(p.doubleGrowthApplied);
         }
       }
 
@@ -1014,7 +996,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           evPool: h.v3.evPool + evGain,
           hunts: {
             ...h.v3.hunts,
-            [capturedKind]: { ...h.v3.hunts[capturedKind], tempBox: [] },
+            [capturedKind]: { ...h.v3.hunts[capturedKind], tempBox: currentBox.filter(entry => !selected(entry)) },
           },
         },
       };
@@ -1031,14 +1013,15 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     if (sumCharms > 0) summaryParts.push(`护符 ×${sumCharms}`);
     if (sumEv > 0) summaryParts.push(`努力值池 +${sumEv}`);
     const summary = summaryParts.join(' · ') || `战利品 ×${itemsToCollect.length}`;
-    setTicker(`一键拾取成功：${summary}！`);
+    setTicker(`已收取 · ${summary}`);
     onPickupToast?.({
       itemId: sumEv > 0 ? 'ev_fruit' : firstIcon,
+      iconSrc: sumCharms ? './assets/v3-scenes/b3-feast-compass.webp' : undefined,
       itemName: `${cfg.title}战利品`,
       count: itemsToCollect.length,
-      message: `一键拾取：${summary}！`,
+      message: `已收取 · ${summary}`,
     });
-    onToast(`一键拾取完成！${summary}`);
+    onToast(`已收取！${summary}`);
   };
 
   return (
@@ -1046,30 +1029,30 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       activeKind={activeKind}
       onKindChange={switchKind}
       ticker={ticker}
-      tierIcon={navMeta.tierCards[mod.tier - 1]?.icon ?? 'donut_small'}
       blockedLabel={isQuotaUnready ? getQuotaBlockingButtonLabel(quota) : isExhausted ? '今日次数已用完'
-        : mod.tempBox.length >= HUNT_TEMP_BOX_CAP ? '请先拾取战利品' : hydrated.pearls < cost ? '珍珠不足' : undefined}
+        : hydrated.pearls < cost ? '珍珠不足' : undefined}
       quota={<ModalQuotaPanel quota={quota} activityKey="hunt_feast" onToast={onToast} showDoubleGrowth={activeKind === 'feast' || activeKind === 'train'} />}
-      title={cfg.title}
+      tier={mod.tier}
       tierName={navMeta.tierCards[mod.tier - 1]?.name ?? cfg.title}
-      tierHint={cfg.tiers[mod.tier - 1]?.hint ?? navMeta.defaultTicker}
+      tierHint={activeKind === 'train' ? '每轮可得 1～3 颗修炼球'
+        : (navMeta.tierCards[mod.tier - 1]?.sub ?? navMeta.defaultTicker).replace('EXP', '经验')}
       cost={cost}
       round={mod.round}
-      tempBoxCount={mod.tempBox.length}
-      tempBoxCap={HUNT_TEMP_BOX_CAP}
+      remaining={remaining}
+      tempBox={mod.tempBox}
+      canPickOne={!authoritativeAction?.enabled}
       rolling={rolling}
       canQuickBurst={canQuickBurst}
       pearls={hydrated.pearls}
-      onRoll={() => void handleRoll(1)}
-      onQuick={() => void handleRoll(5)}
-      onPickup={() => void handlePickupAll()}
+      onRoll={handleRoll}
+      onPickup={handlePickup}
       onOpenEv={onOpenEvAllocator}
       onClose={onClose}
     />
   );
 };
 
-// ==================== 6. ConstellationModal（小屋 · 十二星座） ====================
+// ==================== 6. ConstellationModal（小屋 · 星座占卜） ====================
 
 export type ConstellationModalProps = V3ModalBaseProps;
 
@@ -1088,11 +1071,8 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
   const [viewIndex, setViewIndex] = useState<number>(() =>
     Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)),
   );
-  const [lighting, setLighting] = useState(false);
-
-  useEffect(() => {
-    setViewIndex(Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)));
-  }, [cons.signIndex]);
+  // Stay on the completed constellation so the player can see the last edge.
+  const { busy: lighting, runLocked } = useDailySceneLock();
 
   const sign = ZODIAC_SIGNS[viewIndex] ?? ZODIAC_SIGNS[0];
   const isCompletedPast = viewIndex < cons.signIndex;
@@ -1126,62 +1106,34 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       : cons.todayFreeLeft;
   const hasFreeStar = !isQuotaUnready && (isConstUnlimited || freeLeft > 0);
 
-
-  const handleLightStar = async (starIdx?: number) => {
+  const handleLightStar = async (price: number) => {
     if (!isCurrentSign || !nextStar || lighting) return;
     if (isQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
       return;
     }
-    if (starIdx !== undefined && starIdx !== nextStar.index) {
-      onToast(`请按星脉顺序点亮下一颗星：【${nextStar.label}】！`);
-      return;
-    }
     const useFree = hasFreeStar;
-    if (!useFree && hydrated.pearls < EXTRA_STAR_COST_PEARLS) {
-      onToast(
-        `今日免费星光已用完，加点需要 ${EXTRA_STAR_COST_PEARLS} 珍珠，也可用重置券补充或等每日 00:00 刷新！`,
-      );
-      return;
-    }
+    if (price !== (useFree ? 0 : EXTRA_STAR_COST_PEARLS) || hydrated.pearls < price) return;
     if (authoritativeAction?.enabled) {
-      setLighting(true);
-      try {
-        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
-          actionGachaConstellationDraw({
-            slotIndex,
-            expectedVersion,
-            action: 'light',
-            signIndex: cons.signIndex,
-            starIndex: nextStar.index,
-            usePearls: !useFree,
-          }),
-        );
-        if (!res) return;
-        const r = res.result;
-        audio.playSfx(r.completedSign ? 'evolve' : 'buff');
-        onToast(
-          r.completedSign
-            ? `星宫圆满！【${r.signName}】全部点亮，全队额外获得 +${r.signCompleteBonusCp} 战力！`
-            : `点亮【${r.starLabel ?? nextStar.label}】！全队战力 +${r.bonusCp}！`,
-        );
-      } finally {
-        setLighting(false);
-      }
+      const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+        actionGachaConstellationDraw({
+          slotIndex, expectedVersion, action: 'light',
+          signIndex: cons.signIndex, starIndex: nextStar.index, usePearls: !useFree,
+        }),
+      );
+      if (!res) return;
+      const r = res.result;
+      audio.playSfx(r.completedSign ? 'evolve' : 'buff');
+      onToast(r.completedSign
+        ? `${r.signName}圆满！全队额外获得 +${r.signCompleteBonusCp} 战力！`
+        : `点亮【${r.starLabel ?? nextStar.label}】！全队战力 +${r.bonusCp}！`);
+      if (r.completedSign && hasNextZodiac) await advance();
       return;
     }
-    if (useFree && constAct) {
-      setLighting(true);
-      try {
-        const res = await quota!.consume('constellation', 1);
-        if (!res) {
-          onToast('今日免费星光次数不足，可使用重置券或珍珠继续点亮！');
-          return;
-        }
-      } finally {
-        setLighting(false);
-      }
+    if (useFree && constAct && !(await quota!.consume('constellation', 1))) {
+      onToast('今日免费星光次数不足，可使用重置券或珍珠继续点亮！');
+      return;
     }
     const targetIdx = nextStar.index;
     const targetLabel = nextStar.label;
@@ -1191,7 +1143,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const cur = h.v3.constellation;
-      if (cur.litStars.includes(targetIdx)) return prev;
+      if (cur.signIndex !== viewIndex || cur.litStars.includes(targetIdx)) return prev;
       if (!useFree && h.pearls < EXTRA_STAR_COST_PEARLS) return prev;
       const nextLit = [...cur.litStars, targetIdx];
       return recordDailyTask(
@@ -1216,6 +1168,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
           },
         },
         'act_constellation',
+        quota?.displayDate,
       ).save;
     });
     audio.playSfx(willComplete ? 'evolve' : 'buff');
@@ -1224,31 +1177,23 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
         ? `星宫圆满！【${sign.name}】全部点亮，全队额外获得 +${sign.bonusCpComplete} 战力！`
         : `点亮【${targetLabel}】！全队战力 +${targetCp}！`,
     );
+    if (willComplete && hasNextZodiac) await advance();
   };
 
-  const handleAdvanceSign = async () => {
-    if (!allCurLit || !hasNextZodiac || lighting) return;
+  const advance = async () => {
     if (authoritativeAction?.enabled) {
-      setLighting(true);
-      try {
-        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
-          actionGachaConstellationDraw({
-            slotIndex,
-            expectedVersion,
-            action: 'advance',
-          }),
-        );
-        if (!res) return;
-        audio.playSfx('badge');
-        onToast(`踏入新星宫：【${res.result.signName}】已开启！`);
-      } finally {
-        setLighting(false);
-      }
+      const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+        actionGachaConstellationDraw({ slotIndex, expectedVersion, action: 'advance' }),
+      );
+      if (!res) return;
+      audio.playSfx('badge');
+      onToast(`${sign.name}圆满！已开启${res.result.signName}！`);
       return;
     }
     const nextDef = ZODIAC_SIGNS[cons.signIndex + 1];
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
+      if (h.v3.constellation.signIndex !== viewIndex || new Set(h.v3.constellation.litStars).size < sign.stars.length) return prev;
       return {
         ...h,
         v3: {
@@ -1267,7 +1212,10 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
 
   return (
     <W3ConstellationView
+      key={sign.id}
       sign={sign}
+      freeLeft={freeLeft}
+      currentIndex={cons.signIndex}
       signs={ZODIAC_SIGNS}
       lit={litSet}
       nextStar={nextStar}
@@ -1276,13 +1224,12 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       isLocked={isLockedFuture}
       isCompleted={isCompletedPast}
       allLit={allCurLit}
-      hasNext={hasNextZodiac}
       lighting={lighting}
-      quota={<ModalQuotaPanel quota={quota} activityKey="constellation" onToast={onToast} />}
+      quota={<ModalQuotaPanel quota={quota} activityKey="constellation" onToast={onToast} showRemaining={false} />}
       pearls={hydrated.pearls}
       onSign={setViewIndex}
-      onLight={() => void handleLightStar()}
-      onAdvance={() => void handleAdvanceSign()}
+      onLight={price => void runLocked(() => handleLightStar(price))}
+      onAdvance={() => { if (allCurLit && hasNextZodiac) void runLocked(advance); }}
       onClose={onClose}
     />
   );
@@ -1344,11 +1291,13 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
   const [page, setPage] = useState<1 | 2>(1);
   const [viewingIssueNo, setViewingIssueNo] = useState<number>(currentIssueNo);
   const [catchingStar, setCatchingStar] = useState(false);
+  const catchingRef = useRef(false);
   const manualIssueSelectRef = useRef(false);
 
   useEffect(() => {
     if (!manualIssueSelectRef.current) {
       setViewingIssueNo(currentIssueNo);
+      setPage(1);
     }
   }, [currentIssueNo]);
 
@@ -1395,17 +1344,20 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
     : qt.claimedP2;
   const starClaimedThisWeek = starAct
     ? (!isStarUnlimited && (starAct.remaining ?? 1) <= 0) || localClaimedThisWeek
-    : isStarQuotaUnready
-      ? false
-      : localClaimedThisWeek;
+    : localClaimedThisWeek;
 
   const handleFlip = (nextPage: 1 | 2) => {
-    if (nextPage === page) return;
+    if (nextPage === page || catchingRef.current) return;
+    if (nextPage === 2 && isCurrentIssue && !teasedThisWeek && !starClaimedThisWeek) {
+      onToast(`先戳戳${issue.starName}，让它陪你玩躲猫猫吧！`);
+      return;
+    }
     audio.playSfx('pageFlip');
     setPage(nextPage);
   };
 
   const handleTeaseP1 = () => {
+    if (isStarQuotaUnready || catchingRef.current) return;
     audio.playSfx('heartPop');
     if (!isCurrentIssue) {
       onToast(`这是往期第 ${issue.issueNo} 期档案，切回本期第 ${currentIssueNo} 期就能免费扑抓小明星哦！`);
@@ -1437,7 +1389,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
   };
 
   const handleCatchP2 = async () => {
-    if (!isCurrentIssue || !teasedThisWeek || catchingStar) return;
+    if (page !== 2 || !isCurrentIssue || !teasedThisWeek || catchingRef.current) return;
     if (isStarQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
@@ -1447,64 +1399,64 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
       onToast('本周小明星已经抱回家啦，下周一 00:00 刷新新一期哦！');
       return;
     }
-    if (starAct) {
-      setCatchingStar(true);
-      try {
-        const res = await quota!.consume('quwan_times_star', 1);
-        if (!res) {
-          onToast('本周小明星已经领过啦，下周一 00:00 刷新新一期哦！');
-          return;
-        }
-      } finally {
-        setCatchingStar(false);
+    catchingRef.current = true;
+    setCatchingStar(true);
+    try {
+      if (starAct && !await quota!.consume('quwan_times_star', 1)) {
+        onToast('还没有收到收服结果，请核对本周次数。');
+        return;
       }
-    }
-    const isShiny = Math.random() < 0.08;
-    const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : Math.random() < 0.35 ? 4 : 3;
-    const catchDay =
-      quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
-    const newbie = createSpriteInstance(starSpecies.id, 12, {
-      crownTarget: crown,
-      isShiny,
-      caughtMap: `趣丸时报 · 第 ${issue.issueNo} 期`,
-      caughtDate: catchDay,
-    });
-    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      const prevClaimedSameWeek = isOnlineQuota
-        ? h.v3.quwanTimes.weekKey === activeWeekKey && h.v3.quwanTimes.claimedP2
-        : h.v3.quwanTimes.claimedP2;
-      if (prevClaimedSameWeek && !isStarUnlimited) return prev;
-      const added = addSpriteToSave(h, newbie);
-      return recordDailyTask(
-        {
-          ...added.next,
-          v3: {
-            ...h.v3,
-            quwanTimes: {
-              ...h.v3.quwanTimes,
-              weekKey: isOnlineQuota ? activeWeekKey : h.v3.quwanTimes.weekKey,
-              issueNo: currentIssueNo,
-              featuredSpeciesId: currentIssueDef.featuredSpeciesId,
-              teasedP1: true,
-              claimedP2: true,
+      const isShiny = Math.random() < 0.08;
+      const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : Math.random() < 0.35 ? 4 : 3;
+      const catchDay =
+        quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
+      const newbie = createSpriteInstance(starSpecies.id, 12, {
+        crownTarget: crown,
+        isShiny,
+        caughtMap: `趣丸时报 · 第 ${issue.issueNo} 期`,
+        caughtDate: catchDay,
+      });
+      const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const prevClaimedSameWeek = isOnlineQuota
+          ? h.v3.quwanTimes.weekKey === activeWeekKey && h.v3.quwanTimes.claimedP2
+          : h.v3.quwanTimes.claimedP2;
+        if (prevClaimedSameWeek) return prev;
+        const added = addSpriteToSave(h, newbie);
+        return recordDailyTask(
+          {
+            ...added.next,
+            v3: {
+              ...h.v3,
+              quwanTimes: {
+                ...h.v3.quwanTimes,
+                weekKey: isOnlineQuota ? activeWeekKey : h.v3.quwanTimes.weekKey,
+                issueNo: currentIssueNo,
+                featuredSpeciesId: currentIssueDef.featuredSpeciesId,
+                teasedP1: true,
+                claimedP2: true,
+              },
             },
           },
-        },
-        'act_catch',
-      ).save;
-    });
-    audio.playSfx('catchSuccess');
-    onPickupToast?.({
-      itemName: `${isShiny ? '五品异色 ' : ''}${starSpecies.name}`,
-      destination: destIsParty ? 'bag' : 'warehouse',
-      iconSrc: getSpriteAssetPath(starSpecies.id, isShiny),
-      message: `扑抓成功！${starSpecies.name} 已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
-    });
-    onToast(
-      `扑抓成功！本周小明星【${starSpecies.name}】（${crown}品${isShiny ? '异色！' : ''}）已免费带走！`,
-    );
+          'act_catch',
+        ).save;
+      });
+      setPage(1);
+      audio.playSfx('catchSuccess');
+      onPickupToast?.({
+        itemName: `${isShiny ? '五品异色 ' : ''}${starSpecies.name}`,
+        destination: destIsParty ? 'bag' : 'warehouse',
+        iconSrc: getSpriteAssetPath(starSpecies.id, isShiny),
+        message: `扑抓成功！${starSpecies.name} 已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+      });
+      onToast(
+        `扑抓成功！本周小明星【${starSpecies.name}】（${crown}品${isShiny ? '异色！' : ''}）已免费带走！`,
+      );
+    } finally {
+      catchingRef.current = false;
+      setCatchingStar(false);
+    }
   };
 
   return (
@@ -1520,6 +1472,8 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
       }}
       blocked={isStarQuotaUnready}
       speciesSrc={getSpriteAssetPath(starSpecies.id)}
+      speciesName={starSpecies.name}
+      partnerSrc={hydrated.party[0] && getSpriteAssetPath(hydrated.party[0].speciesId, hydrated.party[0].isShiny)}
       teased={teasedThisWeek}
       claimed={starClaimedThisWeek}
       catching={catchingStar}
@@ -1538,6 +1492,7 @@ export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream
 
 export interface ActivitiesHubModalProps extends V3ModalBaseProps {
   initialTab?: ActivityHubTab;
+  initialClassicDream?: boolean;
   now?: number;
   onVisitDream?: (id: MapId) => void;
   onOpenTour?: (id: import('../data/exp1Assets.ts').IslandId) => void;
@@ -1572,7 +1527,6 @@ const MEICAOLU_COUNTERS = [
 
 const FLIP_ORB_REWARDS = [1500, 2000, 2500, 3000, 3500, 4200, 5000, 6000, 8000] as const;
 const DRAGON_ORB_COST = 1500;
-const MEICAOLU_WEAKEN_STAMPS = 100;
 
 export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   save,
@@ -1582,6 +1536,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   quota,
   authoritativeAction,
   initialTab = 'meicaolu',
+  initialClassicDream = false,
   now, onVisitDream, onOpenTour,
   onStartLegendBattle,
   onStartWeatherBattle,
@@ -1590,7 +1545,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   onPickupToast,
 }) => {
   const [tab, setTab] = useState<ActivityHubTab>(initialTab);
-  const [weakenBoss, setWeakenBoss] = useState(false);
   const [kingRoadBusy, setKingRoadBusy] = useState(false);
   // The previous modal must not start a fight after a new encounter or login.
   const activePanel = useRef(false);
@@ -1605,7 +1559,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   // Dream space timing-needle state
   const [needlePos, setNeedlePos] = useState(12);
-  const [classicDream, setClassicDream] = useState(false);
+  const [classicDream, setClassicDream] = useState(initialClassicDream);
   // Hosts without map navigation can still offer the standalone needle trial.
   const portal = typeof now === 'number' && Number.isFinite(now) && onVisitDream && onOpenTour
     ? { now, travel: onVisitDream, onRoutes: onOpenTour }
@@ -1656,7 +1610,10 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const pity = hydrated.v3.legendPity.meicaolu ?? { attempts: 0, clearedS: false, claimed: false };
   const dragonOrbs = hydrated.items.dragon_orb ?? 0;
   const wh = hydrated.v3.weatherHall;
-  const flip = hydrated.v3.flipCard;
+  // Match the server's daily board rollover before the first flip of a new day.
+  const board = hydrated.v3.flipCard;
+  const flip = authoritativeAction?.enabled && quota?.status === 'ready' && board.lastDay !== quota.displayDate
+    ? { ...board, flipped: [], revealedValues: [] } : board;
   const dream = hydrated.v3.dreamSpace;
   const dreamSpecies = getSpecies(SPECIES[dream.featuredSpeciesId] ? dream.featuredSpeciesId : 'shuiyuehu');
 
@@ -1665,7 +1622,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const activeWeatherSpecies = getSpecies(activeWeatherSpeciesId);
   const weatherMeta = WEATHER_LABELS[wh.currentWeather] ?? WEATHER_LABELS.sunny;
 
-  const flipDailyCap = Math.max(flip.todayLeft + flip.flipped.length, 3 + (vipLv >= 7 ? 1 : 0));
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
 
   const isQuotaBlocking = isQuotaSyncBlocking(quota);
@@ -1692,7 +1648,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     : isKingQuotaUnready
       ? false
       : localKingUsed >= 3;
-  const curKingStage = Math.max(0, Math.min(3, Number(hydrated.flags.kingRound ?? 0)));
+  const curKingStage = Math.max(0, Math.min(3, Math.floor(Number(hydrated.flags.kingRound) || 0)));
+  const kingLead = hydrated.party.find(p => p.hp > 0);
+  const weatherLevel = Math.max(20, (hydrated.party[0]?.level ?? 25) - 2);
 
   const flipAct =
     quota?.status === 'ready' ? (quota.state?.activities.flip_card ?? null) : null;
@@ -1711,9 +1669,6 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     : isFlipQuotaUnready
       ? 0
       : flip.todayLeft;
-  const effectiveFlipCap = flipAct
-    ? Math.max(flipAct.limit ?? 4, isFlipUnlimited ? 4 : (flipServerRemaining ?? 0))
-    : flipDailyCap;
   const isFlipExhausted = flipAct
     ? !isFlipUnlimited && (flipServerRemaining ?? 0) <= 0
     : isFlipQuotaUnready
@@ -1748,14 +1703,14 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   const handleStartKingRoad = async () => {
     if (kingRoadBusy) return;
+    // App owns the healing detour and its return page. Never pay for this trip.
+    if (onStartKingRoadBattle && !kingLead) {
+      onStartKingRoadBattle(curKingStage);
+      return;
+    }
     if (isKingQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
-      return;
-    }
-    if (onStartKingRoadBattle && !hydrated.party.some((p) => p.hp > 0)) {
-      audio.playSfx('errorBuzz');
-      onToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
       return;
     }
     if (isKingExhausted) {
@@ -1813,17 +1768,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   };
 
   // ---- Meicaolu Handlers ----
-  const handleChallengeMeicaolu = () => {
-    if (weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS) {
-      onToast(`邮票不足！能力削弱需要 ${MEICAOLU_WEAKEN_STAMPS} 张邮票。`);
-      return;
-    }
-    if (weakenBoss) {
-      onUpdateSave((prev) => ({
-        ...prev,
-        stamps: Math.max(0, prev.stamps - MEICAOLU_WEAKEN_STAMPS),
-      }));
-    }
+  const handleChallengeMeicaolu = (weakenBoss: boolean) => {
     audio.playSfx('shutterWipe');
     if (onStartLegendBattle) {
       onStartLegendBattle({
@@ -1849,6 +1794,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
+      const current = h.v3.legendPity.meicaolu;
+      if (!current || current.claimed || current.attempts < 20) return prev;
       const added = addSpriteToSave(h, pet);
       return recordDailyTask(
         {
@@ -1857,7 +1804,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             ...h.v3,
             legendPity: {
               ...h.v3.legendPity,
-              meicaolu: { ...(h.v3.legendPity.meicaolu ?? { attempts: 20, clearedS: false }), claimed: true },
+              meicaolu: { ...current, claimed: true },
             },
           },
         },
@@ -2020,11 +1967,18 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   // ---- Weather Hall Handlers ----
   const handleClaimWeatherMilestone = (m: 3 | 6 | 9) => {
-    if (wh.wins < m || wh.claimedMilestones.includes(m)) return;
+    if (wh.claimedMilestones.includes(m)) return;
+    if (wh.wins < m) {
+      onToast(`再赢 ${m - wh.wins} 场就能领取${m === 9 ? activeWeatherSpecies.name : '中甜甜圈 ×5'}！`);
+      return;
+    }
+    // Check the latest save again inside the update, including after a 9-win rotation.
+    const canClaim = (hall: typeof wh) => hall.featuredIndex === wh.featuredIndex &&
+      hall.wins >= m && !hall.claimedMilestones.includes(m);
     if (m === 3 || m === 6) {
       onUpdateSave((prev) => {
         const h = ensureV3State(prev);
-        if (h.v3.weatherHall.claimedMilestones.includes(m)) return prev;
+        if (!canClaim(h.v3.weatherHall)) return prev;
         return {
           ...h,
           items: { ...h.items, donut_mid: (h.items.donut_mid ?? 0) + 5 },
@@ -2053,6 +2007,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
+      if (!canClaim(h.v3.weatherHall)) return prev;
       const added = addSpriteToSave(h, pet);
       const nextIdx = (h.v3.weatherHall.featuredIndex + 1) % WEATHER_HALL_SPECIES.length;
       const nextWeather = WEATHER_ROTATION[nextIdx % WEATHER_ROTATION.length];
@@ -2096,7 +2051,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         );
         if (!res) return;
         audio.playSfx('buff');
-        onToast('星光板已焕新，继续翻开星光琥珀球吧！');
+        onToast('新星盘准备好啦！');
       } finally {
         setFlipBusy(false);
       }
@@ -2117,7 +2072,17 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       };
     });
     audio.playSfx('buff');
-    onToast('星光板已焕新，继续翻开星光琥珀球吧！');
+    onToast('新星盘准备好啦！');
+  };
+
+  // Keep the receipt on the board. A reward celebration would block the next card.
+  const showFlipReward = (exp: number, doubled: boolean, mid: number, large: number) => {
+    audio.playSfx(exp >= 5000 ? 'rouletteWin' : 'coin');
+    const bonus = mid ? { itemId: 'donut_mid', itemName: '中甜甜圈', count: mid }
+      : large ? { itemId: 'donut_large', itemName: '大甜甜圈', count: large } : null;
+    if (bonus) onPickupToast?.(bonus);
+    const extra = bonus && !onPickupToast ? ` · ${bonus.itemName} ×${bonus.count}` : '';
+    onToast(`首宠经验 +${exp.toLocaleString()}${doubled ? '（双倍成长）' : ''}${extra}`);
   };
 
   const handleFlipOrb = async (idx: number) => {
@@ -2149,23 +2114,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         );
         if (!res) return;
         const r = res.result;
-        audio.playSfx(r.expReward >= 5000 ? 'rouletteWin' : 'coin');
-        if (r.bonusItems.donut_mid > 0) {
-          onPickupToast?.({
-            itemId: 'donut_mid',
-            itemName: '中甜甜圈',
-            count: r.bonusItems.donut_mid,
-          });
-        } else if (r.bonusItems.donut_large > 0) {
-          onPickupToast?.({
-            itemId: 'donut_large',
-            itemName: '大甜甜圈',
-            count: r.bonusItems.donut_large,
-          });
-        }
-        onToast(
-          `翻开星光球！首宠获得 +${r.expReward.toLocaleString()} 经验${r.doubleGrowthApplied ? '（双倍成长祝福 ×2！）' : ''}${r.bonusItems.donut_mid > 0 ? ' · 额外赠中甜甜圈 ×1！' : r.bonusItems.donut_large > 0 ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
-        );
+        showFlipReward(r.expReward, r.doubleGrowthApplied, r.bonusItems.donut_mid, r.bonusItems.donut_large);
       } finally {
         setFlipBusy(false);
       }
@@ -2236,10 +2185,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         'act_flipcard',
       ).save;
     });
-    audio.playSfx(reward >= 5000 ? 'rouletteWin' : 'coin');
-    onToast(
-      `翻开星光球！首宠获得 +${reward.toLocaleString()} 经验${doubleGrowthActive ? '（双倍成长祝福 ×2！）' : ''}${bonusMid ? ' · 额外赠中甜甜圈 ×1！' : bonusLarge ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
-    );
+    showFlipReward(reward, doubleGrowthActive, bonusMid, bonusLarge);
   };
 
   // ---- Dream Space Handlers ----
@@ -2577,8 +2523,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     }
   };
 
-  const nextFlipIndex = Array.from({ length: 12 }, (_, index) => index).find((index) => !flip.flipped.includes(index)) ?? 0;
-  const quotaKey = tab === 'king_road' ? 'king_road_300k' : tab === 'flip' ? 'flip_card'
+  const quotaKey = tab === 'king_road' ? 'king_road_300k'
     : tab === 'dream' && (!portal || classicDream) ? 'dream_space' : null;
   const dreamAction =
     dreamResult === 'weakened'
@@ -2616,144 +2561,124 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         : <CompactQuotaBlockingPill quota={quota} />}
       onClose={handleGuardedClose}
       meicaolu={{
-        hero: <SpriteArt speciesId="meicaolu" size={168} />,
-        caption: weakenBoss ? '美草鹿 · Lv.48' : '美草鹿 · Lv.60',
-        progress: Math.min(20, pity.attempts),
-        action: pity.attempts >= 20 && !pity.claimed ? { label: '蓄力领取美草鹿', onClick: handleClaimMeicaoluPity } : {
-          label: weakenBoss ? '挑战（已削弱）' : '挑战美草鹿',
-          onClick: handleChallengeMeicaolu,
-          disabled: weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS,
-        },
-        details: (
-          <>
-            <p>每次挑战累计 1 次幸运蓄力，20 次必领美草鹿。</p>
-            <label className="w3-daily-check">
-              <input type="checkbox" checked={weakenBoss} onChange={(e) => setWeakenBoss(e.target.checked)} />
-              <span>消耗 100 邮票，将挑战等级降至 Lv.48（持有 {hydrated.stamps} 张）</span>
-            </label>
-            {pity.attempts >= 20 && !pity.claimed && (
-              <button type="button" className="w3-daily-inline-button" onClick={handleChallengeMeicaolu}
-                disabled={weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS}>继续挑战</button>
-            )}
-            <p>推荐伙伴 · {MEICAOLU_COUNTERS.map((id) => getSpecies(id).name).join('、')}</p>
-          </>
-        ),
+        progress: Math.max(0, Math.min(20, pity.attempts)),
+        claimed: pity.claimed,
+        stamps: hydrated.stamps,
+        counters: MEICAOLU_COUNTERS.map((id) => getSpecies(id).name).join('、'),
+        challenge: handleChallengeMeicaolu,
+        claim: handleClaimMeicaoluPity,
       }}
       dragon={{
-        hero: <SpriteArt speciesId="xiannvlong" size={168} />,
-        caption: '仙女龙',
-        extra: (
+        orbs: dragonOrbs,
+        balance: hydrated.pearls,
+        cost: DRAGON_ORB_COST,
+        misses: Number(hydrated.flags.dragonOrbMiss ?? 0),
+        summons: hydrated.v3.dragonOrbClaimedCount ?? 0,
+        busy: dragonBusy,
+        collect: handleRollDragonOrb,
+        summon: handleSummonFairyDragon,
+        record: (
           <div className="w3-dragon-orbs">
             {([1, 2, 3, 4, 5, 6, 7] as const).map((stars) => (
               <DragonOrbSvg key={stars} stars={stars} lit={stars <= dragonOrbs} size={38} />
             ))}
           </div>
         ),
-        progress: Math.min(7, dragonOrbs),
-        action: dragonOrbs >= 7
-          ? { label: dragonBusy ? '召唤中…' : '召唤仙女龙', onClick: () => void handleSummonFairyDragon(), disabled: dragonBusy }
-          : { label: dragonBusy ? '寻珠中…' : `珍珠寻珠（${DRAGON_ORB_COST.toLocaleString()}）`, onClick: () => void handleRollDragonOrb(), disabled: dragonBusy || hydrated.pearls < DRAGON_ORB_COST },
-        details: (
-          <>
-            <p>每连续 2 次未中，第 3 次寻珠必得缺失龙珠。</p>
-            <p>持有 {hydrated.pearls.toLocaleString()} 珍珠</p>
-          </>
-        ),
       }}
       weather={{
-        hero: <SpriteArt speciesId={activeWeatherSpeciesId} size={168} />,
-        caption: `${activeWeatherSpecies.name} · ${weatherMeta.name}`,
-        progress: Math.min(9, wh.wins),
-        extra: (
-          <div className="w3-weather-milestones">
-            {([3, 6, 9] as const).map((m) => {
-              const claimed = wh.claimedMilestones.includes(m);
-              const ready = wh.wins >= m && !claimed;
-              return (
-                <button key={m} type="button" className="w3-daily-inline-button"
-                  disabled={!ready} onClick={() => handleClaimWeatherMilestone(m)}>
-                  {m} 胜 · {claimed ? '已领' : ready ? '领取' : '未达'}
-                </button>
-              );
-            })}
-          </div>
-        ),
-        action: { label: `挑战 ${activeWeatherSpecies.name}`, onClick: () => { audio.playSfx('shutterWipe'); onStartWeatherBattle?.({ speciesId: activeWeatherSpeciesId, level: Math.max(20, (hydrated.party[0]?.level ?? 25) - 2), weather: wh.currentWeather }); }, disabled: false },
-        details: <p>赢得 3 / 6 胜领取中甜甜圈 ×5，赢得 9 胜领取当期绝版精灵。</p>,
+        speciesId: activeWeatherSpeciesId,
+        level: weatherLevel,
+        weather: wh.currentWeather,
+        weatherName: weatherMeta.name,
+        wins: wh.wins,
+        claimed: wh.claimedMilestones,
+        needsHealing: !hydrated.party.some(p => p.hp > 0),
+        claim: handleClaimWeatherMilestone,
+        challenge: () => {
+          audio.playSfx('shutterWipe');
+          onStartWeatherBattle?.({ speciesId: activeWeatherSpeciesId, level: weatherLevel, weather: wh.currentWeather });
+        },
       }}
       flip={{
-        hero: hydrated.party[0] ? <SpriteArt speciesId={hydrated.party[0].speciesId} size={168} /> :
-          <ItemSpriteIcon itemId="donut_mid" size={120} alt="经验甜甜圈" />,
-        caption: hydrated.party[0] ? `首宠 · ${getSpecies(hydrated.party[0].speciesId).name}` : '经验翻翻乐',
-        progress: isFlipQuotaUnready ? null : effectiveFlipLeft,
-        max: effectiveFlipCap,
-        action: {
-          label: flipBusy ? '翻开中…' : isFlipQuotaUnready ? getQuotaBlockingButtonLabel(quota)
-            : isFlipExhausted ? '今日次数已用完' : flip.flipped.length >= 12 ? '换一板星光球' : '翻开下一颗星光球',
-          onClick: () => void (flip.flipped.length >= 12 ? handleResetFlipBoard() : handleFlipOrb(nextFlipIndex)),
-          disabled: flipBusy || isFlipQuotaUnready || isFlipExhausted,
-        },
-        details: (
-          <>
-            <p>{doubleGrowthActive ? '双倍成长祝福生效中，每球奖励翻倍。' : '单球奖励 1,500 ~ 8,000 经验。'}</p>
-            <div className="w3-flip-grid">
-              {Array.from({ length: 12 }, (_, index) => {
-                const open = flip.flipped.includes(index);
-                return (
-                  <button key={index} type="button" className="w3-flip-orb"
-                    disabled={open || flipBusy || isFlipQuotaUnready || isFlipExhausted}
-                    onClick={() => void handleFlipOrb(index)}>
-                    {open ? `+${(flip.revealedValues[index] ?? 0).toLocaleString()}` : '翻开'}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ),
+        flipped: flip.flipped,
+        values: flip.revealedValues,
+        remaining: isFlipQuotaUnready ? null : effectiveFlipLeft,
+        doubleGrowth: doubleGrowthActive,
+        busy: flipBusy || Boolean(quota?.busyActivity),
+        reveal: handleFlipOrb,
+        reset: handleResetFlipBoard,
+        retry: quota?.status === 'loading' ? undefined : quota?.refresh,
+        refill: isFlipExhausted && flipAct?.allowVoucher && quota?.state && quota.state.voucherBalance >= flipAct.voucherCost
+          ? {
+              cost: flipAct.voucherCost,
+              balance: quota.state.voucherBalance,
+              confirm: async () => {
+                const result = await quota.useVoucherBatch('flip_card', 1);
+                if (result) {
+                  audio.playSfx('pickupSweep');
+                  onToast(`翻牌次数 +${result.grantedPlays}，还剩 ${result.voucherBalance} 张重置券`);
+                } else {
+                  onToast('未能确认补充结果，正在核对次数…');
+                  await quota.refresh?.();
+                }
+              },
+            } : undefined,
       }}
       dream={{
-        hero: <SpriteArt speciesId={dreamSpecies.id} size={168} />,
-        caption: dreamSpecies.name,
-        extra: (
-          <div className="w3-dream-meter" aria-label="星光共鸣判定区">
-            <span style={{ left: `${needlePos}%` }} />
-          </div>
-        ),
-        progress: isDreamQuotaUnready ? null : effectiveDreamLeft,
-        max: effectiveDreamCap,
+        portal: portal && {
+          ...portal, save,
+          voucherBalance: quota?.state?.voucherBalance ?? null,
+          voucherEnabled: Boolean(authoritativeAction?.enabled && quota?.status === 'ready'),
+          refilling: dreamRefillBusy,
+          onRefillDream: handleRefillRedRingDream,
+        },
+        classic: classicDream || !portal,
+        showClassic: setClassicDream,
+        species: dreamSpecies.id,
+        remaining: isDreamQuotaUnready ? null : effectiveDreamLeft,
+        cap: effectiveDreamCap,
+        needle: needlePos,
+        running: dreamRunning,
+        busy: dreamBusy,
         action: dreamAction,
-        details: (
-          <>
-            <p>指针停在绿色区会削弱精灵，命中正中金色心区可直接免费收服。</p>
-            <button type="button" className="w3-daily-inline-button" disabled={dreamRunning || dreamBusy || dreamResult === 'weakened'} onClick={() => { const next = DREAM_SPACE_POOL[(DREAM_SPACE_POOL.indexOf(dreamSpecies.id as (typeof DREAM_SPACE_POOL)[number]) + 1) % DREAM_SPACE_POOL.length]; onUpdateSave((prev) => ({ ...prev, v3: { ...ensureV3State(prev).v3, dreamSpace: { ...ensureV3State(prev).v3.dreamSpace, featuredSpeciesId: next } } })); setDreamResult('none'); }}>换一只精灵</button>
-            {dreamResult === 'weakened' && onStartDreamBattle && <button type="button" className="w3-daily-inline-button" disabled={dreamBusy || isDreamQuotaUnready} onClick={() => void handleEnterDreamBattle()}>进入虚弱对战</button>}
-          </>
-        ),
-        portal: portal && !classicDream ? (
-          <DreamPortal
-            save={save}
-            {...portal}
-            voucherBalance={quota?.state?.voucherBalance ?? null}
-            voucherEnabled={Boolean(authoritativeAction?.enabled && quota?.status === 'ready')}
-            refilling={dreamRefillBusy}
-            onRefillDream={() => void handleRefillRedRingDream()}
-            onClassic={() => setClassicDream(true)}
-          />
-        ) : undefined,
+        change: dreamRunning || dreamBusy || dreamResult === 'weakened' ? undefined : () => {
+          const index = DREAM_SPACE_POOL.findIndex(id => id === dreamSpecies.id);
+          const next = DREAM_SPACE_POOL[(index + 1) % DREAM_SPACE_POOL.length];
+          onUpdateSave(prev => {
+            const { v3 } = ensureV3State(prev);
+            return { ...prev, v3: { ...v3, dreamSpace: { ...v3.dreamSpace, featuredSpeciesId: next } } };
+          });
+          setDreamResult('none');
+        },
+        battle: dreamResult === 'weakened' && onStartDreamBattle ? {
+          disabled: dreamBusy || isDreamQuotaUnready, start: handleEnterDreamBattle,
+        } : undefined,
       }}
       kingRoad={{
-        hero: <img src={assetUrl('./assets/v2/overworld/mini_rank.png')} width={112} height={112} alt="精灵王奖杯"
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)} />,
-        caption: `第 ${curKingStage + 1} 轮 · ${['12 强赛', '6 强赛', '半决赛', '总决赛'][curKingStage]}`,
-        progress: isKingQuotaUnready ? null : kingLeft,
-        max: Math.max(kingRoadAct?.limit ?? 3, kingLeft),
-        action: { label: kingRoadBusy ? '匹配强敌中…' : isKingQuotaUnready ? getQuotaBlockingButtonLabel(quota) : isKingExhausted ? '本周次数已用完' : '开启本周精灵王历练', onClick: () => void handleStartKingRoad(), disabled: kingRoadBusy || isKingQuotaUnready || isKingExhausted },
-        details: (
-          <>
-            <p>四轮淘汰赛，登顶总决赛赢取 300,000 珍珠与王者金冠披风。</p>
-            <p>当前阶段：{['12 强赛', '6 强赛', '半决赛', '总决赛'][curKingStage]}。</p>
-          </>
-        ),
+        stage: curKingStage,
+        titles: hydrated.stats.kingWarTitles,
+        lead: kingLead ?? hydrated.party[0],
+        needsHealing: !kingLead,
+        remaining: isKingQuotaUnready ? null : kingLeft,
+        busy: kingRoadBusy || Boolean(quota?.busyActivity),
+        doubleGrowth: doubleGrowthActive,
+        challenge: handleStartKingRoad,
+        retry: quota?.status === 'loading' ? undefined : quota?.refresh,
+        refill: kingRoadAct?.allowVoucher && !isKingUnlimited && quota?.state ? {
+          week: kingWeekKey,
+          cost: kingRoadAct.voucherCost,
+          balance: quota.state.voucherBalance,
+          confirm: async count => {
+            const result = await quota.useVoucherBatch('king_road_300k', count);
+            if (result) {
+              audio.playSfx('pickupSweep');
+              onToast(`历练次数 +${result.grantedPlays}，还剩 ${result.voucherBalance} 张重置券`);
+            } else {
+              onToast('正在核对历练次数…');
+              await quota.refresh?.();
+            }
+          },
+        } : undefined,
       }}
     />
   );
@@ -2793,9 +2718,6 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
   const act = resolveDailyActivityState(hydrated, canonicalActivityDay);
   const hv = hydrated.v3.honorVip;
   const [tab, setTab] = useState<'activity' | 'vip'>(initialTab);
-  const [selectedVipLv, setSelectedVipLv] = useState<number>(() =>
-    Math.min(9, Math.max(1, hv.level || 1)),
-  );
   const [copiedId, setCopiedId] = useState(false);
   const [signingHonor, setSigningHonor] = useState(false);
   const [claimingChestThreshold, setClaimingChestThreshold] = useState<number | null>(null);
@@ -2853,7 +2775,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
     : isVipSignQuotaUnready
       ? false
       : localSignedToday;
-  const nextTier = HONOR_VIP_TIERS.find((t) => t.level === hv.level + 1);
+
   const handleDailyHonorSign = async () => {
     if (signingHonor) return;
     if (isVipSignQuotaUnready) {
@@ -2865,25 +2787,27 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       onToast('今天已经完成荣誉签到啦，明天再来吧！');
       return;
     }
+    let signDay = day;
     if (vipSignAct) {
       setSigningHonor(true);
       try {
         const res = await quota!.consume('honor_vip_sign', 1);
         if (!res) {
-          onToast('今天已经完成荣誉签到啦，明日零点刷新再来吧！');
+          onToast('未能确认打卡，请稍后再试。');
           return;
         }
+        signDay = res.serverDate;
       } finally {
         setSigningHonor(false);
       }
     }
     const extraStamp = hv.level >= 3 ? 1 : 0;
     const shellBag = 15 + hv.level * 5;
-    let promotedTo = 0;
+    let promoted = false;
+    let awarded = 0;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      const curDay = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(h);
-      if (h.v3.honorVip.lastSignDay === curDay && !isVipSignUnlimited) return prev;
+      if (h.v3.honorVip.lastSignDay === signDay) return prev;
       const g = grantHonorPoints(
         {
           ...h,
@@ -2894,19 +2818,22 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
             shells: h.v3.shells + shellBag,
             honorVip: {
               ...h.v3.honorVip,
-              lastSignDay: curDay,
+              lastSignDay: signDay,
               totalSignDays: h.v3.honorVip.totalSignDays + 1,
             },
           },
         },
         30,
       );
-      if (g.leveledUp) promotedTo = g.newLevel;
-      return recordDailyTask(g.save, 'act_signin', canonicalActivityDay).save;
+      const result = recordDailyTask(g.save, 'act_signin', vipSignAct ? signDay : canonicalActivityDay);
+      awarded = result.save.v3.honorVip.points - h.v3.honorVip.points;
+      promoted = g.leveledUp || result.honorLeveledUp;
+      return result.save;
     });
-    audio.playSfx(promotedTo > 0 ? 'victoryFanfare' : 'badge');
+    if (!awarded) return;
+    audio.playSfx(promoted ? 'victoryFanfare' : 'badge');
     onToast(
-      `荣誉签到成功！+30 荣誉积分 · +${shellBag} 贝壳 · +1,500 珍珠${extraStamp ? ' · VIP 赠邮票 ×1' : ''}！`,
+      `荣誉签到成功！+${awarded} 荣誉积分 · +${shellBag} 贝壳 · +1,500 珍珠${extraStamp ? ' · VIP 赠邮票 ×1' : ''}！`,
     );
   };
 
@@ -2929,8 +2856,8 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       setClaimingChestThreshold(threshold);
       try {
         const res = await quota!.consume('daily_activity_chest', 1);
-        if (!res) {
-          onToast('今日活跃宝箱领取次数已用完，明日零点刷新再来吧！');
+        if (!res || res.serverDate !== act.day) {
+          onToast(res ? '新的一天开始了，请重新查看活跃度。' : '未能确认领取，请稍后再试。');
           return;
         }
       } finally {
@@ -2938,10 +2865,11 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       }
     }
     const extra = CHEST_BONUS_META[threshold] ?? { shells: 10, honor: 15 };
+    let granted = false;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const curAct = resolveDailyActivityState(h, canonicalActivityDay);
-      if (curAct.claimedChests.includes(threshold)) return prev;
+      if (curAct.score < threshold || curAct.claimedChests.includes(threshold)) return prev;
       const nextItems = { ...h.items };
       for (const it of chest.items ?? []) {
         nextItems[it.itemId] = (nextItems[it.itemId] ?? 0) + it.count;
@@ -2961,8 +2889,10 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
           },
         },
       };
+      granted = true;
       return grantHonorPoints(updated, extra.honor).save;
     });
+    if (!granted) return;
     audio.playSfx('pickupSweep');
     onPickupToast?.({
       itemId: chest.items?.[0]?.itemId ?? 'donut_mid',
@@ -2983,29 +2913,26 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       }}
       quota={<CompactQuotaBlockingPill quota={quota} />}
       score={act.score}
-      onCopyId={handleCopyQuwanId}
+      onCopyId={effectiveQuwanId ? handleCopyQuwanId : undefined}
       copiedId={copiedId}
       signBlocked={isVipSignQuotaUnready}
       chestBlocked={isChestQuotaExhausted ? '今日次数已用完' : isChestQuotaUnready ? getQuotaBlockingButtonLabel(quota) : undefined}
       chests={DAILY_ACTIVITY_CHESTS.map((chest) => ({
-        threshold: chest.threshold,
-        label: `${chest.pearls.toLocaleString()} 珍珠 · ${chest.stamps} 邮票`,
-        ready: act.score >= chest.threshold && !act.claimedChests.includes(chest.threshold) && !isChestQuotaUnready && !isChestQuotaExhausted,
+        ...chest,
+        ...CHEST_BONUS_META[chest.threshold],
+        ready: act.score >= chest.threshold && !act.claimedChests.includes(chest.threshold),
         claimed: act.claimedChests.includes(chest.threshold),
         claiming: claimingChestThreshold === chest.threshold,
       }))}
       tasks={DAILY_ACTIVITY_TASKS.map((task) => ({
-        id: task.id,
-        title: task.title,
-        description: task.description,
-        points: task.points,
-        done: act.completedIds.includes(task.id),
+        ...task,
+        done: act.completedIds.includes(task.id) || (task.id === 'act_signin' && signedHonorToday),
         signIn: task.id === 'act_signin',
       }))}
       signedToday={signedHonorToday}
       signing={signingHonor}
-      onSign={() => void handleDailyHonorSign()}
-      onClaimChest={(threshold) => void handleClaimChest(threshold)}
+      onSign={handleDailyHonorSign}
+      onClaimChest={handleClaimChest}
       onTask={(taskId) => {
         audio.playSfx('click');
         if (onNavigateTask) onNavigateTask(taskId);
@@ -3018,15 +2945,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
       vip={{
         level: hv.level,
         points: hv.points,
-        nextPoints: nextTier?.requiredPoints,
-        selected: selectedVipLv,
-        tiers: HONOR_VIP_TIERS.map((tier) => ({
-          level: tier.level,
-          title: tier.title,
-          requiredPoints: tier.requiredPoints,
-          perks: tier.perks,
-        })),
-        onSelect: setSelectedVipLv,
+        tiers: HONOR_VIP_TIERS,
       }}
     />
   );

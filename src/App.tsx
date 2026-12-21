@@ -11,7 +11,7 @@ declare global {
   }
 }
 import { HandPaintedIcon } from './components/Icons.tsx';
-import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
+import { HomeHud, type ActiveModal, type ActivityPage } from './components/HomeHud.tsx';
 import type { Invitation } from './features/lantern/trail.ts';
 import type { FeedbackDraftSnapshot } from './components/FeedbackModal.tsx';
 import { canVisitFestival, festivalProgress } from '../shared/festival.ts';
@@ -103,6 +103,7 @@ import {
   healParty,
   isSpriteShiny,
   MAX_PARTY_SIZE,
+  MEICAOLU_WEAKEN_STAMPS,
   shouldAutoHealAfterBattle,
 } from './engine/core.ts';
 import { resolveBillBlessingStages } from './engine/battleSetup.ts';
@@ -185,7 +186,6 @@ import type {
   PvpMatchEndReason,
   PvpMode,
   PvpRoomPhase,
-  S0CatchupMailPayload,
   StoryBattleHook,
   StoryEpisode,
   StoryProgressState,
@@ -215,7 +215,6 @@ import {
   resolveHeroCostumeSprite,
   UI_ICONS,
   UiIcon,
-  UnifiedModal,
   type UiIconKey,
 } from './components/FlashChrome.tsx';
 import {
@@ -246,13 +245,13 @@ import type {
 } from './data/uiTypes.ts';
 import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
 import type { ActivityHubTab, QuotaController, V3PickupToastPayload } from './components/V3DailyModals.tsx';
+import { useV2EscapeHatch } from './v2/runtime/interactionGuards.ts';
 import type { V2SaveState } from './v2/runtime/v2SaveKernel.ts';
 import { lazyComponent, prefetchLazyComponents, registerPrefetcher } from './utils/lazyComponent.tsx';
 import { readClientBuildId } from './utils/buildId.ts';
 import { LazyModalLoadingOverlay } from './components/InlineSpinner.tsx';
 import {
   parseRewardToastText,
-  type RewardCelebrationEntry,
   type RewardCelebrationPayload,
 } from './engine/rewardParser.ts';
 
@@ -328,7 +327,6 @@ const NormalEvoV2 = lazyComponent(withV2Base(() => import('./v2/postbattle/Norma
 const EvAllocatorV2 = lazyComponent(withV2Base(() => import('./v2/postbattle/EvAllocatorV2.tsx')), (m) => m.EvAllocatorV2, { prefetchMode: 'ondemand' });
 const PrologueV2 = lazyComponent(withV2Base(() => import('./v2/ceremony/PrologueV2.tsx')), (m) => m.PrologueV2, { prefetchMode: 'ondemand' });
 const PvpArenaModal = lazyComponent(loadPvpArena, (m) => m.PvpArenaModal, { prefetchMode: 'ondemand' });
-const IslandCalendarWidget = lazyComponent(loadQuotaUi, (m) => m.IslandCalendarWidget);
 const S0CatchupMailModal = lazyComponent(loadQuotaUi, (m) => m.S0CatchupMailModal);
 const QuizModal = lazyComponent(loadQuizAndMuseum, (m) => m.QuizModal, { prefetchMode: 'ondemand' });
 const SettingsModal = lazyComponent(loadQuizAndMuseum, (m) => m.SettingsModal, { prefetchMode: 'ondemand' });
@@ -365,7 +363,12 @@ interface PendingMegaCinema {
   statDelta: Stats;
 }
 
+function activityPage(initialTab: ActivityHubTab, classicDream = false): ActivityPage {
+  return { kind: 'activities_hub', initialTab, classicDream };
+}
+
 interface ActiveBattleWrap {
+  returnTo?: ActivityPage;
   nextDuel?: BattleConfig;
   config: BattleConfig;
   gym?: GymDef;
@@ -631,7 +634,7 @@ type SocialActiveModal =
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
   | { kind: 'leaderboard' };
 
-type AppActiveModal = { kind:'island'; mode:'site'|'dream' } | ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
+type AppActiveModal = { kind:'island'; mode:'site'|'dream'; fromHub?: boolean } | ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
 
 /** App 只关心联机状态、同图人数与聊天消息流变化；别人走路的位置变化不重渲染整棵树 */
 function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
@@ -901,6 +904,7 @@ export default function App() {
 
   const mapPage = useRef<{epoch:number; tour:boolean} | null>(null);
   const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
+  const [activityReturn, setActivityReturn] = useState<{ page: ActivityPage; epoch: number } | null>(null);
   const [invitation, setInvitation] = useState<{ guest: Invitation; epoch: number } | null>(null);
   const finishInvite = useCallback(() => setInvitation(null), []);
   const [dialogue, setDialogue] = useState<PendingDialogue | null>(null);
@@ -2865,7 +2869,7 @@ export default function App() {
     serverMailReadInFlightRef.current.add(mail.id);
     try {
       const res = await markServerMailRead(mail.id);
-      setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
+      setServerMails((prev) => prev.map((m) => (m.id === res.mail.id && !m.claimedAt ? res.mail : m)));
     } catch {
       // Ignore transient mark-read failure; will retry on next view
     } finally {
@@ -2874,22 +2878,22 @@ export default function App() {
   }, []);
 
   const handleClaimServerMail = useCallback(
-    async (mail: ServerPlayerMail): Promise<boolean> => {
+    async (mail: ServerPlayerMail): Promise<ClaimServerMailResponse['granted'] | null> => {
       if (!authUserRef.current) {
         showToast('请先登录账号后再领取官方回信谢礼哦！', 2600);
-        return false;
+        return null;
       }
       if (sessionLockRef.current || connectionLostRef.current) {
-        return false;
+        return null;
       }
       if (saveSync.hasConflict()) {
         showToast('请先点击上方「加载最新进度」后再领取邮件哦！', 2800);
-        return false;
+        return null;
       }
       try {
         const res = await runCredit((index) => claimServerMail(mail.id, index));
         if (!res) {
-          return false;
+          return null;
         }
         setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
         if (res.newlyClaimed) {
@@ -2904,55 +2908,20 @@ export default function App() {
               void saveSync.flushSave(saveRef.current);
             }
           }
-          audio.playSfx('badge');
           if (vouchers > 0) {
             void quotaHook.refresh();
           }
-          const rewardEntries: RewardCelebrationEntry[] = [];
-          if (pearls > 0) {
-            rewardEntries.push({
-              kind: 'pearls',
-              label: '珍珠',
-              amount: pearls,
-              rarity: pearls >= 5000 ? 'rare' : 'normal',
-            });
-          }
-          if (stamps > 0) {
-            rewardEntries.push({
-              kind: 'stamps',
-              label: '比尔邮票',
-              amount: stamps,
-              rarity: stamps >= 5 ? 'rare' : 'normal',
-            });
-          }
-          if (vouchers > 0) {
-            rewardEntries.push({
-              kind: 'vouchers',
-              label: '活动重置券',
-              amount: vouchers,
-              rarity: 'rare',
-            });
-          }
-          if (rewardEntries.length > 0) {
-            enqueueRewardCelebration({
-              title: mail.kind === 'feedback_thanks' ? '感谢回信谢礼！' : '收到邮件贺礼！',
-              subtitle: mail.title,
-              entries: rewardEntries,
-              ctaLabel: '开心收下！',
-            });
-          } else {
-            showToast('已领取邮件贺礼！', 3200);
-          }
-          return true;
+          // The open letter celebrates once, or sums confirmed grants for the batch.
+          return res.granted;
         }
         showToast('这份谢礼已经领取过啦！', 2200);
-        return false;
+        return null;
       } catch (err) {
         showToast(isApiError(err) ? err.message : '领取谢礼失败，请稍后再试', 2800);
-        return false;
+        return null;
       }
     },
-    [enqueueRewardCelebration, quotaHook, runCredit, saveSync, showToast, updateSave],
+    [quotaHook, runCredit, saveSync, showToast, updateSave],
   );
   const [storyFeatureMod, setStoryFeatureMod] = useState<
     typeof import('./features/story/index.ts') | null
@@ -3078,19 +3047,13 @@ export default function App() {
     return bonus ? {...costume, atkPct:(costume?.atkPct??0)+bonus, spatkPct:(costume?.spatkPct??0)+bonus} : costume;
   }, [save]);
 
-  const activeBillBlessingStages = useMemo(() => {
-    if (!save) return 0;
-    const v3State = ensureV3State(save);
-    const todayKey =
-      quotaHook.status === 'ready'
-        ? quotaHook.displayDate
-        : v3State.v3.simDayOffset > 0
-          ? getVirtualDayKey(v3State)
-          : canonicalActivityDayRef.current || getRealTodayKey();
-    const billQuota =
-      quotaHook.status === 'ready' ? quotaHook.state?.activities.bill_blessing ?? null : null;
-    return resolveBillBlessingStages(v3State, todayKey, billQuota);
-  }, [save, quotaHook.status, quotaHook.displayDate, quotaHook.state]);
+  // Match guest claims to the shop's local day, even with a zero offset.
+  // A temporary refresh failure must not discard today's account-wide claim.
+  const blessingDay = quotaHook.status === 'guest' ? getVirtualDayKey(save) : canonicalActivityDay;
+  const activeBillBlessingStages = resolveBillBlessingStages(
+    save, blessingDay,
+    quotaHook.state?.serverDate === blessingDay ? quotaHook.state.activities.bill_blessing : null,
+  );
 
   const markFeatureSeen = useCallback(
     (key: FeatureGateKey) => {
@@ -3189,7 +3152,10 @@ export default function App() {
 
   // Map travel with smooth 9-ball continuous clip-mask loading overlay
   const travelToMap = useCallback(
-    (targetMap: MapId, targetX?: number, targetY?: number, fast = false, openDream = false) => {
+    (targetMap: MapId, targetX?: number, targetY?: number, fast = false, arrival?: 'dream' | 'hotspring_sign') => {
+      const openDream = arrival === 'dream';
+      // The preload owns this request. Closing or replacing the originating diary cancels auto-open.
+      const diary = arrival === 'hotspring_sign' && targetMap === 'route15' ? prevModalRef.current : null;
       const epoch = slotEntryEpochRef.current;
       const dest = MAPS[targetMap];
       if (!dest) return;
@@ -3203,7 +3169,11 @@ export default function App() {
         const prev = saveRef.current;
         if (!prev || slotEntryEpochRef.current!==epoch || !canVisit(targetMap,prev.badges)) return;
         if (openDream && tourRank(prev.badges)<5) return;
-        setActiveModal(openDream ? {kind:'island',mode:'dream'} : null);
+        setActiveModal(current => {
+          if (openDream) return { kind: 'island', mode: 'dream', fromHub: true };
+          if (diary?.kind === 'daily_activity' && current === diary) return { kind: 'hotspring_sign' };
+          return null;
+        });
         setDialogue(null);
         const announced = targetMap === 'shanbei' && prevStep < 2
           ? '抵达扇贝镇！解锁【道具商城】【趣味答题】！'
@@ -3542,12 +3512,12 @@ export default function App() {
 
   // V3 Activities Hub battle launchers (#339 美草鹿传说 / 绝版精灵气象馆 / 幻梦空间)
   const handleStartLegendBattle = useCallback(
-    (opts: { speciesId: string; level: number; weakened: boolean; weather: WeatherType }) => {
+    (opts: { speciesId: string; level: number; weakened: boolean; weather: WeatherType }, returnTo?: ActivityPage) => {
       const cur = saveRef.current;
-      if (!cur) return;
+      if (!cur || sessionLockRef.current || connectionLostRef.current) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('队伍体力耗尽啦，先打开治疗仪休息一下再来挑战传说精灵！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const sp = getSpecies(opts.speciesId);
@@ -3580,24 +3550,33 @@ export default function App() {
           ? `【${sp.name}】的力量已被邮票祝福削弱！12 回合内且阵亡 ≤ 4 只即可斩获 S 级评价！`
           : `【${sp.name}】散发着耀眼的传说光辉！禁用道具，冲击 S 级评价迎回伙伴！`,
       };
+      // Only charge a prepared encounter, after the heal redirect and using the live balance.
+      if (opts.weakened) {
+        if (cur.stamps < MEICAOLU_WEAKEN_STAMPS) {
+          showToast(`邮票不足！削弱需要 ${MEICAOLU_WEAKEN_STAMPS} 张邮票。`);
+          return;
+        }
+        updateSave((prev) => ({ ...prev, stamps: prev.stamps - MEICAOLU_WEAKEN_STAMPS }));
+      }
       setActiveModal(null);
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         bossSpeciesId: opts.speciesId,
         v3Activity: { kind: 'legend', speciesId: opts.speciesId, weakened: opts.weakened },
       });
     },
-    [showToast],
+    [showToast, updateSave],
   );
 
   const handleStartWeatherBattle = useCallback(
-    (opts: { speciesId: string; level: number; weather: WeatherType }) => {
+    (opts: { speciesId: string; level: number; weather: WeatherType }, returnTo?: ActivityPage) => {
       const cur = saveRef.current;
       if (!cur) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先恢复全队体力再来气象馆试炼吧！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const sp = getSpecies(opts.speciesId);
@@ -3623,6 +3602,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         v3Activity: { kind: 'weather', speciesId: opts.speciesId, weather: opts.weather },
       });
     },
@@ -3630,12 +3610,12 @@ export default function App() {
   );
 
   const handleStartDreamBattle = useCallback(
-    (opts: { speciesId: string; level: number; weakenRatio: number; classic?: boolean }) => {
+    (opts: { speciesId: string; level: number; weakenRatio: number; classic?: boolean }, returnTo?: ActivityPage) => {
       const cur = saveRef.current;
       if (!cur || !canEnterCapture()) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先用治疗仪恢复伙伴体力再进入幻梦空间吧！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const sp = getSpecies(opts.speciesId);
@@ -3662,6 +3642,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         v3Activity: { kind: 'dream', speciesId: opts.speciesId },
       });
     },
@@ -3670,12 +3651,13 @@ export default function App() {
 
   const handleStartKingRoadBattle = useCallback(
     (stageIndex: number) => {
+      const returnTo = activityPage('king_road');
       if (battleRef.current || sessionLockRef.current) return;
       const cur = saveRef.current;
       if (!cur) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
-        setActiveModal({ kind: 'heal_machine' });
+        setActiveModal({ kind: 'heal_machine', returnTo });
         return;
       }
       const clamped = Math.max(0, Math.min(3, Math.floor(stageIndex)));
@@ -3758,6 +3740,7 @@ export default function App() {
       setDialogue(null);
       setBattle({
         config,
+        returnTo,
         centerMeta: {
           subMode: 'king',
           nextKingRound: spec.isFinal ? 0 : clamped + 1,
@@ -4341,9 +4324,10 @@ export default function App() {
           if (pendingEvolutions.length > 0 && !usedOverride) {
             setEvolvePromptUid(pendingEvolutions[0]);
           }
+          if (wrap.returnTo) setActivityReturn({ page: wrap.returnTo, epoch });
         }, 120);
 
-        if (wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
+        if (!wrap.returnTo && wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
           const sub = wrap.centerMeta.subMode as BattleCenterMode;
           if (sub === 'tianji' || sub === 'tower' || sub === 'king') {
             window.setTimeout(() => {
@@ -5377,6 +5361,10 @@ export default function App() {
     }
   }, [updateSave, showPickupToast, showToast]);
 
+  // Above the preload guard (110), Esc dismisses the diary without interrupting map loading.
+  useV2EscapeHatch('daily-task-travel', !!assetLoading && activeModal?.kind === 'daily_activity',
+    () => setActiveModal(null), 111);
+
   // Daily activity task smart navigation
   const handleNavigateDailyTask = useCallback(
     (taskId: string) => {
@@ -5393,8 +5381,7 @@ export default function App() {
           if (cur.mapId === 'route15') {
             setActiveModal({ kind: 'hotspring_sign' });
           } else {
-            travelToMap('route15');
-            window.setTimeout(() => setActiveModal({ kind: 'hotspring_sign' }), 700);
+            travelToMap('route15', undefined, undefined, false, 'hotspring_sign');
           }
           break;
         case 'act_constellation':
@@ -6540,6 +6527,20 @@ export default function App() {
     return save.party.find((p) => p.uid === evolvePromptUid) ?? null;
   }, [evolvePromptUid, save]);
 
+  // Wait for mandatory post-battle interactions. Never cover a newly opened
+  // screen or carry the return route into another character or encounter.
+  useEffect(() => {
+    if (!activityReturn) return;
+    if (activityReturn.epoch !== slotEntryEpochRef.current || sessionLock || screen !== 'world' ||
+        battle || (activeModal && activeModal.kind !== 'heal_machine')) {
+      setActivityReturn(null);
+      return;
+    }
+    if (activeModal || dialogue || evolveTarget || megaCinema || activeReward) return;
+    setActiveModal(activityReturn.page);
+    setActivityReturn(null);
+  }, [activityReturn, sessionLock, screen, battle, activeModal, dialogue, evolveTarget, megaCinema, activeReward]);
+
   const confirmPendingEvolution = useCallback(() => {
     if (!evolveTarget) return;
     const fromDef = getSpecies(evolveTarget.speciesId);
@@ -7095,6 +7096,7 @@ export default function App() {
                 invitation={invitation?.epoch === slotEntryEpochRef.current ? invitation.guest : undefined}
                 onInvitationSettled={finishInvite}
                 map={currentMap}
+                portraitManor={save.mapId === 'manor' && tutorialStep >= 6 && isPortrait && HD_WIDTH * stageScale <= 600}
                 save={save}
                 activeQuest={activeQuest}
                 hideMode={hideMode}
@@ -7165,7 +7167,8 @@ export default function App() {
                 <IslandHost key={save.mapId+(activeModal?.mode??'')} save={save} now={quotaHook.displayNowMs}
                   mode={activeModal?.mode??null} actions={authoritativeAction} update={updateSave}
                   open={mode=>setActiveModal(mode?{kind:'island',mode}:null)}
-                  startGym={launchGymBattle} startDream={handleStartDreamBattle} toast={showToast}
+                  startGym={launchGymBattle} toast={showToast}
+                  startDream={opts => handleStartDreamBattle(opts, activeModal?.fromHub ? activityPage('dream') : undefined)}
                   voucherBalance={quotaHook.state?.voucherBalance ?? null}
                   voucherEnabled={authoritativeAction.enabled && quotaHook.status === 'ready'}
                   canBattle={()=> {
@@ -7427,6 +7430,18 @@ export default function App() {
                           >
                             <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="福利" draggable={false} />
                             <span className="flash-icon-label">福利</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="hud-float-icon-btn"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              setActiveModal({ kind: 'island_calendar' });
+                            }}
+                            title="趣丸岛日历与补给"
+                          >
+                            <img src={assetUrl('./assets/v2/overworld/mini_daily.png')} alt="" draggable={false} />
+                            <span className="flash-icon-label">岛屿日历</span>
                           </button>
                         </div>
                         {!dialogue && (
@@ -8161,16 +8176,17 @@ export default function App() {
               {activeModal?.kind === 'activities_hub' && (
                 <ActivitiesHubModal
                   save={save}
+                  initialClassicDream={activeModal.classicDream}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
                   quota={quotaController}
                   authoritativeAction={authoritativeAction}
-                  onStartLegendBattle={handleStartLegendBattle}
-                  onStartWeatherBattle={handleStartWeatherBattle}
+                  onStartLegendBattle={opts => handleStartLegendBattle(opts, activityPage('meicaolu'))}
+                  onStartWeatherBattle={opts => handleStartWeatherBattle(opts, activityPage('weather'))}
                   now={quotaHook.displayNowMs}
-                  onVisitDream={target=>travelToMap(target,undefined,undefined,false,true)}
+                  onVisitDream={target => travelToMap(target, undefined, undefined, false, 'dream')}
                   onOpenTour={preview=>setActiveModal({kind:'world_map',preview})}
-                  onStartDreamBattle={opts=>handleStartDreamBattle({...opts,classic:true})}
+                  onStartDreamBattle={opts => handleStartDreamBattle({ ...opts, classic: true }, activityPage('dream', true))}
                   onStartKingRoadBattle={handleStartKingRoadBattle}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
@@ -8206,7 +8222,6 @@ export default function App() {
                 <MailBoxModal
                   save={save}
                   onUpdateSave={updateSave}
-                  onPickupToast={showPickupToast}
                   onToast={showToast}
                   serverMails={serverMails}
                   onReadServerMail={handleReadServerMail}
@@ -8242,7 +8257,7 @@ export default function App() {
                 <HealMachineV2
                   save={toV2SaveState(save)}
                   onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
-                  onClose={() => setActiveModal(null)}
+                  onClose={() => setActiveModal(activeModal.returnTo ?? null)}
                 />
               )}
 
@@ -8448,7 +8463,8 @@ export default function App() {
                   save={save}
                   currentUserId={authUser?.id ?? null}
                   controller={
-                    !authUser || mpSnap.status === 'connected' ? pvpController : undefined
+                    !authUser || mpSnap.status === 'connected' || pvpController.getState().snapshot?.phase === 'active'
+                      ? pvpController : undefined
                   }
                   autoConnectStandalone={Boolean(authUser) && mpSnap.status !== 'connected'}
                   initialMode={activeModal.initialMode}
@@ -8468,96 +8484,29 @@ export default function App() {
                 />
               )}
 
-              {activeModal?.kind === 'island_calendar' && (
-                <UnifiedModal
-                  title="趣丸岛日历与补给"
-                  icon="signin"
-                  modalId="island_calendar"
-                  variant="wood_parchment"
-                  width={620}
-                  onClose={() => setActiveModal(null)}
-                  bodyStyle={{ padding: '14px 16px' }}
-                >
-                  <IslandCalendarWidget
-                    serverDate={quotaHook.displayDate}
-                    resetInMs={quotaHook.displayResetInMs}
-                    doubleGrowthActive={Boolean(quotaHook.state?.doubleGrowthActive)}
-                    doubleGrowthUntil={quotaHook.state?.doubleGrowthUntil ?? null}
-                    nowMs={quotaHook.displayNowMs}
-                    voucherBalance={quotaHook.state?.voucherBalance ?? 0}
-                    hasUnclaimedCatchupMail={
-                      !authUser
-                        ? true
-                        : Boolean(quotaHook.catchupMail && !quotaHook.catchupMail.claimed)
+              {(activeModal?.kind === 'island_calendar' || activeModal?.kind === 's0_catchup') && (
+                <S0CatchupMailModal
+                  entry={activeModal.kind}
+                  quota={quotaHook}
+                  stamps={save.stamps}
+                  donuts={save.items.donut_small ?? 0}
+                  signedIn={Boolean(authUser)}
+                  statusText={catchupStatusMsg}
+                  onClaim={async () => {
+                    setCatchupStatusMsg(null);
+                    const result = await quotaHook.claimCatchupMail();
+                    if (!result) {
+                      setCatchupStatusMsg('暂未确认到账，请刷新查看');
+                    } else if (!result.alreadyClaimed) {
+                      audio.playSfx('pickupSweep');
                     }
-                    offlineHint={!authUser}
-                    onOpenCatchupMail={() => {
-                      setCatchupStatusMsg(null);
-                      setActiveModal({ kind: 's0_catchup' });
-                    }}
-                  />
-                </UnifiedModal>
+                  }}
+                  onClose={() => {
+                    setCatchupStatusMsg(null);
+                    setActiveModal(null);
+                  }}
+                />
               )}
-
-              {activeModal?.kind === 's0_catchup' && (() => {
-                const fallbackMail: S0CatchupMailPayload = {
-                  mailId: 's0-preview',
-                  season: 'S0',
-                  title: '趣丸岛冒险补给礼盒',
-                  date: quotaHook.displayDate,
-                  body: '欢迎回到趣丸岛！这是送给你的冒险补给礼物~',
-                  voucherCount: 20,
-                  doubleGrowthDays: 14,
-                  doubleGrowthUntil: null,
-                  boundaryNote: '你以前的精灵、珍珠和背包道具全部完整保留，放心冒险吧！',
-                  claimed: false,
-                };
-                const mailPayload = quotaHook.catchupMail ?? fallbackMail;
-                return (
-                  <S0CatchupMailModal
-                    mail={mailPayload}
-                    claiming={quotaHook.claimingMail}
-                    nowMs={quotaHook.displayNowMs}
-                    voucherBalance={quotaHook.state?.voucherBalance}
-                    statusText={
-                      catchupStatusMsg ??
-                      (!authUser ? '登录后即可领取这份免费补给礼物哦！' : quotaHook.errorMessage)
-                    }
-                    onClaim={async () => {
-                      if (!authUser) {
-                        showToast('请先登录账号领取补给礼物哦！');
-                        setCatchupStatusMsg('请先登录账号再领取哦！');
-                        return;
-                      }
-                      const res = await quotaHook.claimCatchupMail();
-                      if (res) {
-                        audio.playSfx('pickupSweep');
-                        setCatchupStatusMsg(
-                          res.alreadyClaimed ? '这份礼物你已经领过啦！' : '太棒啦！补给礼物已放进背包！',
-                        );
-                        if (!res.alreadyClaimed) {
-                          enqueueRewardCelebration({
-                            title: '冒险补给到手！',
-                            subtitle: '活动重置券已放进背包，快去开启更多冒险吧！',
-                            entries: [
-                              {
-                                kind: 'vouchers',
-                                label: '活动重置券',
-                                amount: '已入账',
-                                rarity: 'rare',
-                              },
-                            ],
-                            ctaLabel: '开心收下！',
-                          });
-                        } else {
-                          showToast('这份礼物你已经领过啦！', 2400);
-                        }
-                      }
-                    }}
-                    onClose={() => setActiveModal(null)}
-                  />
-                );
-              })()}
 
               {activeModal?.kind === 'story' && !storyFeatureMod && (
                 storyLoadError ? (

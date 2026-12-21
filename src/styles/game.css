@@ -122,6 +122,21 @@
   flex-shrink: 0;
 }
 
+/* Reflow the open scene instead of shrinking controls to a landscape thumbnail. */
+.game-stage:has([data-scene]) { border: 0; outline: none; border-radius: 0; }
+.viewport-shell:has([data-scene]) .viewport-corner-tools { display: none; }
+@media (orientation: portrait) {
+  /* A focused control can scroll an overflow:hidden stage over the wider
+     world canvas underneath the scene. Clip it without a scroll container. */
+  .game-stage:has([data-scene]) { overflow: clip; }
+  html[data-mobile="1"] #root > div:first-child:has([data-scene]) { padding: 0; }
+  .stage-scaler:has([data-scene]), .game-stage:has([data-scene]) {
+    width: 100vw !important;
+    height: 100dvh !important;
+    transform: none !important;
+  }
+}
+
 .game-stage.is-fullscreen {
   border-width: 0;
   outline: none;
@@ -2485,6 +2500,8 @@
   animation: homeSparklePulse 2.1s ease-in-out infinite;
   transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+/* The full-screen scene completely covers the furniture. */
+.game-stage:has([data-scene]) .home-furniture-star { animation: none; }
 .home-furniture-hotspot:hover .home-furniture-star,
 .home-furniture-hotspot:focus-visible .home-furniture-star {
   transform: scale(1.4);
