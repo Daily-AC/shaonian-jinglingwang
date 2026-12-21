@@ -1,0 +1,177 @@
+.stars-sky {
+  position: absolute;
+  inset: 0;
+  color: #fffee5;
+  font: 900 23px/1 "PingFang SC", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  text-align: center;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #111b4b;
+  text-shadow: 0 2px #111b4b, 0 3px 5px #14062288;
+  -webkit-font-smoothing: antialiased;
+}
+.stars-sky h2, .stars-progress, .stars-dial, .stars-hint, .stars-action {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+}
+.stars-sky h2 {
+  top: 86px;
+  margin: 0;
+  font: 900 47px/1 var(--sc-serif);
+  color: #fff3bf;
+  letter-spacing: 2px;
+  -webkit-text-stroke: 5px #161349;
+  text-shadow: 0 3px #161349, 0 4px 5px #2b0b0866;
+}
+.stars-progress {
+  top: 143px;
+  min-height: 48px;
+  padding-inline: 18px;
+}
+.stars-progress svg, .stars-dial > span svg { position: absolute; left: 105%; filter: var(--sc-shadow); }
+.stars-sky .stars-dial {
+  left: 15.16%;
+  top: 338px;
+  width: 312px;
+  height: 318px;
+  isolation: isolate;
+}
+.stars-dial img, .stars-action img {
+  position: absolute;
+  width: 101.3%;
+  height: 101.2%;
+  z-index: -1;
+  filter: drop-shadow(1px 6px 6px #00103ae6) drop-shadow(0 0 12px #5ca9ff66);
+}
+.stars-dial b {
+  position: absolute;
+  top: 68.55%;
+  translate: 0 -50%;
+  font: 900 1.3em/1 var(--sc-serif);
+  letter-spacing: 2px;
+}
+.stars-dial > span {
+  position: absolute;
+  top: 108%;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+}
+.stars-emblem {
+  position: absolute;
+  inset: 16% 15%;
+  clip-path: circle(50%);
+  z-index: -1;
+  background: #131049;
+}
+.stars-emblem > div {
+  width: 100%;
+  height: 73%;
+  background: radial-gradient(closest-side, #363074, #131049);
+  border: none;
+  border-radius: 0;
+}
+.stars-emblem > div span { width: 5%; aspect-ratio: 1; height: auto; border: 1px solid #ffdc81; }
+.stars-chart {
+  position: absolute;
+  left: 19.28%;
+  top: 46.6px;
+  width: 75.39%;
+  height: 640px;
+  pointer-events: none;
+  container-type: inline-size;
+}
+.stars-trails { width: 100%; height: 100%; overflow: visible; }
+.stars-beam { filter: drop-shadow(0 0 5px #ffcc09) brightness(1.6); }
+.stars-trail { opacity: .75; filter: brightness(1.4); }
+.stars-chart .stars-node {
+  position: absolute;
+  pointer-events: auto;
+  translate: -50% -50%;
+  width: 8%;
+  aspect-ratio: 1;
+  isolation: isolate;
+  border-radius: 50%;
+}
+.stars-chart .stars-node:disabled { filter: none; }
+.stars-node img { width: 101.5%; flex: none; }
+.stars-chart .stars-unlit { width: 6%; opacity: .95; }
+.stars-unlit img { filter: drop-shadow(0 0 7px #5386ef); }
+.stars-lit img { filter: drop-shadow(0 0 3px #ffc512) drop-shadow(0 0 10px #ff8f00); }
+.stars-chart .stars-crystal { width: min(16.8%, 162px); z-index: 1; }
+.stars-crystal img { filter: drop-shadow(0 0 4px #ffffcb) drop-shadow(0 0 10px #06eeff) drop-shadow(0 0 16px #146aff); }
+.stars-lit::before, .stars-crystal::before, .stars-action::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: -68%;
+  background: radial-gradient(closest-side, #fca51884, transparent);
+}
+.stars-crystal::before { inset: -52%; background: radial-gradient(closest-side, #2581ffba, transparent); }
+.stars-lit .stars-glint { top: 17%; left: 59%; }
+.stars-lit .stars-glint + .stars-glint { top: 38%; left: 24%; }
+.stars-crystal .stars-glint { top: 27%; left: 3%; }
+.stars-crystal .stars-glint + .stars-glint { top: 75%; left: 76%; }
+.stars-hint { top: 565px; color: #ffea9f; }
+.stars-sky .stars-action {
+  top: 635px;
+  width: 435px;
+  height: 93px;
+  isolation: isolate;
+  font-size: 34px;
+  color: #fffbe4;
+  -webkit-text-stroke: .135em #692409;
+  text-shadow: 0 .1em #692409, 0 .14em 5px #2b0b0866;
+  letter-spacing: 1px;
+}
+.stars-action::before { inset: -50% -22%; background: radial-gradient(closest-side, #39204295, transparent); }
+.stars-action img {
+  width: 100.8%;
+  height: 102%;
+  filter: drop-shadow(0 3px #562709) drop-shadow(0 6px 4px #2f110cb5) drop-shadow(0 0 4px #ffdf7282);
+}
+.stars-action span { margin-left: 11.8%; }
+.stars-action .stars-glint { left: 17%; top: -3%; }
+.stars-action .stars-glint + .stars-glint { top: 79%; left: 80%; }
+@supports (width: calc(1px * (1vw / 1dvh))) {
+  @media (min-aspect-ratio: 16/9) and (max-height: 720px) {
+    [data-screen="world"]:has(.stars-sky) { --stage-w: calc(720px * (100vw / 100dvh)); }
+  }
+}
+/* The other three signs span y=20..78, beyond the Aries artwork's 26..72.
+   Leave room for a crystal at either extreme without moving individual nodes. */
+@media (orientation: landscape) {
+  .stars-chart:not([data-sign="aries"]) { top: 148px; height: 440px; }
+  .stars-chart:not([data-sign="aries"]) .stars-crystal { width: 112px; }
+  .stars-chart:not([data-sign="aries"]) .stars-lit { width: 58px; }
+}
+@media (orientation: portrait) {
+  .stars-sky { font-size: min(4.5vw, 2.55dvh); -webkit-text-stroke-width: 3px; }
+  .stars-sky h2 { top: 9%; font-size: min(9vw, 5dvh); -webkit-text-stroke-width: 4px; }
+  .stars-progress { top: 15%; }
+  .stars-sky .stars-dial {
+    top: 28%;
+    left: 50%;
+    width: min(40vw, 18dvh);
+    height: auto;
+    aspect-ratio: 312/318;
+  }
+  .stars-dial b { font-size: min(4.5vw, 2.4dvh); }
+  .stars-chart { left: -3%; top: 30%; width: 105%; height: 56%; }
+  .stars-chart:not([data-sign="aries"]) { top: 35%; height: 48%; }
+  .stars-chart .stars-lit { width: 10%; min-width: 32px; }
+  .stars-chart .stars-unlit { width: 7%; }
+  .stars-chart .stars-crystal { width: 16%; }
+  .stars-lit .stars-glint { width: 20%; height: 20%; }
+  .stars-crystal .stars-glint { width: 17%; height: 17%; }
+  .stars-hint { top: 79%; }
+  .stars-sky .stars-action {
+    top: 88%;
+    width: min(88vw, 45dvh);
+    height: auto;
+    aspect-ratio: 4.3;
+    font-size: min(6.8vw, 3.4dvh);
+  }
+}
