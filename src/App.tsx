@@ -153,7 +153,12 @@ import {
 } from './engine/api.ts';
 import { bindPageAccount, getBoundPageAccount, getPageAccountEpoch } from './engine/pageAccount.ts';
 import { creditReceipt, mergeSlotCredit, type SlotCredit } from './engine/slotCredit.ts';
-import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
+import {
+  SaveSyncManager,
+  drainDeferredSaveUpdaters,
+  type DeferredSaveUpdater,
+  type SaveSyncSnapshot,
+} from './engine/saveSync.ts';
 import {
   applyCloudSlotToSync,
   applyConflictResolutionUseServer,
@@ -783,6 +788,7 @@ export default function App() {
   }
   const saveSync = saveSyncRef.current;
   const actionInFlightRef = useRef<symbol | null>(null);
+  const pendingLocalUpdatersRef = useRef<DeferredSaveUpdater[]>([]);
 
   const mpClientRef = useRef<WorldMultiplayerClient | null>(null);
   if (!mpClientRef.current) {
@@ -1214,6 +1220,7 @@ export default function App() {
     bindPageAccount(null);
     saveSync.unfreeze();
     actionInFlightRef.current = null;
+    pendingLocalUpdatersRef.current = [];
     setTianjiMatch(null);
     setAuthUser(null);
     setServerSlots([null, null, null]);
@@ -1833,6 +1840,12 @@ export default function App() {
       if (sessionLockRef.current || connectionLostRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
+      // Serialize local mutations behind any in-flight authoritative server action so a late
+      // full-save receipt can NEVER overwrite local writes (e.g. depositing a sprite right after refill).
+      if (actionInFlightRef.current !== null) {
+        pendingLocalUpdatersRef.current.push({ updater, opts });
+        return;
+      }
       const updated = updater(prev);
       if (updated === prev) return;
       const next: SaveSlot = { ...updated, updatedAt: new Date().toISOString() };
@@ -1848,7 +1861,7 @@ export default function App() {
 
   const persistPlayerPosition = useCallback(
     (pos: { x: number; y: number }, syncReactState: boolean) => {
-      if (sessionLockRef.current || connectionLostRef.current) return;
+      if (sessionLockRef.current || connectionLostRef.current || actionInFlightRef.current !== null) return;
       const prev = saveRef.current;
       if (!prev) return;
       const samePos = prev.pos?.x === pos.x && prev.pos?.y === pos.y;
@@ -2660,13 +2673,19 @@ export default function App() {
           }
 
           const nextSave = ensureV3State(res.save);
-          if (!saveSync.adoptServerVersion(res.slotIndex, res.version, nextSave)) return null;
-          saveRef.current = nextSave;
-          setSave(nextSave);
-          putMemorySlot(nextSave);
           if (res.quotaState) {
             quotaHookRef.current.adoptSnapshot(res.quotaState);
           }
+          if (
+            !saveSync.adoptServerVersion(res.slotIndex, res.version, nextSave, undefined, {
+              rejectIfDirty: true,
+            })
+          ) {
+            return null;
+          }
+          saveRef.current = nextSave;
+          setSave(nextSave);
+          putMemorySlot(nextSave);
           return res;
         } catch (err) {
           if (!stillActive()) {
@@ -2714,7 +2733,24 @@ export default function App() {
           showToast('网络开小差啦，请稍后再试！', 2600);
           return null;
         } finally {
+          const canReplayDeferred = stillActive();
           if (actionInFlightRef.current === action) actionInFlightRef.current = null;
+          if (pendingLocalUpdatersRef.current.length > 0) {
+            const queued = pendingLocalUpdatersRef.current;
+            pendingLocalUpdatersRef.current = [];
+            if (canReplayDeferred && saveRef.current) {
+              const drained = drainDeferredSaveUpdaters(saveRef.current, queued);
+              if (drained.changed) {
+                const merged: SaveSlot = { ...drained.next, updatedAt: new Date().toISOString() };
+                saveRef.current = merged;
+                setSave(merged);
+                putMemorySlot(merged);
+                if (authUserRef.current) {
+                  saveSync.scheduleSave(merged, { lazy: drained.lazy });
+                }
+              }
+            }
+          }
         }
       },
     };

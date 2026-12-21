@@ -967,26 +967,35 @@ export class AudioEngine {
               this.htmlPlayPending = true;
               void playPromise
                 .then(() => {
-                  if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+                  if (this.activeHtmlAudio === el) {
                     this.htmlPlayPending = false;
                     recordAssetLoadSuccess(targetUrl);
-                    this.startHtmlFadeIn(el, fadeSec, token);
+                    if (token === this.htmlPlayToken) {
+                      this.startHtmlFadeIn(el, fadeSec, token);
+                    }
                   }
                 })
                 .catch((err: unknown) => {
-                  if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+                  if (this.activeHtmlAudio === el) {
                     this.htmlPlayPending = false;
+                    this.handleHtmlPlayError(err, targetUrl, this.currentTrack ?? track, fadeSec, this.htmlPlayToken, el);
                   }
-                  this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
                 });
             } else {
+              this.htmlPlayPending = false;
               recordAssetLoadSuccess(targetUrl);
               this.startHtmlFadeIn(el, fadeSec, token);
             }
           } catch (err: unknown) {
+            this.htmlPlayPending = false;
             this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
           }
         } else {
+          // Element is already playing seamlessly on the same source URL: if playback has
+          // progressed (or wasn't awaiting an unresolved play() promise), clear any stale pending flag.
+          if (this.activeHtmlAudio.currentTime > 0 || this.activeHtmlAudio.readyState >= 2) {
+            this.htmlPlayPending = false;
+          }
           this.startHtmlFadeIn(this.activeHtmlAudio, Math.min(fadeSec, 0.25), token);
         }
         return;
@@ -1054,22 +1063,25 @@ export class AudioEngine {
                 this.disposeHtmlElement(el);
                 return;
               }
-              // A newer scene still owns this stream and its fade.
-              if (token !== this.htmlPlayToken) return;
+              // Even if a same-URL scene transition bumped htmlPlayToken while this promise was
+              // in flight, el is still the active playing element — clear htmlPlayPending now.
               this.htmlPlayPending = false;
               recordAssetLoadSuccess(targetUrl);
+              if (token !== this.htmlPlayToken) return;
               this.startHtmlFadeIn(el, effectiveFadeSec, token);
             })
             .catch((err: unknown) => {
-              if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+              if (this.activeHtmlAudio === el) {
                 this.htmlPlayPending = false;
+                this.handleHtmlPlayError(err, targetUrl, this.currentTrack ?? track, fadeSec, this.htmlPlayToken, el);
               }
-              this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
             });
         } else {
+          this.htmlPlayPending = false;
           this.startHtmlFadeIn(el, effectiveFadeSec, token);
         }
       } catch (err: unknown) {
+        this.htmlPlayPending = false;
         this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
       }
       return;
@@ -1077,6 +1089,7 @@ export class AudioEngine {
 
     // 合成器路径（hotspring / victory / synth 模式 / Node 无浏览器环境 / MP3 失败兜底）
     this.htmlPlayToken += 1;
+    this.htmlPlayPending = false;
     this.pendingTrack = null;
     this.fadeOutActiveHtmlAudio(fadeSec);
     this.startSynthBgm(track, fadeSec);

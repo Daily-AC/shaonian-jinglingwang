@@ -64,25 +64,40 @@ import {
   canStoreInStorage,
   createSpriteInstance,
 } from './src/engine/core.ts';
-import { createDemoMemorySave, ensureV3State } from './src/engine/save.ts';
+import {
+  createDemoMemorySave,
+  ensureV3State,
+  sanitizeStarterFlags,
+} from './src/engine/save.ts';
 import {
   applyTour,
+  dayAt,
   dreamAt,
   dreamCap,
   dreamRemaining,
   progressAt,
+  resolveDreamSessionGuard,
 } from './src/engine/islandTour.ts';
 import {
+  WorldMultiplayerClient,
   computeReconnectGuardDelayMs,
   WS_OFFLINE_GUARD_DELAY_MS,
   WS_ONLINE_GUARD_DELAY_MS,
   WS_RESUME_SILENT_GRACE_MS,
+  WS_SERVER_UPDATING_TIMEOUT_MS,
+  WS_STALE_CONNECTING_THRESHOLD_MS,
 } from './src/engine/multiplayer.ts';
+import { SaveSyncManager, drainDeferredSaveUpdaters } from './src/engine/saveSync.ts';
+import {
+  decodeSnapshot,
+  encodeSnapshot,
+  sanitizePetInvariants,
+} from './shared/saveCodec/codec.ts';
 import { ALL_TYPES } from './src/data/typeChart.ts';
 import { COMBO_BONUSES } from './src/data/world.ts';
 import { PLAYABLE_GYMS } from './src/data/world.ts';
 import { evaluateReleaseProtection } from './src/v2/runtime/v2SaveKernel.ts';
-import { AppDatabase, LEADERBOARD_CP_FORMULA_VERSION } from './server/db.ts';
+import { AppDatabase, LEADERBOARD_CP_FORMULA_VERSION, syncLeaderboardScoreRow } from './server/db.ts';
 import { QuotaStore } from './server/quota/store.ts';
 import { AuthoritativeActionsEngine, ActionError } from './server/actions/engine.ts';
 import { validateSaveSlotPayload } from './shared/protocol.ts';
@@ -422,7 +437,526 @@ assert.ok(tmpDir);
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(audio.needsGestureUnlock(), false, 'Once play() resolves, gesture unlock is complete');
   audio.stopBgm(0);
+  delete globalThis.window;
+  delete globalThis.Audio;
   console.log('PASS [P2 #54] AudioEngine autoplay NotAllowedError recovery');
+}
+
+// --- Test H: [Blocker 1] Starter deposited in storage keeps isStarter across sanitize & binary codec ---
+{
+  const save = ensureV3State(createDemoMemorySave(0));
+  const lv100Starter = createSpriteInstance('huobaotu', 100, {
+    isStarter: true,
+    isShiny: true,
+    crownTarget: 5,
+    nickname: '满级主宠兔',
+  });
+  const companion = createSpriteInstance('kelebing', 50, { isStarter: false, crownTarget: 4 });
+  save.starterId = 'huoxintu';
+  save.party = [companion];
+  save.storage = [lv100Starter, ...save.storage.map((p) => ({ ...p, isStarter: false }))];
+
+  // 1) sanitizeStarterFlags must preserve single isStarter in storage
+  const sf = sanitizeStarterFlags(save.party, save.storage, save.starterId);
+  assert.equal(sf.changed, false);
+  assert.equal(sf.storage[0].isStarter, true, 'sanitizeStarterFlags must keep isStarter in storage');
+
+  // 2) sanitizePetInvariants must preserve single isStarter in storage
+  const spi = sanitizePetInvariants(save);
+  assert.equal(spi.save.storage[0].isStarter, true, 'sanitizePetInvariants must keep isStarter in storage');
+
+  // 3) Full binary encodeSnapshot -> decodeSnapshot roundtrip must keep isStarter in storage
+  const encoded = encodeSnapshot(save);
+  const decoded = decodeSnapshot(encoded.frame).save;
+  assert.equal(decoded.storage[0].isStarter, true, 'Binary snapshot roundtrip must preserve isStarter in storage');
+  const prot = evaluateReleaseProtection(decoded.storage[0]);
+  assert.equal(prot.protected, true);
+  assert.equal(prot.unlockable, false, 'Deposited Lv.100 5★ shiny starter MUST NEVER be unlockable for release');
+
+  // 4) Duplicate isStarter across party + storage still collapses to strictly 1 starter
+  const dupParty = [
+    createSpriteInstance('kelebing', 40, { isStarter: true }),
+    createSpriteInstance('huobaotu', 100, { isStarter: true }),
+  ];
+  const dupStorage = [createSpriteInstance('youyalu', 20, { isStarter: true })];
+  const dedup = sanitizeStarterFlags(dupParty, dupStorage, 'huoxintu');
+  const allFlagged = [...dedup.party, ...dedup.storage].filter((p) => p.isStarter);
+  assert.equal(allFlagged.length, 1);
+  assert.equal(allFlagged[0].speciesId, 'huobaotu');
+  console.log('PASS [Blocker 1] deposited Lv.100 starter preserves isStarter across sanitize & binary codec');
+}
+
+// --- Test I: [Blocker 2] DreamSpace stays pinned across top-of-hour while submitting or running ---
+{
+  const beforeHour = Date.UTC(2026, 11, 21, 10, 59, 59);
+  const afterHour = Date.UTC(2026, 11, 21, 11, 0, 1);
+  const townBefore = dreamAt(beforeHour).map;
+  assert.notEqual(dreamAt(afterHour).map, townBefore);
+
+  // Idle pre-submit: crossing top-of-hour SHOULD close modal
+  const idleAfter = resolveDreamSessionGuard({
+    isDream: true,
+    map: townBefore,
+    now: afterHour,
+    lockedNow: null,
+    submitting: false,
+    runActive: false,
+  });
+  assert.equal(idleAfter.shouldCloseOnHourSwitch, true);
+
+  // Mid-submit (voucher deduction in flight) across top-of-hour: MUST stay mounted & pinned!
+  const midSubmit = resolveDreamSessionGuard({
+    isDream: true,
+    map: townBefore,
+    now: afterHour,
+    lockedNow: beforeHour,
+    submitting: true,
+    runActive: false,
+  });
+  assert.equal(midSubmit.locked, true);
+  assert.equal(midSubmit.shouldCloseOnHourSwitch, false);
+  assert.equal(midSubmit.effectiveNow, beforeHour);
+
+  // Active 39s countdown across top-of-hour: MUST stay mounted & pinned!
+  const activeRun = resolveDreamSessionGuard({
+    isDream: true,
+    map: townBefore,
+    now: afterHour,
+    lockedNow: beforeHour,
+    submitting: false,
+    runActive: true,
+  });
+  assert.equal(activeRun.locked, true);
+  assert.equal(activeRun.shouldCloseOnHourSwitch, false);
+  assert.equal(activeRun.effectiveNow, beforeHour);
+  console.log('PASS [Blocker 2] DreamSpace session stays pinned across top-of-hour during submit & active run');
+}
+
+// --- Test J: [Blocker 3] Late authoritative receipt never clobbers dirty local writes & deferred updaters merge cleanly ---
+{
+  const base = ensureV3State(createDemoMemorySave(0));
+  delete base.isDemoMemory;
+  base.slotIndex = 0;
+  const petToDeposit = base.party[1];
+  assert.ok(petToDeposit);
+
+  // 1) SaveSyncManager.adoptServerVersion({ rejectIfDirty: true }) refuses to overwrite newer local dirtySlot
+  const sync = new SaveSyncManager();
+  sync.setAccountId(1);
+  sync.setEnabled(true);
+  sync.adoptServerVersion(0, 5, base);
+  const localDirty = structuredClone(base);
+  localDirty.storage.unshift(...localDirty.party.splice(1, 1));
+  sync.scheduleSave(localDirty, { lazy: true });
+  const serverReceipt = structuredClone(base);
+  serverReceipt.v4 = {
+    ...(serverReceipt.v4 ?? {
+      ver: 1, essence: 0, riftCoins: 0, domainShards: {},
+      fusion: { count: 0, pity: 0, unlockedBitset: '', recent: [] },
+      tower: { bestFloor: 0, bestScore: 0, meta: {}, run: null },
+      chain: { target: '', streak: 0, best: 0, anomalies: 0 },
+      rift: { seasonId: '', bossId: '', dmg: 0, hits: 0, claimedMask: 0 },
+      qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: 0, petUids: [], lv: 0 } },
+    }),
+    island: { day: 20808, tree: 0, stars: 0, digs: 0, bounty: 0, dream: 3, dreamBonus: 1, week: 0, fossils: 0, awakened: 0 },
+  };
+  const adopted = sync.adoptServerVersion(0, 6, serverReceipt, undefined, { rejectIfDirty: true });
+  assert.equal(adopted, false, 'adoptServerVersion with rejectIfDirty MUST refuse to clobber dirty local writes');
+  sync.reset();
+
+  // 2) Deferred local updaters queued while authoritative action is in flight replay cleanly onto serverReceipt
+  const drained = drainDeferredSaveUpdaters(serverReceipt, [
+    {
+      updater: (prev) => {
+        const next = structuredClone(prev);
+        const idx = next.party.findIndex((p) => p.uid === petToDeposit.uid);
+        if (idx >= 0) next.storage.unshift(...next.party.splice(idx, 1));
+        return next;
+      },
+    },
+  ]);
+  assert.equal(drained.changed, true);
+  assert.equal(drained.next.v4?.island?.dreamBonus, 1, 'Authoritative dreamBonus preserved');
+  assert.ok(drained.next.storage.some((p) => p.uid === petToDeposit.uid), 'Deposited pet preserved');
+  assert.ok(!drained.next.party.some((p) => p.uid === petToDeposit.uid), 'Deposited pet removed from party');
+  console.log('PASS [Blocker 3] late authoritative receipt never clobbers local deposit');
+}
+
+// --- Test K: [Blocker 4] Post-lock clock sampling across midnight + fainted party blocks refillDream ---
+{
+  const dbPath = path.join(tmpDir, 'blocker4.sqlite');
+  // Start 100ms before Shanghai midnight (2026-12-21 23:59:59.900 CST = 15:59:59.900 UTC)
+  let clockMs = Date.UTC(2026, 11, 21, 15, 59, 59, 900);
+  const afterMidnightMs = Date.UTC(2026, 11, 21, 16, 0, 0, 100); // 2026-12-22 00:00:00.100 CST
+  assert.equal(dayAt(afterMidnightMs), dayAt(clockMs) + 1);
+
+  const appDb = new AppDatabase(dbPath);
+  const rawDb = appDb.getRawDb();
+  const quotaStore = new QuotaStore(rawDb, { now: () => clockMs });
+  const engine = new AuthoritativeActionsEngine({ rawDb, quotaStore, now: () => clockMs });
+  const reg = appDb.createUser({ username: 'b4_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const save = ensureV3State(createDemoMemorySave(0));
+  const allIslandBadges = PLAYABLE_GYMS.filter((g) => g.faction === 'illuminati').map((g) => g.badgeId);
+  save.badges = [...new Set([...save.badges, ...allIslandBadges])];
+  // Faint entire party first to test refillDream fainted guard
+  const origHps = save.party.map((p) => p.hp);
+  save.party = save.party.map((p) => ({ ...p, hp: 0 }));
+  const dreamBefore = dreamAt(clockMs);
+  save.mapId = dreamBefore.map;
+  const saved = appDb.upsertSaveSlot(user.id, 0, save, 0);
+  assert.equal(saved.ok, true);
+  quotaStore.grantVouchers(user.id, 3, clockMs);
+
+  // 1) Fainted party MUST fail refillDream with 409 PARTY_FAINTED and 0 vouchers spent
+  assert.throws(
+    () =>
+      engine.playIsland(user.id, 0, saved.version, {
+        map: dreamBefore.map,
+        period: dreamBefore.step,
+        refillDream: true,
+        useVoucher: true,
+      }),
+    (err) => err instanceof ActionError && err.status === 409 && err.code === 'PARTY_FAINTED',
+  );
+  assert.equal(quotaStore.getQuotaState(user.id, clockMs).voucherBalance, 3, 'Fainted refillDream must NOT burn voucher');
+
+  // 2) Heal party & simulate lock contention crossing midnight: advance clock right inside BEGIN IMMEDIATE
+  save.party = save.party.map((p, i) => ({ ...p, hp: origHps[i] ?? 100 }));
+  const dreamAfter = dreamAt(afterMidnightMs);
+  save.mapId = dreamAfter.map;
+  const savedHealed = appDb.upsertSaveSlot(user.id, 0, save, saved.version);
+  assert.equal(savedHealed.ok, true);
+
+  const origExec = rawDb.exec.bind(rawDb);
+  let shiftedOnce = false;
+  rawDb.exec = (sql) => {
+    const out = origExec(sql);
+    if (!shiftedOnce && String(sql).trim() === 'BEGIN IMMEDIATE') {
+      shiftedOnce = true;
+      clockMs = afterMidnightMs;
+    }
+    return out;
+  };
+  try {
+    const res = engine.playIsland(user.id, 0, savedHealed.version, {
+      map: dreamAfter.map,
+      period: dreamAfter.step,
+      refillDream: true,
+      useVoucher: true,
+    });
+    assert.equal(res.save.v4?.island?.day, dayAt(afterMidnightMs), 'Must use post-lock new day, NOT pre-lock yesterday!');
+    assert.equal(res.save.v4?.island?.dreamBonus, 1);
+  } finally {
+    rawDb.exec = origExec;
+  }
+  appDb.close();
+  console.log('PASS [Blocker 4] post-lock clock sampling across midnight + fainted refillDream guard');
+}
+
+// --- Test L: [Blocker 5] Quota state read failure before COMMIT rolls back voucher & save atomically ---
+{
+  const dbPath = path.join(tmpDir, 'blocker5.sqlite');
+  const fakeNow = Date.UTC(2026, 11, 21, 10, 15, 0);
+  const appDb = new AppDatabase(dbPath);
+  const rawDb = appDb.getRawDb();
+  const quotaStore = new QuotaStore(rawDb, { now: () => fakeNow });
+  const engine = new AuthoritativeActionsEngine({ rawDb, quotaStore, now: () => fakeNow });
+  const reg = appDb.createUser({ username: 'b5_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const save = ensureV3State(createDemoMemorySave(0));
+  const allIslandBadges = PLAYABLE_GYMS.filter((g) => g.faction === 'illuminati').map((g) => g.badgeId);
+  const dream = dreamAt(fakeNow);
+  save.badges = [...new Set([...save.badges, ...allIslandBadges])];
+  save.mapId = dream.map;
+  const saved = appDb.upsertSaveSlot(user.id, 0, save, 0);
+  assert.equal(saved.ok, true);
+  quotaStore.grantVouchers(user.id, 2, fakeNow);
+
+  const origGetQuotaState = quotaStore.getQuotaState.bind(quotaStore);
+  quotaStore.getQuotaState = () => {
+    throw new Error('Injected quotaState read failure');
+  };
+  try {
+    assert.throws(
+      () =>
+        engine.playIsland(user.id, 0, saved.version, {
+          map: dream.map,
+          period: dream.step,
+          refillDream: true,
+          useVoucher: true,
+        }),
+      /Injected quotaState read failure/,
+    );
+  } finally {
+    quotaStore.getQuotaState = origGetQuotaState;
+  }
+
+  assert.equal(quotaStore.getQuotaState(user.id, fakeNow).voucherBalance, 2, 'Voucher MUST roll back on quotaState failure');
+  const slotAfter = appDb.getSaveSlot(user.id, 0);
+  assert.equal(slotAfter?.version, saved.version, 'Save version MUST roll back on quotaState failure');
+  assert.equal(slotAfter?.save?.v4?.island?.dreamBonus ?? 0, 0, 'dreamBonus MUST roll back on quotaState failure');
+  appDb.close();
+  console.log('PASS [Blocker 5] includeQuotaState read runs before COMMIT and rolls back cleanly on error');
+}
+
+// --- Test M: [Blocker 6] Stale leaderboard upsert/backfill never overwrites newer version or clears newer dirty ---
+{
+  const dbPath = path.join(tmpDir, 'blocker6.sqlite');
+  const appDb = new AppDatabase(dbPath);
+  const reg = appDb.createUser({ username: 'b6_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const saveV1 = ensureV3State(createDemoMemorySave(0));
+  saveV1.v3.releasedCount = 0;
+  const r1 = appDb.upsertSaveSlot(user.id, 0, saveV1, 0);
+  assert.equal(r1.ok, true);
+  const cpV1 = calcTrainerCp(saveV1);
+
+  const saveV2 = structuredClone(saveV1);
+  saveV2.v3.releasedCount = 50; // +100 CP higher than v1
+  const r2 = appDb.upsertSaveSlot(user.id, 0, saveV2, r1.version);
+  assert.equal(r2.ok, true);
+  const cpV2 = calcTrainerCp(saveV2);
+  assert.ok(cpV2 > cpV1);
+
+  // Mark dirty and attempt a stale v1 syncLeaderboardScoreRow -> MUST NOT overwrite v2 (cpV2) or clear dirty
+  const rawDb = appDb.getRawDb();
+  rawDb.prepare('INSERT OR REPLACE INTO leaderboard_dirty (user_id, slot_index, dirty_seq) VALUES (?, 0, 99)').run(user.id);
+  syncLeaderboardScoreRow(rawDb, user.id, 0, r1.version, saveV1, new Date().toISOString());
+
+  const lbRow = rawDb
+    .prepare('SELECT save_version, total_power FROM leaderboard_scores WHERE user_id = ? AND slot_index = 0')
+    .get(user.id);
+  assert.equal(lbRow.save_version, r2.version, 'Stale v1 MUST NOT downgrade save_version');
+  assert.equal(lbRow.total_power, cpV2, 'Stale v1 MUST NOT overwrite newer total_power');
+  const dirtyRow = rawDb
+    .prepare('SELECT dirty_seq FROM leaderboard_dirty WHERE user_id = ? AND slot_index = 0')
+    .get(user.id);
+  assert.equal(dirtyRow?.dirty_seq, 99, 'Rejected stale upsert MUST NOT clear newer dirty marker');
+  // Also test backfillLeaderboardScores encountering an external write between batch scan and BEGIN IMMEDIATE:
+  const dbPathConc = path.join(tmpDir, 'blocker6-conc.sqlite');
+  let appDbConc = new AppDatabase(dbPathConc);
+  const regC = appDbConc.createUser({ username: 'b6_conc', password: 'Password123!' });
+  assert.equal(regC.ok, true);
+  const userC = regC.user;
+  const rC1 = appDbConc.upsertSaveSlot(userC.id, 0, saveV1, 0);
+  assert.equal(rC1.ok, true);
+  appDbConc.close();
+
+  // Downgrade formula_version to 1 so backfillLeaderboardScores scans (userC.id, 0) at v1 (cpV1)
+  const rawC = new DatabaseSync(dbPathConc);
+  rawC.prepare('UPDATE leaderboard_scores SET formula_version = 1, total_power = 1111 WHERE user_id = ? AND slot_index = 0').run(userC.id);
+  rawC.close();
+
+  // Intercept BEGIN IMMEDIATE on the re-opening AppDatabase: right BEFORE backfill acquires the lock,
+  // simulate a concurrent external writer committing saveV2 (v2, cpV2) on a second SQLite connection!
+  const protoExec = DatabaseSync.prototype.exec;
+  let injectedConcWrite = false;
+  DatabaseSync.prototype.exec = function patchedExec(sql) {
+    if (!injectedConcWrite && String(sql).trim() === 'BEGIN IMMEDIATE') {
+      injectedConcWrite = true;
+      const extDb = new DatabaseSync(dbPathConc);
+      try {
+        extDb.prepare('UPDATE saves SET version = ?, payload_json = ?, updated_at = ? WHERE user_id = ? AND slot_index = 0')
+          .run(rC1.version + 1, JSON.stringify(saveV2), new Date().toISOString(), userC.id);
+      } finally {
+        extDb.close();
+      }
+    }
+    return protoExec.call(this, sql);
+  };
+  try {
+    appDbConc = new AppDatabase(dbPathConc);
+  } finally {
+    DatabaseSync.prototype.exec = protoExec;
+  }
+  assert.equal(injectedConcWrite, true, 'Must have injected concurrent external write between scan and BEGIN IMMEDIATE');
+  const concRow = appDbConc.getRawDb()
+    .prepare('SELECT save_version, formula_version, total_power FROM leaderboard_scores WHERE user_id = ? AND slot_index = 0')
+    .get(userC.id);
+  assert.equal(concRow.save_version, rC1.version + 1, 'Backfill must pick up live v2 inside BEGIN IMMEDIATE');
+  assert.equal(concRow.formula_version, LEADERBOARD_CP_FORMULA_VERSION);
+  assert.equal(concRow.total_power, cpV2, 'Backfill must compute live cpV2, NEVER overwrite with stale cpV1');
+  appDbConc.close();
+
+  appDb.close();
+  console.log('PASS [Blocker 6] monotonic leaderboard upsert & locked backfill preserve newer save_version, score & dirty marker');
+}
+
+// --- Test N: [Blocker 7] Rollback to old main writing saves invalidates formula_version so re-upgrade recalculates ---
+{
+  const dbPath = path.join(tmpDir, 'blocker7.sqlite');
+  let appDb = new AppDatabase(dbPath);
+  const reg = appDb.createUser({ username: 'b7_u1', password: 'Password123!' });
+  assert.equal(reg.ok, true);
+  const user = reg.user;
+
+  const save = ensureV3State(createDemoMemorySave(0));
+  save.v3.dailyActivity.claimedChests = [25, 50, 75, 100]; // +125 legacy activityCp
+  const newCp = calcTrainerCp(save);
+  const oldInflatedCp = newCp + 125;
+  const r1 = appDb.upsertSaveSlot(user.id, 0, save, 0);
+  assert.equal(r1.ok, true);
+  appDb.close();
+
+  // Simulate rollback to old main: updates saves + runs old leaderboard_scores upsert OMITTING formula_version
+  const raw = new DatabaseSync(dbPath);
+  const beforeF = raw.prepare('SELECT formula_version FROM leaderboard_scores WHERE user_id = ? AND slot_index = 0').get(user.id);
+  assert.equal(beforeF.formula_version, LEADERBOARD_CP_FORMULA_VERSION);
+
+  raw.prepare('UPDATE saves SET version = version + 1, updated_at = ? WHERE user_id = ? AND slot_index = 0')
+    .run(new Date().toISOString(), user.id);
+  raw.prepare(
+    'INSERT INTO leaderboard_scores (' +
+    'user_id, slot_index, save_version, quwan_id, nickname, gender, costume_id, starter_id,' +
+    'badge_count, caught_count, total_power, dream_tower_floor, honor_points, honor_level, updated_at' +
+    ") VALUES (?, 0, ?, ?, ?, 'M', 'starter_cap', 'youyalu', 0, 1, ?, 0, 0, 0, ?) " +
+    'ON CONFLICT(user_id, slot_index) DO UPDATE SET ' +
+    'save_version = excluded.save_version, total_power = excluded.total_power, updated_at = excluded.updated_at',
+  ).run(user.id, r1.version + 1, user.quwanId, 'RollbackPlayer', oldInflatedCp, new Date().toISOString());
+
+  const afterRollback = raw
+    .prepare('SELECT save_version, formula_version, total_power FROM leaderboard_scores WHERE user_id = ? AND slot_index = 0')
+    .get(user.id);
+  assert.equal(afterRollback.formula_version, 0, 'Trigger tr_saves_lb_formula_upd must reset formula_version to 0 on rollback save');
+  assert.equal(afterRollback.total_power, oldInflatedCp);
+  raw.close();
+
+  // Re-upgrade to new version -> backfillLeaderboardScores must catch formula_version=0 and fix total_power
+  appDb = new AppDatabase(dbPath);
+  const board = appDb.getGlobalLeaderboardSnapshot('power').rows;
+  const entry = board.find((e) => e.entry.quwanId === user.quwanId);
+  assert.ok(entry);
+  assert.equal(entry.entry.totalPower, newCp, 'Re-upgrade must recalculate rollback-written score back to v2 formula');
+  const finalRow = appDb.getRawDb()
+    .prepare('SELECT formula_version, total_power FROM leaderboard_scores WHERE user_id = ? AND slot_index = 0')
+    .get(user.id);
+  assert.equal(finalRow.formula_version, LEADERBOARD_CP_FORMULA_VERSION);
+  assert.equal(finalRow.total_power, newCp);
+  appDb.close();
+  console.log('PASS [Blocker 7] rollback-to-old-main write invalidates formula_version and re-upgrade recalculates');
+}
+
+// --- Test O: [Suggestion 8] AudioEngine same-URL track switch clears htmlPlayPending when play resolves ---
+{
+  let resolvePlay;
+  class SameUrlMockAudio {
+    constructor(src) {
+      this.src = src;
+      this.loop = false;
+      this.preload = '';
+      this.volume = 0;
+      this.paused = true;
+      this.error = null;
+      this.readyState = 1;
+      this.currentTime = 0;
+      this.onerror = null;
+    }
+    addEventListener() {}
+    removeAttribute() {}
+    load() {}
+    pause() { this.paused = true; }
+    play() {
+      this.paused = false;
+      return new Promise((res) => { resolvePlay = res; });
+    }
+  }
+  globalThis.window = { location: { protocol: 'http:' } };
+  globalThis.Audio = SameUrlMockAudio;
+
+  audio.stopBgm(0);
+  // Start 'town', then switch to 'route' (same source URL) BEFORE play() promise settles
+  audio.playBgm('town', 0);
+  assert.equal(audio.needsGestureUnlock(), true, 'Pending while initial play() is in flight');
+  audio.playBgm('route', 0);
+  resolvePlay();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(audio.needsGestureUnlock(), false, 'Same-URL track switch must NOT leave htmlPlayPending stuck true');
+  audio.stopBgm(0);
+  console.log('PASS [Suggestion 8] AudioEngine same-URL switch clears htmlPlayPending cleanly');
+}
+
+// --- Test P: [Suggestion 9] MultiplayerClient dedupes rapid reconnectNow & expires serverUpdating safely ---
+{
+  let socketsOpened = 0;
+  let scheduledTimers = [];
+  const fakeWindow = {
+    location: { protocol: 'http:', host: '127.0.0.1:4173' },
+    setTimeout: (fn, ms) => {
+      const id = scheduledTimers.length + 1;
+      scheduledTimers.push({ id, fn, ms, cleared: false });
+      return id;
+    },
+    clearTimeout: (id) => {
+      const t = scheduledTimers.find((x) => x.id === id);
+      if (t) t.cleared = true;
+    },
+    setInterval: () => 999,
+    clearInterval: () => {},
+  };
+  class FakeWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    constructor(url) {
+      socketsOpened += 1;
+      this.url = url;
+      this.readyState = FakeWebSocket.CONNECTING;
+      this.listeners = new Map();
+    }
+    addEventListener(type, cb) {
+      const list = this.listeners.get(type) ?? [];
+      list.push(cb);
+      this.listeners.set(type, list);
+    }
+    emit(type, ev = {}) {
+      for (const cb of this.listeners.get(type) ?? []) cb(ev);
+    }
+    send() {}
+    close() {
+      this.readyState = FakeWebSocket.CLOSED;
+    }
+  }
+  globalThis.window = fakeWindow;
+  globalThis.WebSocket = FakeWebSocket;
+
+  const client = new WorldMultiplayerClient();
+  client.connect({
+    mapId: 'yuanshen',
+    x: 100,
+    y: 100,
+    facing: 'right',
+    dirY: 'f',
+    nickname: '测试员',
+    avatar: { gender: 'M', costumeId: 'starter_cap', followSpeciesId: 'youyalu', followIsShiny: false },
+  });
+  assert.equal(socketsOpened, 1);
+  // Rapid back-to-back resume events (visibilitychange + pageshow) MUST NOT tear down fresh CONNECTING socket
+  client.reconnectNow({ forceStale: true });
+  client.reconnectNow({ forceStale: true });
+  assert.equal(socketsOpened, 1, 'Fresh CONNECTING socket (<' + WS_STALE_CONNECTING_THRESHOLD_MS + 'ms) must not trigger duplicate handshake');
+
+  // Trigger server_updating -> transient close -> safety timeout must survive close and clear serverUpdating
+  const sock = client.ws;
+  sock.readyState = FakeWebSocket.OPEN;
+  sock.emit('open');
+  sock.emit('message', { data: JSON.stringify({ type: 'server_updating' }) });
+  assert.equal(client.getSnapshot().serverUpdating, true);
+  sock.emit('close', { code: 1006, reason: 'RESTART' });
+  assert.equal(client.getSnapshot().serverUpdating, true, 'Remains true briefly during rolling restart');
+  const updTimer = scheduledTimers.find((t) => !t.cleared && t.ms === WS_SERVER_UPDATING_TIMEOUT_MS);
+  assert.ok(updTimer, 'serverUpdating fallback timer must survive transient close');
+  updTimer.fn();
+  assert.equal(client.getSnapshot().serverUpdating, false, 'serverUpdating must clear after fallback timeout');
+  client.disconnect();
+  console.log('PASS [Suggestion 9] MultiplayerClient dedupes rapid reconnect & expires serverUpdating safely');
 }
 `;
 

@@ -743,18 +743,23 @@ export class AuthoritativeActionsEngine {
     options: { includeQuotaState?: boolean },
     mutate: (ctx: TxContext) => TResult,
   ): AuthoritativeActionResponse<TResult> {
-    const nowMs = this.now();
-    const nowIso = new Date(nowMs).toISOString();
-    const serverDate = getShanghaiDateKey(nowMs);
-    const serverWeek = getShanghaiWeekKey(nowMs);
-
+    let nowMs!: number;
+    let nowIso!: string;
     let nextVersion!: number;
     let savedCopy!: SaveSlot;
     let actionResult!: TResult;
     let doubleGrowthActive!: boolean;
+    let quotaState: AuthoritativeActionResponse<TResult>['quotaState'];
 
     this.rawDb.exec('BEGIN IMMEDIATE');
     try {
+      // Sample authoritative wall-clock AFTER acquiring SQLite's write lock so midnight/hour
+      // boundaries are evaluated strictly at the transaction execution instant.
+      nowMs = this.now();
+      nowIso = new Date(nowMs).toISOString();
+      const serverDate = getShanghaiDateKey(nowMs);
+      const serverWeek = getShanghaiWeekKey(nowMs);
+
       this.assertSessionActiveInTx(userId, nowMs);
       const row = this.stmtGetSave.get(userId, slotIndex) as SaveRow | undefined;
       const retired = retiredSlotVersion(this.rawDb, userId, slotIndex);
@@ -909,6 +914,13 @@ export class AuthoritativeActionsEngine {
       );
       syncLeaderboardScoreRow(this.rawDb, userId, slotIndex, nextVersion, save, nowIso);
 
+      // Read quotaState inside the same transaction BEFORE COMMIT so any read failure
+      // rolls back voucher/save mutations atomically (zero partial commit on 500).
+      if (options.includeQuotaState) {
+        quotaState = this.quotaStore.getQuotaState(userId, nowMs);
+        doubleGrowthActive = quotaState.doubleGrowthActive;
+      }
+
       this.rawDb.exec('COMMIT');
       savedCopy = save;
     } catch (err) {
@@ -928,12 +940,8 @@ export class AuthoritativeActionsEngine {
       save: savedCopy,
       result: actionResult,
       doubleGrowthActive,
+      ...(quotaState ? { quotaState } : {}),
     };
-
-    if (options.includeQuotaState) {
-      response.quotaState = this.quotaStore.getQuotaState(userId, nowMs);
-      response.doubleGrowthActive = response.quotaState.doubleGrowthActive;
-    }
 
     return response;
   }
@@ -2690,6 +2698,9 @@ export class AuthoritativeActionsEngine {
           }
           if (command.map !== dream.map || command.period !== dream.step) {
             throw new ActionError(409, 'ISLAND_CLOSED', '红圈城镇刚刚切换，请刷新后再使用重置券哦！');
+          }
+          if (!save.party.some((s) => s.hp > 0)) {
+            throw new ActionError(409, 'PARTY_FAINTED', '先用精灵治疗仪恢复伙伴体力再来挑战吧！');
           }
           const p = progressAt(save, nowMs);
           const curBonus = Math.max(0, Math.floor(p.dreamBonus ?? 0));

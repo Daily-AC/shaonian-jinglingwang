@@ -242,36 +242,33 @@ export function createDefaultV3State(dayKey = todayKey()): V3SaveExtension {
 
 /**
  * 幂等修复存档内精灵的 `isStarter` 标记：
- * 1. 仓库 (`storage`) 中任何精灵都不应残留 `isStarter: true`（例如满队时溢出进仓的剧情赠宠）。
- * 2. 随身队伍 (`party`) 中最多只保留 1 只 `isStarter: true` 精灵：
- *    优先保留基础形态匹配 `starterId` 的第一只；若无匹配则仅保留第一只带 `isStarter: true` 的精灵。
+ * 1. 允许伴生主宠在随身队伍 (`party`) 或精灵仓库 (`storage`) 任一侧合法保留 `isStarter: true`，
+ *    绝不在主宠入库或读档清洗时剥离其不可放生保护。
+ * 2. 跨 `party + storage` 全池最多只保留 1 只 `isStarter: true` 精灵：
+ *    当全池存在多只带 `isStarter` 标记的精灵时，优先保留基础形态匹配 `starterId` 的第一只（队伍优先于仓库）；
+ *    若无匹配则保留第一只（队伍优先于仓库），仅剥离其余重复标记。
  */
 export function sanitizeStarterFlags(
   party: SpriteInstance[],
   storage: SpriteInstance[],
   starterId?: string | null,
 ): { party: SpriteInstance[]; storage: SpriteInstance[]; changed: boolean } {
-  let storageChanged = false;
-  const nextStorage = storage.map((pet) => {
-    if (!pet || !pet.isStarter) return pet;
-    storageChanged = true;
-    const { isStarter: _removed, ...rest } = pet;
-    return rest;
-  });
-
-  const flaggedIndices: number[] = [];
+  const flagged: Array<{ pool: 'party' | 'storage'; idx: number; pet: SpriteInstance }> = [];
   for (let i = 0; i < party.length; i += 1) {
-    if (party[i]?.isStarter) {
-      flaggedIndices.push(i);
+    const pet = party[i];
+    if (pet?.isStarter) {
+      flagged.push({ pool: 'party', idx: i, pet });
+    }
+  }
+  for (let i = 0; i < storage.length; i += 1) {
+    const pet = storage[i];
+    if (pet?.isStarter) {
+      flagged.push({ pool: 'storage', idx: i, pet });
     }
   }
 
-  if (flaggedIndices.length <= 1) {
-    return {
-      party,
-      storage: storageChanged ? nextStorage : storage,
-      changed: storageChanged,
-    };
+  if (flagged.length <= 1) {
+    return { party, storage, changed: false };
   }
 
   const starterBase =
@@ -279,23 +276,29 @@ export function sanitizeStarterFlags(
       ? (SPECIES[starterId]?.baseStageId ?? starterId)
       : '';
 
-  let keepIdx = flaggedIndices[0]!;
+  let keep = flagged[0]!;
   if (starterBase) {
-    const matched = flaggedIndices.find((idx) => {
-      const pet = party[idx];
-      if (!pet) return false;
+    const matched = flagged.find(({ pet }) => {
       const baseId = SPECIES[pet.speciesId]?.baseStageId ?? pet.speciesId;
       return baseId === starterBase;
     });
-    if (matched !== undefined) {
-      keepIdx = matched;
+    if (matched) {
+      keep = matched;
     }
   }
 
   let partyChanged = false;
   const nextParty = party.map((pet, idx) => {
-    if (!pet || !pet.isStarter || idx === keepIdx) return pet;
+    if (!pet || !pet.isStarter || (keep.pool === 'party' && idx === keep.idx)) return pet;
     partyChanged = true;
+    const { isStarter: _removed, ...rest } = pet;
+    return rest;
+  });
+
+  let storageChanged = false;
+  const nextStorage = storage.map((pet, idx) => {
+    if (!pet || !pet.isStarter || (keep.pool === 'storage' && idx === keep.idx)) return pet;
+    storageChanged = true;
     const { isStarter: _removed, ...rest } = pet;
     return rest;
   });

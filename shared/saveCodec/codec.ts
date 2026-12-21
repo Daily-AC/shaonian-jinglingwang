@@ -2094,9 +2094,27 @@ export function computeRoleFingerprintHex(quwanId: string, createdAt: string): s
 export function sanitizePetInvariants(save: SaveSlot): { save: SaveSlot; changed: boolean } {
   let changed = false;
 
-  const nextStorage = save.storage.map((pet) => {
+  // Preserve a single unique starter (`isStarter: true`) across party + storage combined
+  // so depositing a starter into storage never strips its permanent release protection.
+  const starterLocs: Array<{ pool: 'party' | 'storage'; idx: number }> = [];
+  for (let i = 0; i < save.party.length; i++) {
+    if (save.party[i]?.isStarter) starterLocs.push({ pool: 'party', idx: i });
+  }
+  for (let i = 0; i < save.storage.length; i++) {
+    if (save.storage[i]?.isStarter) starterLocs.push({ pool: 'storage', idx: i });
+  }
+  let keep: { pool: 'party' | 'storage'; idx: number } | null = starterLocs[0] ?? null;
+  if (starterLocs.length > 1 && save.starterId) {
+    const exact = starterLocs.find((loc) => {
+      const pet = loc.pool === 'party' ? save.party[loc.idx] : save.storage[loc.idx];
+      return pet?.speciesId === save.starterId;
+    });
+    if (exact) keep = exact;
+  }
+
+  const nextStorage = save.storage.map((pet, idx) => {
     let p = pet;
-    if (p.isStarter) {
+    if (p.isStarter && !(keep?.pool === 'storage' && keep.idx === idx)) {
       changed = true;
       const { isStarter: _drop, ...rest } = p;
       p = rest as SpriteInstance;
@@ -2108,15 +2126,9 @@ export function sanitizePetInvariants(save: SaveSlot): { save: SaveSlot; changed
     return p;
   });
 
-  const starterIdxs: number[] = [];
-  for (let i = 0; i < save.party.length; i++) {
-    if (save.party[i]?.isStarter) starterIdxs.push(i);
-  }
-  const keepIdx = starterIdxs.length > 0 ? starterIdxs[0]! : -1;
-
   const nextParty = save.party.map((pet, idx) => {
     let p = pet;
-    if (p.isStarter && idx !== keepIdx) {
+    if (p.isStarter && !(keep?.pool === 'party' && keep.idx === idx)) {
       changed = true;
       const { isStarter: _drop, ...rest } = p;
       p = rest as SpriteInstance;

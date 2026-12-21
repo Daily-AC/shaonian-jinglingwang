@@ -637,7 +637,7 @@ function upsertLeaderboardScoreInDb(
 ): void {
   if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) return;
   const metrics = extractTrainerMetrics(save, fallbackDisplayName);
-  rawDb
+  const upsertRes = rawDb
     .prepare(
       `
       INSERT INTO leaderboard_scores (
@@ -659,6 +659,11 @@ function upsertLeaderboardScoreInDb(
         honor_points = excluded.honor_points,
         honor_level = excluded.honor_level,
         updated_at = excluded.updated_at
+      WHERE excluded.save_version > leaderboard_scores.save_version
+         OR (
+           excluded.save_version = leaderboard_scores.save_version
+           AND excluded.formula_version >= leaderboard_scores.formula_version
+         )
     `,
     )
     .run(
@@ -679,6 +684,9 @@ function upsertLeaderboardScoreInDb(
       metrics.honorLevel,
       updatedAtIso || '',
     );
+  if (Number(upsertRes.changes) <= 0) {
+    return;
+  }
   try {
     if (maxDirtySeq !== undefined) {
       rawDb
@@ -1568,6 +1576,27 @@ export class AppDatabase {
       this.db.exec('ALTER TABLE leaderboard_scores ADD COLUMN formula_version INTEGER NOT NULL DEFAULT 1');
     }
 
+    // Invalidate leaderboard_scores.formula_version whenever saves is updated/inserted so that
+    // even if the server rolls back to an older build (whose upsert omits formula_version),
+    // any save written under the rollback leaves formula_version = 0 and is cleanly recomputed on re-upgrade.
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS tr_saves_lb_formula_ins
+      AFTER INSERT ON saves
+      BEGIN
+        UPDATE leaderboard_scores
+        SET formula_version = 0
+        WHERE user_id = NEW.user_id AND slot_index = NEW.slot_index;
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS tr_saves_lb_formula_upd
+      AFTER UPDATE OF payload_json, version, player_name, pearls, badge_count, updated_at ON saves
+      BEGIN
+        UPDATE leaderboard_scores
+        SET formula_version = 0
+        WHERE user_id = NEW.user_id AND slot_index = NEW.slot_index;
+      END;
+    `);
+
     // Idempotent batched startup backfill for materialized leaderboard_scores (never mutates saves).
     this.backfillLeaderboardScores();
   }
@@ -1609,13 +1638,8 @@ export class AppDatabase {
 
     const batchStmt = this.db.prepare(`
       SELECT
-        u.id AS user_id,
-        u.quwan_id,
-        u.display_name,
-        s.slot_index,
-        s.version,
-        s.updated_at,
-        s.payload_json
+        s.user_id,
+        s.slot_index
       FROM saves s
       JOIN users u ON u.id = s.user_id
       LEFT JOIN leaderboard_scores l
@@ -1625,6 +1649,26 @@ export class AppDatabase {
         AND (l.user_id IS NULL OR l.save_version != s.version OR l.formula_version != ?)
       ORDER BY s.user_id ASC, s.slot_index ASC
       LIMIT ?
+    `);
+
+    const freshRowStmt = this.db.prepare(`
+      SELECT
+        u.quwan_id,
+        u.display_name,
+        s.version,
+        s.updated_at,
+        s.payload_json,
+        l.save_version AS lb_save_version,
+        l.formula_version AS lb_formula_version,
+        d.dirty_seq AS dirty_seq
+      FROM saves s
+      JOIN users u ON u.id = s.user_id
+      LEFT JOIN leaderboard_scores l
+        ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+      LEFT JOIN leaderboard_dirty d
+        ON d.user_id = s.user_id AND d.slot_index = s.slot_index
+      WHERE s.user_id = ? AND s.slot_index = ?
+      LIMIT 1
     `);
 
     let lastUserId = -1;
@@ -1638,23 +1682,39 @@ export class AppDatabase {
         LEADERBOARD_BACKFILL_BATCH_SIZE,
       ) as Array<{
         user_id: number;
-        quwan_id: string;
-        display_name: string;
         slot_index: number;
-        version: number;
-        updated_at: string;
-        payload_json: string;
       }>;
       if (batch.length === 0) break;
 
       this.db.exec('BEGIN IMMEDIATE');
       try {
-        for (const row of batch) {
-          lastUserId = row.user_id;
-          lastSlotIndex = row.slot_index;
+        for (const key of batch) {
+          lastUserId = key.user_id;
+          lastSlotIndex = key.slot_index;
+          // Re-read the live saves/leaderboard/dirty state INSIDE BEGIN IMMEDIATE so any concurrent
+          // writer between the scan and lock acquisition is never overwritten with stale snapshot data.
+          const fresh = freshRowStmt.get(key.user_id, key.slot_index) as
+            | {
+                quwan_id: string;
+                display_name: string;
+                version: number;
+                updated_at: string;
+                payload_json: string;
+                lb_save_version: number | null;
+                lb_formula_version: number | null;
+                dirty_seq: number | null;
+              }
+            | undefined;
+          if (!fresh) continue;
+          if (
+            fresh.lb_save_version === fresh.version &&
+            fresh.lb_formula_version === LEADERBOARD_CP_FORMULA_VERSION
+          ) {
+            continue;
+          }
           let parsed: SaveSlot | null = null;
           try {
-            const raw = JSON.parse(row.payload_json) as unknown;
+            const raw = JSON.parse(fresh.payload_json) as unknown;
             if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
               parsed = raw as SaveSlot;
             }
@@ -1664,13 +1724,14 @@ export class AppDatabase {
           if (!parsed) continue;
           upsertLeaderboardScoreInDb(
             this.db,
-            row.user_id,
-            row.slot_index,
-            row.version,
-            row.quwan_id,
-            row.display_name,
+            key.user_id,
+            key.slot_index,
+            fresh.version,
+            fresh.quwan_id,
+            fresh.display_name,
             parsed,
-            row.updated_at,
+            fresh.updated_at,
+            fresh.dirty_seq ?? undefined,
           );
         }
         this.db.exec('COMMIT');

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { GymDef, SaveSlot } from '../../data/types.ts';
 import { MAPS, TOUR_GYMS } from '../../data/world.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
@@ -13,6 +13,7 @@ import {
   dreamRemaining,
   progressAt,
   rareAt,
+  resolveDreamSessionGuard,
   type TourCommand,
   type TourResult,
   weekAt,
@@ -113,27 +114,41 @@ export function IslandHost(
   const processing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [dreamRunActive, setDreamRunActive] = useState(false);
-  const runStartNowRef = useRef<number>(now);
-  if (!dreamRunActive) {
-    runStartNowRef.current = now;
-  }
-  const effectiveNow = dreamRunActive ? runStartNowRef.current : now;
+  // Pin the submitted hour from the instant submit() starts (including voucher deduction)
+  // through the end of the 39s countdown/battle so an in-flight or active run NEVER unmounts on top-of-hour.
+  const [dreamLockedNow, setDreamLockedNow] = useState<number | null>(null);
+  const dreamLockedNowRef = useRef<number | null>(null);
+  const dreamCommittedRef = useRef(false);
+  const isDream = mode === 'dream';
+  const sessionGuard = resolveDreamSessionGuard({
+    isDream,
+    map: save.mapId,
+    now,
+    lockedNow: dreamLockedNow ?? dreamLockedNowRef.current,
+    submitting: busy || processing.current,
+    runActive: dreamRunActive || dreamCommittedRef.current,
+  });
+  const effectiveNow = sessionGuard.effectiveNow;
   const map = save.mapId;
   const gym = TOUR_GYMS.find((g) => g.mapId === map);
   const dream = dreamAt(effectiveNow);
-  const isDream = mode === 'dream';
   const title = isDream ? '幻梦空间' : gym ? '第 ' + gym.order + ' 馆 · ' + gym.name : ROAD_NAMES[map];
   const close = () => {
-    if (!processing.current) open(null);
+    if (!processing.current) {
+      dreamCommittedRef.current = false;
+      dreamLockedNowRef.current = null;
+      setDreamLockedNow(null);
+      open(null);
+    }
   };
   useV2FocusTrap(root, !!mode);
   useV2EscapeHatch('tour', !!mode, close, 80);
   useEffect(() => {
-    if (isDream && !dreamRunActive && map !== dream.map) {
+    if (sessionGuard.shouldCloseOnHourSwitch) {
       open(null);
       toast('红圈刚刚换了城镇，请从活动大厅重新进入。');
     }
-  }, [isDream, dreamRunActive, map, dream.map, open, toast]);
+  }, [sessionGuard.shouldCloseOnHourSwitch, open, toast]);
   if (!mode) {
     const prog = progressAt(save, now);
     const dreamLeft = dreamRemaining(prog);
@@ -174,17 +189,22 @@ export function IslandHost(
       </>
     );
   }
-  if (!title || (isDream && !dreamRunActive && map !== dream.map)) return null;
+  if (!title || sessionGuard.shouldCloseOnHourSwitch) return null;
   const submit: TourPanel['submit'] = async (uid, sequence, opts) => {
     if (processing.current || (map !== 'route14' && map !== 'route19' && !canBattle())) return null;
     if (opts?.useVoucher && !actions.enabled) {
       toast('联网登录后可使用活动重置券补充幻梦空间次数哦！');
       return null;
     }
+    const submitNow = dreamLockedNowRef.current ?? now;
+    if (isDream) {
+      dreamLockedNowRef.current = submitNow;
+      setDreamLockedNow(submitNow);
+    }
     processing.current = true;
     setBusy(true);
+    let committedDream = false;
     try {
-      const submitNow = now;
       const liveDream = dreamAt(submitNow);
       const cmd: TourCommand = {
         map,
@@ -195,7 +215,13 @@ export function IslandHost(
       };
       if (actions.enabled) {
         const response = await actions.run((ctx) => actionTour({ ...ctx, ...cmd }));
-        return response?.result ?? null;
+        const res = response?.result ?? null;
+        if (isDream && res?.dream) {
+          committedDream = true;
+          dreamCommittedRef.current = true;
+          setDreamRunActive(true);
+        }
+        return res;
       }
       let result: TourResult | null = null;
       update((prev) => {
@@ -204,9 +230,18 @@ export function IslandHost(
         return result ? copy : prev;
       });
       if (!result) toast('请核对地点、伙伴和今天的剩余次数。');
+      if (isDream && (result as TourResult | null)?.dream) {
+        committedDream = true;
+        dreamCommittedRef.current = true;
+        setDreamRunActive(true);
+      }
       return result;
     } finally {
       processing.current = false;
+      if (isDream && !committedDream && !dreamCommittedRef.current) {
+        dreamLockedNowRef.current = null;
+        setDreamLockedNow(null);
+      }
       setBusy(false);
     }
   };
@@ -238,6 +273,18 @@ export function IslandHost(
         : undefined,
     );
   };
+  const handleRunActiveChange = useCallback((active: boolean) => {
+    setDreamRunActive(active);
+    if (active) {
+      dreamCommittedRef.current = true;
+      return;
+    }
+    if (!processing.current) {
+      dreamCommittedRef.current = false;
+      dreamLockedNowRef.current = null;
+      setDreamLockedNow(null);
+    }
+  }, []);
   const panel: TourPanel = {
     save,
     now: effectiveNow,
@@ -246,7 +293,7 @@ export function IslandHost(
     fight,
     voucherBalance,
     voucherEnabled: actions.enabled && voucherEnabled,
-    onRunActiveChange: setDreamRunActive,
+    onRunActiveChange: handleRunActiveChange,
   };
   return (
     <div className='tour-cover' ref={root} role='dialog' aria-modal='true' aria-label={title}>

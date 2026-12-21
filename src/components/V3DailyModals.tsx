@@ -2587,10 +2587,25 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         ? { label: '锁定星光！', onClick: handleStopDreamNeedle, disabled: false }
         : { label: dreamBusy ? '开启共鸣中…' : isDreamQuotaUnready ? getQuotaBlockingButtonLabel(quota) : isDreamExhausted ? '今日次数已用完' : '开始星光共鸣', onClick: () => void handleStartDreamNeedle(), disabled: dreamBusy || isDreamQuotaUnready || isDreamExhausted };
 
+  const anyAuthoritativeBusy = dreamRefillBusy || dreamBusy || dragonBusy || flipBusy || kingRoadBusy;
+  const handleGuardedClose = () => {
+    if (anyAuthoritativeBusy) {
+      audio.playSfx('errorBuzz');
+      onToast('正在等待服务器确认，请稍候片刻…');
+      return;
+    }
+    onClose();
+  };
+
   return (
     <W3ActivityHubView
       tab={tab}
       onTabChange={(next) => {
+        if (anyAuthoritativeBusy) {
+          audio.playSfx('errorBuzz');
+          onToast('正在等待服务器确认，请稍候片刻…');
+          return;
+        }
         audio.playSfx('click');
         setDreamRunning(false);
         if (!dreamBusy && dreamResult !== 'weakened') setClassicDream(false);
@@ -2599,7 +2614,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       quota={quotaKey && quota?.status === 'ready'
         ? <ModalQuotaPanel key={quotaKey} quota={quota} activityKey={quotaKey} onToast={onToast} showDoubleGrowth showRemaining={false} />
         : <CompactQuotaBlockingPill quota={quota} />}
-      onClose={onClose}
+      onClose={handleGuardedClose}
       meicaolu={{
         hero: <SpriteArt speciesId="meicaolu" size={168} />,
         caption: weakenBoss ? '美草鹿 · Lv.48' : '美草鹿 · Lv.60',

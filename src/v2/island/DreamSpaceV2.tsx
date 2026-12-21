@@ -36,7 +36,8 @@ export function DreamSpaceV2({
     setHp((n) => Math.max(0, n - (beat > 280 && beat < 520 ? 6 : 2)));
   };
   useEffect(() => {
-    onRunActiveChange?.(Boolean(run));
+    if (!run) return;
+    onRunActiveChange?.(true);
     return () => onRunActiveChange?.(false);
   }, [run, onRunActiveChange]);
   useEffect(() => {

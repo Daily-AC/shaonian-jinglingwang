@@ -1027,10 +1027,20 @@ export class SaveSyncManager {
     version: number,
     syncedSave?: SaveSlot,
     serverStateHash?: string,
+    opts?: { rejectIfDirty?: boolean },
   ): boolean {
     if (this.frozen) return false;
     if (!Number.isFinite(version) || version < 0) return false;
     if (this.conflict && this.conflict.slotIndex === slotIndex) return false;
+    // Authoritative full-save receipts must NEVER clobber newer un-flushed or in-flight local writes.
+    if (
+      opts?.rejectIfDirty &&
+      (this.inFlight ||
+        (this.dirtySlot && this.dirtySlot.slotIndex === slotIndex) ||
+        (this.queuedSlot && this.queuedSlot.slotIndex === slotIndex))
+    ) {
+      return false;
+    }
     const prevVer = this.versions.get(slotIndex);
     if (prevVer !== undefined && (version < prevVer || version > prevVer + 1)) {
       return false;
@@ -1850,4 +1860,33 @@ export class SaveSyncManager {
       window.removeEventListener('pagehide', onPageHide);
     };
   }
+}
+
+export interface DeferredSaveUpdater {
+  updater: (prev: SaveSlot) => SaveSlot;
+  opts?: { lazy?: boolean };
+}
+
+/**
+ * Replays local `updateSave` mutations that arrived while an authoritative server action was in flight
+ * on top of the adopted authoritative save so neither the server mutation nor local writes are lost.
+ */
+export function drainDeferredSaveUpdaters(
+  base: SaveSlot,
+  queued: readonly DeferredSaveUpdater[],
+): { next: SaveSlot; changed: boolean; lazy: boolean } {
+  let cur = base;
+  let changed = false;
+  let allLazy = true;
+  for (const item of queued) {
+    const out = item.updater(cur);
+    if (out !== cur) {
+      cur = out;
+      changed = true;
+      if (!item.opts?.lazy) {
+        allLazy = false;
+      }
+    }
+  }
+  return { next: cur, changed, lazy: allLazy };
 }

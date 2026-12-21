@@ -21,6 +21,36 @@ export const DREAM_TOWNS: MapId[] = [
 export const DREAM_MS = 39000;
 export const DREAM_DAILY_FREE = 3;
 export const DREAM_MAX_BONUS = 999;
+
+export interface DreamSessionGuardInput {
+  isDream: boolean;
+  map: MapId;
+  now: number;
+  lockedNow: number | null;
+  submitting: boolean;
+  runActive: boolean;
+}
+
+export interface DreamSessionGuardResult {
+  effectiveNow: number;
+  locked: boolean;
+  shouldCloseOnHourSwitch: boolean;
+}
+
+/**
+ * Computes whether an open Dream Space modal should stay pinned to the submitted hour
+ * or auto-close on top-of-hour town rotation.
+ * Once a player clicks submit (especially when deducting a voucher) or enters the 39s countdown,
+ * the modal MUST remain pinned and NEVER unmount across an hour boundary.
+ */
+export function resolveDreamSessionGuard(input: DreamSessionGuardInput): DreamSessionGuardResult {
+  const locked = Boolean(input.isDream && (input.submitting || input.runActive || input.lockedNow !== null));
+  const effectiveNow = locked && input.lockedNow !== null ? input.lockedNow : input.now;
+  const shouldCloseOnHourSwitch = Boolean(
+    input.isDream && !locked && input.map !== dreamAt(effectiveNow).map,
+  );
+  return { effectiveNow, locked, shouldCloseOnHourSwitch };
+}
 export function dreamAt(now: number) {
   const step = Math.floor(now / 3600000);
   return {

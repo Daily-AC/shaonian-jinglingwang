@@ -89,6 +89,11 @@ export interface RemoteMotionEvent {
   receivedAt: number;
 }
 
+/** Minimum age of a CONNECTING socket before resume forceStale will tear it down (prevents duplicate handshakes). */
+export const WS_STALE_CONNECTING_THRESHOLD_MS = 1_500;
+/** Safety fallback timeout so `serverUpdating` never stays stuck true if `welcome` never arrives. */
+export const WS_SERVER_UPDATING_TIMEOUT_MS = 30_000;
+
 export const WS_ONLINE_GUARD_DELAY_MS = 8_000;
 export const WS_OFFLINE_GUARD_DELAY_MS = 3_000;
 export const WS_RESUME_SILENT_GRACE_MS = 12_000;
@@ -391,6 +396,8 @@ export class WorldMultiplayerClient {
   private readonly chatErrorListeners = new Set<(msg: string) => void>();
   private moveEmitPending = false;
   private serverUpdating = false;
+  private serverUpdatingTimer: number | null = null;
+  private connectStartedAt = 0;
   private newVersionReady = false;
   private readonly clientBuildId = readClientBuildId();
 
@@ -556,6 +563,13 @@ export class WorldMultiplayerClient {
     }
   }
 
+  private clearServerUpdatingTimer(): void {
+    if (this.serverUpdatingTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.serverUpdatingTimer);
+      this.serverUpdatingTimer = null;
+    }
+  }
+
   private buildJoinMapPayload(params: JoinMapParams): Extract<ClientWsMessage, { type: 'join_map' }> {
     const msg: Extract<ClientWsMessage, { type: 'join_map' }> = {
       type: 'join_map',
@@ -701,6 +715,7 @@ export class WorldMultiplayerClient {
     this.clearTimers();
 
     this.status = 'connecting';
+    this.connectStartedAt = Date.now();
     this.emit();
 
     const socket = openPageSocket(this.buildWsUrl());
@@ -813,9 +828,13 @@ export class WorldMultiplayerClient {
   reconnectNow(opts?: { forceStale?: boolean }): void {
     if (this.intentionalClose || this.status === 'evicted') return;
     if (!this.currentJoin && !this.currentPresence) return;
-    if (this.status === 'connected' && this.ws?.readyState === WebSocket.OPEN) return;
-    if (this.status === 'connecting') {
+    if (this.ws?.readyState === WebSocket.OPEN) return;
+    const isConnecting =
+      this.status === 'connecting' || this.ws?.readyState === WebSocket.CONNECTING;
+    if (isConnecting) {
       if (!opts?.forceStale) return;
+      // Do not tear down a freshly opened CONNECTING handshake (e.g. back-to-back visibilitychange + pageshow).
+      if (Date.now() - this.connectStartedAt < WS_STALE_CONNECTING_THRESHOLD_MS) return;
       // On mobile background->foreground resume, a pre-sleep CONNECTING socket can stall.
       const stale = this.ws;
       this.ws = null;
@@ -842,6 +861,7 @@ export class WorldMultiplayerClient {
         this.selfPlayerId = msg.playerId;
         this.players.delete(msg.playerId);
         this.serverUpdating = false;
+        this.clearServerUpdatingTimer();
         if (msg.buildId && this.clientBuildId && msg.buildId !== this.clientBuildId) {
           this.newVersionReady = true;
         }
@@ -850,6 +870,16 @@ export class WorldMultiplayerClient {
       }
       case 'server_updating': {
         this.serverUpdating = true;
+        this.clearServerUpdatingTimer();
+        if (typeof window !== 'undefined') {
+          this.serverUpdatingTimer = window.setTimeout(() => {
+            this.serverUpdatingTimer = null;
+            if (this.serverUpdating) {
+              this.serverUpdating = false;
+              this.emit();
+            }
+          }, WS_SERVER_UPDATING_TIMEOUT_MS);
+        }
         this.emit();
         return;
       }
@@ -1218,6 +1248,8 @@ export class WorldMultiplayerClient {
   disconnect(code: number = TERMINAL_CLOSE_NORMAL, reason = 'CLIENT_CLOSE'): void {
     this.intentionalClose = true;
     this.clearTimers();
+    this.clearServerUpdatingTimer();
+    this.serverUpdating = false;
     this.pendingMove = null;
     this.pendingStopMove = null;
     this.lastSentMoving = false;
