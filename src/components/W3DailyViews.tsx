@@ -90,60 +90,13 @@ export function W3ActivityHubView({
 
 export { HotSpringScene as W3HotSpringView } from './scenes/HotSpringScene.tsx';
 
-export function W3HuntView({
-  activeKind, onKindChange, quota, title, tierName, tierHint, tierIcon, cost, round, tempBoxCount,
-  tempBoxCap, rolling, blockedLabel, canQuickBurst, pearls, onRoll, onQuick, onPickup, onOpenEv, onClose, ticker,
-}: DailyProps & {
+import { FeastHuntScene, type FeastHuntEvent } from './scenes/FeastHuntScene.tsx';
+
+export function W3HuntView(props: DailyProps & FeastHuntEvent & {
   activeKind: HuntKind;
   onKindChange: (kind: HuntKind) => void;
-  title: string;
-  tierName: string;
-  tierHint: string;
-  tierIcon: string;
-  ticker: string;
-  cost: number;
-  round: number;
-  tempBoxCount: number;
-  tempBoxCap: number;
-  rolling: boolean;
-  blockedLabel?: string;
-  canQuickBurst: boolean;
-  pearls: number;
-  onRoll: () => void;
-  onQuick: () => void;
-  onPickup: () => void;
-  onOpenEv?: () => void;
 }) {
-  const tabs = [
-    { id: 'feast', label: '享受大餐' },
-    { id: 'charm', label: '护符探险' },
-    { id: 'pick', label: '上古采摘' },
-    { id: 'train', label: '精灵修炼' },
-  ] as const;
-  return (
-    <V2ModalFrame modalId="hunt_3tier" heading={title} width={960} height={600} onClose={onClose}>
-      <V2TabsBar label="猎命玩法" tabs={tabs} value={activeKind} onChange={onKindChange} />
-      {quota}
-      <div className="w3-daily-layout" key={activeKind}>
-        <V2PaperCard heading={tierName} meta={[tierHint]}
-          illustration={<Pedestal><ItemSpriteIcon itemId={tierIcon} size={123} alt={tierName} /></Pedestal>} />
-        <section className="w3-daily-control">
-          <V2QuotaStrip label="暂存战利品" value={tempBoxCount} max={tempBoxCap} />
-          <p>第 {round} 轮 · 持有 {pearls.toLocaleString()} 珍珠</p>
-          <V2GameButton onClick={onRoll} disabled={rolling || !!blockedLabel}>
-            {rolling ? '进行中…' : blockedLabel ?? `开始一轮（${cost} 珍珠）`}
-          </V2GameButton>
-          <div className="w3-daily-action-row">
-            <V2GameButton tone="emerald" onClick={onPickup} disabled={rolling || !tempBoxCount}>一键拾取 ({tempBoxCount})</V2GameButton>
-            <V2GameButton tone="wood" onClick={onQuick} disabled={rolling || !!blockedLabel || !canQuickBurst}>一键速成 ×5</V2GameButton>
-          </div>
-          {ticker && <small role="status">{ticker}</small>}
-          {onOpenEv && activeKind === 'train' && <button type="button" className="w3-daily-inline-button" onClick={onOpenEv}>打开努力值分配仪</button>}
-          <W3Disclosure>每种玩法分为三阶，连续挑战可提高奖励品质。暂存箱最多 {tempBoxCap} 格，记得拾取战利品。</W3Disclosure>
-        </section>
-      </div>
-    </V2ModalFrame>
-  );
+  return <FeastHuntScene {...props} />;
 }
 
 function StarMap({ sign, lit, next }: { sign: ZodiacSignDef; lit: ReadonlySet<number>; next?: number }) {
@@ -174,54 +127,13 @@ export function W3ConstellationView(props: ConstellationProps & {
   } />;
 }
 
-export function W3QuwanTimesView({
-  page, issue, issues, currentIssueNo, onIssue, speciesSrc, teased, claimed, catching, blocked,
-  quota, onPage, onTease, onCatch, onClose,
-}: DailyProps & {
-  page: 1 | 2;
+import { QuwanTimesScene, type TimesEvent } from './scenes/QuwanTimesScene.tsx';
+
+export function W3QuwanTimesView(props: DailyProps & TimesEvent & {
   issue: QuwanTimesIssueDef;
   issues: readonly QuwanTimesIssueDef[];
-  currentIssueNo: number;
-  onIssue: (no: number) => void;
-  speciesSrc: string;
-  teased: boolean;
-  claimed: boolean;
-  catching: boolean;
-  blocked: boolean;
-  onPage: (page: 1 | 2) => void;
-  onTease: () => void;
-  onCatch: () => void;
 }) {
-  const isCurrent = issue.issueNo === currentIssueNo;
-  const tabs = [{ id: '1', label: '头版头条' }, { id: '2', label: '本周关注' }] as const;
-  return (
-    <V2ModalFrame modalId="quwan_times" heading="趣丸时报" width={980} height={600} onClose={onClose}>
-      <V2TabsBar label="时报页签" tabs={tabs} value={page === 1 ? '1' : '2'} onChange={(id) => onPage(id === '1' ? 1 : 2)} />
-      {quota}
-      <div className="w3-daily-layout">
-        <V2PaperCard heading={issue.starName} meta={[`第 ${issue.issueNo} 期小明星`]}
-          illustration={<Pedestal><Art src={speciesSrc} alt={issue.starName} size={164} /></Pedestal>} />
-        <section className="w3-daily-control">
-          <h3>{issue.headline}</h3>
-          {page === 1 ? <p>{issue.subHeadline}</p> : issue.newsItems.map((item) => <p key={item}>{item}</p>)}
-          {!isCurrent ? <V2GameButton onClick={() => onIssue(currentIssueNo)}>返回本期</V2GameButton>
-            : claimed ? <strong>本周小明星已收服</strong>
-              : page === 1 && !teased ? <V2GameButton onClick={onTease} disabled={blocked}>逗一逗小明星</V2GameButton>
-                : page === 2 && teased ? <V2GameButton onClick={onCatch} disabled={catching || blocked}>{catching ? '扑抓中…' : '扑抓！免费带走'}</V2GameButton>
-                  : <V2GameButton onClick={() => onPage(teased ? 2 : 1)}>{teased ? '翻到本周关注' : '回头版逗一逗'}</V2GameButton>}
-          <W3Disclosure label="往期时报与玩法">
-            <p>每周一零点更新。先在头版逗一逗，再翻页免费扑抓。</p>
-            <div className="w3-daily-issues">
-              {issues.map((it) => (
-                <button key={it.issueNo} type="button" className="w3-daily-inline-button"
-                  disabled={catching || it.issueNo === issue.issueNo} onClick={() => onIssue(it.issueNo)}>第 {it.issueNo} 期</button>
-              ))}
-            </div>
-          </W3Disclosure>
-        </section>
-      </div>
-    </V2ModalFrame>
-  );
+  return <QuwanTimesScene {...props} />;
 }
 
 export function W3DailyActivityView({
