@@ -163,27 +163,79 @@ async function launchChrome(url) {
   let seq = 1;
   const pending = new Map();
   const listeners = new Map();
+  const rejectAllPending = (reason) => {
+    for (const [id, entry] of pending) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+      pending.delete(id);
+    }
+  };
+  ws.addEventListener('close', (ev) => {
+    rejectAllPending(`CDP WebSocket closed (code=${ev.code})`);
+  });
+  ws.addEventListener('error', () => {
+    rejectAllPending('CDP WebSocket error');
+  });
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(ev.data.toString());
     if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
+      const { resolve, reject, timer } = pending.get(msg.id);
+      clearTimeout(timer);
       pending.delete(msg.id);
       if (msg.error) reject(new Error(msg.error.message));
       else resolve(msg.result);
     } else if (msg.method && listeners.has(msg.method)) {
-      for (const fn of listeners.get(msg.method)) fn(msg.params);
+      for (const fn of [...listeners.get(msg.method)]) fn(msg.params);
     }
   });
 
-  const cdp = (method, params = {}) =>
+  const cdp = (method, params = {}, timeoutMs = 30000) =>
     new Promise((resolve, reject) => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        reject(new Error(`CDP WebSocket not open for ${method}`));
+        return;
+      }
       const id = seq++;
-      pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (!pending.has(id)) return;
+        pending.delete(id);
+        reject(new Error(`CDP timeout after ${timeoutMs}ms: ${method}`));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
       ws.send(JSON.stringify({ id, method, params }));
     });
   const on = (method, fn) => {
     if (!listeners.has(method)) listeners.set(method, []);
     listeners.get(method).push(fn);
+    return () => {
+      const list = listeners.get(method);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    };
+  };
+  const waitForPageLoad = async (triggerFn, timeoutMs = 20000) => {
+    let off = null;
+    let timer = null;
+    const loaded = new Promise((resolve, reject) => {
+      off = on('Page.loadEventFired', () => {
+        if (timer) clearTimeout(timer);
+        if (off) off();
+        resolve();
+      });
+      timer = setTimeout(() => {
+        if (off) off();
+        reject(new Error(`Page.loadEventFired timeout after ${timeoutMs}ms`));
+      }, timeoutMs);
+    });
+    try {
+      await triggerFn();
+      await loaded;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      if (off) off();
+      throw err;
+    }
   };
   const evalJs = async (expression) => {
     const res = await cdp('Runtime.evaluate', {
@@ -230,13 +282,20 @@ async function launchChrome(url) {
     return outPath;
   };
 
+  on('Page.javascriptDialogOpening', (p) => {
+    if (p?.type === 'beforeunload') {
+      console.log('[verify-modals-l3] auto-accepting beforeunload dialog during navigation/reload');
+      void cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+    }
+  });
+
   await cdp('Page.enable');
   await cdp('Runtime.enable');
   await cdp('Log.enable');
   await cdp('Network.enable');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await setViewport(1280, 720, 1);
-  return { cdp, on, evalJs, setViewport, clickPt, pressKey, snapStage, chromeBin };
+  return { cdp, on, waitForPageLoad, evalJs, setViewport, clickPt, pressKey, snapStage, chromeBin };
 }
 
 async function waitFor(evalJs, expr, timeoutMs = 12000, intervalMs = 120) {
@@ -534,7 +593,7 @@ async function main() {
   };
 
   const { baseUrl } = await startTempServer();
-  const { cdp, on, evalJs, setViewport, clickPt, pressKey, snapStage, chromeBin } = await launchChrome(baseUrl);
+  const { cdp, on, waitForPageLoad, evalJs, setViewport, clickPt, pressKey, snapStage, chromeBin } = await launchChrome(baseUrl);
   console.log(`L3 modal gate ready at ${baseUrl} (chrome: ${chromeBin})`);
 
   const reqUrlById = new Map();
@@ -634,7 +693,7 @@ async function main() {
     mutatorFn(copy);
     copy.updatedAt = Date.now();
     // Unload SPA briefly so SaveSyncManager cancels any debounced auto-save flush before bumping server version
-    await cdp('Page.navigate', { url: 'about:blank' });
+    await waitForPageLoad(() => cdp('Page.navigate', { url: 'about:blank' }));
     await sleep(250);
     const headers = { 'content-type': 'application/json' };
     if (authToken) headers.authorization = `Bearer ${authToken}`;
@@ -658,10 +717,13 @@ async function main() {
 
   const enterSeededWorld = async (reload = false) => {
     if (reload) {
-      await cdp('Page.reload', { ignoreCache: true });
-      await waitFor(evalJs, "performance.getEntriesByType('navigation')[0]?.type === 'reload'");
+      // Page.reload acknowledges before replacing the old document; wait for Page.loadEventFired
+      // before running Runtime.evaluate so CDP never races or stalls on the tearing-down frame.
+      await waitForPageLoad(() => cdp('Page.reload', { ignoreCache: true }));
+      const isReload = await waitFor(evalJs, "performance.getEntriesByType('navigation')[0]?.type === 'reload'", 8000);
+      if (!isReload) throw new Error('Expected navigation type === reload after Page.reload');
     } else {
-      await cdp('Page.navigate', { url: baseUrl });
+      await waitForPageLoad(() => cdp('Page.navigate', { url: baseUrl }));
     }
     await waitFor(evalJs, `document.querySelector('button[aria-label="开始游戏"], .j92-role-card.is-filled, .hud-map-pill')`, 12000);
     // Navigate smoothly into slot 1 world (server is the sole authoritative save source)
