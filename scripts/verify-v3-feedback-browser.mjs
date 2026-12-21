@@ -192,6 +192,37 @@ async function demo(page) {
   });
   await page.locator('.hud-map-pill').waitFor();
 }
+async function springTravel(page, cancel) {
+  await demo(page);
+  await page.evaluate(() => window.__SNJLW__.gotoMap('home'));
+  await page.getByRole('button', { name: '活跃', exact: true }).click();
+  await page.locator('.diary-book').click();
+  // Hold the real map response beyond the old 700 ms timer, never the spring art.
+  const gate = Promise.withResolvers();
+  const map = '**/assets/maps/map_route15.jpg*';
+  await page.route(map, async route => {
+    await gate.promise;
+    await route.continue();
+  });
+  const sign = page.locator('[data-modal="hotspring_sign"]');
+  try {
+    await Promise.all([
+      page.waitForRequest(map),
+      page.locator('[data-task="act_hotspring"] button').click(),
+    ]);
+    if (cancel) await page.keyboard.press('Escape');
+    await page.waitForTimeout(1100);
+    assert.equal(await page.evaluate(() => window.__SNJLW__.getSave().mapId), 'home');
+    assert.equal(await sign.count(), 0);
+  } finally {
+    gate.resolve();
+  }
+  await page.waitForFunction(() => window.__SNJLW__.getSave().mapId === 'route15', null, { timeout: 45000 });
+  if (!cancel) await sign.waitFor();
+  await page.waitForTimeout(900);
+  assert.equal(await sign.count(), cancel ? 0 : 1);
+  assert.equal(await page.locator('[data-modal="daily_activity"]').count(), 0);
+}
 async function blessing(page) {
   await demo(page);
   await claimAndFight(page, '67-bill');
@@ -428,11 +459,17 @@ try {
     legendWin: (p) => activity(p, 'meicaolu', 'win'),
     legendLoss: (p) => activity(p, 'meicaolu', 'lose'),
     legendHeal,
+    springArrival: (p) => springTravel(p, false),
+    springCancel: (p) => springTravel(p, true),
   })) {
     if (process.argv.length > 2 && !process.argv.slice(2).includes(name)) continue;
     const islandHour = (new Date().getUTCHours() + 8) % 24;
     const timezoneId = name !== 'blessing' ? 'Asia/Taipei' : islandHour < 20 ? 'Etc/GMT+12' : 'Pacific/Kiritimati';
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, timezoneId });
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 720 }, timezoneId,
+      // Route the first map download through Playwright instead of the service worker.
+      serviceWorkers: name.startsWith('spring') ? 'block' : 'allow',
+    });
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

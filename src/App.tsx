@@ -234,6 +234,7 @@ import type {
 } from './data/uiTypes.ts';
 import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
 import type { ActivityHubTab, QuotaController, V3PickupToastPayload } from './components/V3DailyModals.tsx';
+import { useV2EscapeHatch } from './v2/runtime/interactionGuards.ts';
 import type { V2SaveState } from './v2/runtime/v2SaveKernel.ts';
 import { lazyComponent, prefetchLazyComponents, registerPrefetcher } from './utils/lazyComponent.tsx';
 import { readClientBuildId } from './utils/buildId.ts';
@@ -2977,7 +2978,10 @@ export default function App() {
 
   // Map travel with smooth 9-ball continuous clip-mask loading overlay
   const travelToMap = useCallback(
-    (targetMap: MapId, targetX?: number, targetY?: number, fast = false, openDream = false) => {
+    (targetMap: MapId, targetX?: number, targetY?: number, fast = false, arrival?: 'dream' | 'hotspring_sign') => {
+      const openDream = arrival === 'dream';
+      // The preload owns this request. Closing or replacing the originating diary cancels auto-open.
+      const diary = arrival === 'hotspring_sign' && targetMap === 'route15' ? prevModalRef.current : null;
       const epoch = slotEntryEpochRef.current;
       const dest = MAPS[targetMap];
       if (!dest) return;
@@ -2991,7 +2995,11 @@ export default function App() {
         const prev = saveRef.current;
         if (!prev || slotEntryEpochRef.current!==epoch || !canVisit(targetMap,prev.badges)) return;
         if (openDream && tourRank(prev.badges)<5) return;
-        setActiveModal(openDream ? {kind:'island',mode:'dream',fromHub:true} : null);
+        setActiveModal(current => {
+          if (openDream) return { kind: 'island', mode: 'dream', fromHub: true };
+          if (diary?.kind === 'daily_activity' && current === diary) return { kind: 'hotspring_sign' };
+          return null;
+        });
         setDialogue(null);
         const nextFlags = { ...prev.flags };
         let announced = '';
@@ -5167,6 +5175,10 @@ export default function App() {
     }
   }, [updateSave, showPickupToast, showToast]);
 
+  // Above the preload guard (110), Esc dismisses the diary without interrupting map loading.
+  useV2EscapeHatch('daily-task-travel', !!assetLoading && activeModal?.kind === 'daily_activity',
+    () => setActiveModal(null), 111);
+
   // Daily activity task smart navigation
   const handleNavigateDailyTask = useCallback(
     (taskId: string) => {
@@ -5183,8 +5195,7 @@ export default function App() {
           if (cur.mapId === 'route15') {
             setActiveModal({ kind: 'hotspring_sign' });
           } else {
-            travelToMap('route15');
-            window.setTimeout(() => setActiveModal({ kind: 'hotspring_sign' }), 700);
+            travelToMap('route15', undefined, undefined, false, 'hotspring_sign');
           }
           break;
         case 'act_constellation':
@@ -7984,7 +7995,7 @@ export default function App() {
                   onStartLegendBattle={opts => handleStartLegendBattle(opts, activityPage('meicaolu'))}
                   onStartWeatherBattle={opts => handleStartWeatherBattle(opts, activityPage('weather'))}
                   now={quotaHook.displayNowMs}
-                  onVisitDream={target=>travelToMap(target,undefined,undefined,false,true)}
+                  onVisitDream={target => travelToMap(target, undefined, undefined, false, 'dream')}
                   onOpenTour={preview=>setActiveModal({kind:'world_map',preview})}
                   onStartDreamBattle={opts => handleStartDreamBattle({ ...opts, classic: true }, activityPage('dream', true))}
                   onStartKingRoadBattle={handleStartKingRoadBattle}
