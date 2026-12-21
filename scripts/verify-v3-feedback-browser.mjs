@@ -212,7 +212,7 @@ async function claimAndFight(page, name) {
   assert.match(stages, /大善人.*攻击\+([1-3]).*特攻\+\1/);
   await escapeBattle(page);
   await page.waitForTimeout(400);
-  assert.equal(await page.locator('[data-activity-tab]').count(), 0, 'non-hub battle opened the hub');
+  assert.equal(await page.locator('[data-activity-tab], [data-modal="activities_hub"]').count(), 0, 'non-hub battle opened the hub');
 }
 async function escapeBattle(page) {
   await page.locator('.v2-bat-hex-btn--run').click();
@@ -301,6 +301,36 @@ async function dream(page, classic) {
   await page.waitForTimeout(400);
   await shot(page, classic ? '90-classic' : '90-dream');
 }
+const grove = '.sc-scene[data-modal="activities_hub"][aria-label="美草鹿传说"] .grove';
+async function assertGrove(page) {
+  await page.locator(grove + ' .sc-action[data-plate="deer"]').waitFor();
+  assert.equal(await page.locator('[role="dialog"]').count(), 1);
+  assert.equal(await page.locator('.w3-daily-control, .v2-kit-frame, [data-v2-screen="heal"], .v2-bat-root').count(), 0);
+  assert.ok(await page.evaluate(() => {
+    const { party } = window.__SNJLW__.getSave();
+    return party.length > 0 && party.every((p) => p.hp > 0);
+  }));
+}
+async function legendHeal(page) {
+  await demo(page);
+  await page.evaluate(() => {
+    const api = window.__SNJLW__;
+    const save = api.getSave();
+    save.stamps = 100;
+    for (const p of save.party) p.hp = 0;
+    api.openModal('activities_hub', 'meicaolu');
+  });
+  await page.locator(grove).getByRole('button', { name: '邮票削弱' }).click();
+  await page.getByRole('button', { name: '花 100 邮票挑战' }).click();
+  await page.locator('[data-v2-screen="heal"]').waitFor();
+  assert.equal(await page.locator(grove + ', .v2-bat-root').count(), 0);
+  await page.waitForFunction(() => window.__SNJLW__.getSave().party.every((p) => p.hp > 0));
+  await shot(page, '90-meicaolu-treatment');
+  await page.getByLabel('关闭精灵治疗仪').click();
+  await assertGrove(page);
+  assert.equal(await page.evaluate(() => window.__SNJLW__.getSave().stamps), 100);
+  await shot(page, '90-meicaolu-heal');
+}
 async function activity(page, tab, outcome) {
   await demo(page);
   const pet =
@@ -317,12 +347,16 @@ async function activity(page, tab, outcome) {
     window.__SNJLW__.openModal('activities_hub', 'dragon');
   }, pet);
   await page.locator('[data-activity-tab="' + tab + '"]').click();
-  const start = page
-    .locator('.w3-daily-control button')
-    .filter({ hasText: /^挑战|开启本周精灵王历练/ })
-    .first();
+  const legend = tab === 'meicaolu';
+  const start = legend
+    ? page.locator(grove).getByRole('button', { name: '挑战美草鹿', exact: true })
+    : page.locator('.w3-daily-control button').filter({ hasText: /^挑战|开启本周精灵王历练/ }).first();
   await start.click();
   await page.locator(skill).first().waitFor();
+  if (legend) {
+    assert.equal(await page.locator('[data-modal="activities_hub"]').count(), 0);
+    await shot(page, '90-meicaolu-battle-' + outcome);
+  }
   if (outcome === 'escape') {
     await escapeBattle(page);
   } else {
@@ -338,10 +372,21 @@ async function activity(page, tab, outcome) {
         .evaluateAll((bs) => (bs.find((b) => b.dataset.v2Skill === 'tour_385524_10') ?? bs[0])?.click());
       await page.waitForTimeout(450);
     }
+    if (legend) await shot(page, '90-meicaolu-result-' + outcome);
     await exit.click();
   }
   await page.locator('.v2-bat-root').waitFor({ state: 'detached' });
   await page.waitForTimeout(850);
+  if (legend) {
+    await assertGrove(page);
+    assert.ok(await start.isVisible(), 'missing legend challenge');
+    const wins = await page.evaluate(() => window.__SNJLW__.getSave().v3.legendPity.meicaolu?.attempts ?? 0);
+    assert.equal(wins, outcome === 'win' ? 1 : 0);
+    assert.equal(await page.locator('.grove-leaf[data-lit="true"]').count(), wins);
+    await shot(page, '90-meicaolu-' + outcome);
+    console.log('Returned to V3 grove', outcome, { wins });
+    return;
+  }
   await shot(page, '90-' + tab + '-' + outcome);
   console.log(
     tab,
@@ -358,7 +403,7 @@ async function activity(page, tab, outcome) {
   }
   assert.equal(
     await page.locator('.w3-daily-control').getAttribute('aria-label'),
-    { weather: '绝版气象馆操作', meicaolu: '美草鹿传说操作', king_road: '精灵王之路操作' }[tab],
+    { weather: '绝版气象馆操作', king_road: '精灵王之路操作' }[tab],
   );
   assert.equal(await page.locator('[data-v2-screen="heal"]').count(), 0);
   assert.ok(await page.evaluate(() => window.__SNJLW__.getSave().party.some((p) => p.hp > 0)));
@@ -379,6 +424,9 @@ try {
     victory: (p) => activity(p, 'weather', 'win'),
     defeat: (p) => activity(p, 'king_road', 'lose'),
     legend: (p) => activity(p, 'meicaolu', 'escape'),
+    legendWin: (p) => activity(p, 'meicaolu', 'win'),
+    legendLoss: (p) => activity(p, 'meicaolu', 'lose'),
+    legendHeal,
   })) {
     if (process.argv.length > 2 && !process.argv.slice(2).includes(name)) continue;
     const islandHour = (new Date().getUTCHours() + 8) % 24;
