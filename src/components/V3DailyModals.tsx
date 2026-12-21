@@ -1689,7 +1689,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     : isKingQuotaUnready
       ? false
       : localKingUsed >= 3;
-  const curKingStage = Math.max(0, Math.min(3, Number(hydrated.flags.kingRound ?? 0)));
+  const curKingStage = Math.max(0, Math.min(3, Math.floor(Number(hydrated.flags.kingRound) || 0)));
+  const kingLead = hydrated.party.find(p => p.hp > 0);
+  const weatherLevel = Math.max(20, (hydrated.party[0]?.level ?? 25) - 2);
 
   const flipAct =
     quota?.status === 'ready' ? (quota.state?.activities.flip_card ?? null) : null;
@@ -1742,14 +1744,14 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   const handleStartKingRoad = async () => {
     if (kingRoadBusy) return;
+    // App owns the healing detour and its return page. Never pay for this trip.
+    if (onStartKingRoadBattle && !kingLead) {
+      onStartKingRoadBattle(curKingStage);
+      return;
+    }
     if (isKingQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
-      return;
-    }
-    if (onStartKingRoadBattle && !hydrated.party.some((p) => p.hp > 0)) {
-      audio.playSfx('errorBuzz');
-      onToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
       return;
     }
     if (isKingExhausted) {
@@ -2006,11 +2008,18 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   // ---- Weather Hall Handlers ----
   const handleClaimWeatherMilestone = (m: 3 | 6 | 9) => {
-    if (wh.wins < m || wh.claimedMilestones.includes(m)) return;
+    if (wh.claimedMilestones.includes(m)) return;
+    if (wh.wins < m) {
+      onToast(`再赢 ${m - wh.wins} 场就能领取${m === 9 ? activeWeatherSpecies.name : '中甜甜圈 ×5'}！`);
+      return;
+    }
+    // Check the latest save again inside the update, including after a 9-win rotation.
+    const canClaim = (hall: typeof wh) => hall.featuredIndex === wh.featuredIndex &&
+      hall.wins >= m && !hall.claimedMilestones.includes(m);
     if (m === 3 || m === 6) {
       onUpdateSave((prev) => {
         const h = ensureV3State(prev);
-        if (h.v3.weatherHall.claimedMilestones.includes(m)) return prev;
+        if (!canClaim(h.v3.weatherHall)) return prev;
         return {
           ...h,
           items: { ...h.items, donut_mid: (h.items.donut_mid ?? 0) + 5 },
@@ -2039,6 +2048,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
+      if (!canClaim(h.v3.weatherHall)) return prev;
       const added = addSpriteToSave(h, pet);
       const nextIdx = (h.v3.weatherHall.featuredIndex + 1) % WEATHER_HALL_SPECIES.length;
       const nextWeather = WEATHER_ROTATION[nextIdx % WEATHER_ROTATION.length];
@@ -2574,25 +2584,18 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         ),
       }}
       weather={{
-        hero: <SpriteArt speciesId={activeWeatherSpeciesId} size={168} />,
-        caption: `${activeWeatherSpecies.name} · ${weatherMeta.name}`,
-        progress: Math.min(9, wh.wins),
-        extra: (
-          <div className="w3-weather-milestones">
-            {([3, 6, 9] as const).map((m) => {
-              const claimed = wh.claimedMilestones.includes(m);
-              const ready = wh.wins >= m && !claimed;
-              return (
-                <button key={m} type="button" className="w3-daily-inline-button"
-                  disabled={!ready} onClick={() => handleClaimWeatherMilestone(m)}>
-                  {m} 胜 · {claimed ? '已领' : ready ? '领取' : '未达'}
-                </button>
-              );
-            })}
-          </div>
-        ),
-        action: { label: `挑战 ${activeWeatherSpecies.name}`, onClick: () => { audio.playSfx('shutterWipe'); onStartWeatherBattle?.({ speciesId: activeWeatherSpeciesId, level: Math.max(20, (hydrated.party[0]?.level ?? 25) - 2), weather: wh.currentWeather }); }, disabled: false },
-        details: <p>赢得 3 / 6 胜领取中甜甜圈 ×5，赢得 9 胜领取当期绝版精灵。</p>,
+        speciesId: activeWeatherSpeciesId,
+        level: weatherLevel,
+        weather: wh.currentWeather,
+        weatherName: weatherMeta.name,
+        wins: wh.wins,
+        claimed: wh.claimedMilestones,
+        needsHealing: !hydrated.party.some(p => p.hp > 0),
+        claim: handleClaimWeatherMilestone,
+        challenge: () => {
+          audio.playSfx('shutterWipe');
+          onStartWeatherBattle?.({ speciesId: activeWeatherSpeciesId, level: weatherLevel, weather: wh.currentWeather });
+        },
       }}
       flip={{
         flipped: flip.flipped,
@@ -2644,18 +2647,30 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         } : undefined,
       }}
       kingRoad={{
-        hero: <img src={assetUrl('./assets/v2/overworld/mini_rank.png')} width={112} height={112} alt="精灵王奖杯"
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)} />,
-        caption: `第 ${curKingStage + 1} 轮 · ${['12 强赛', '6 强赛', '半决赛', '总决赛'][curKingStage]}`,
-        progress: isKingQuotaUnready ? null : kingLeft,
-        max: Math.max(kingRoadAct?.limit ?? 3, kingLeft),
-        action: { label: kingRoadBusy ? '匹配强敌中…' : isKingQuotaUnready ? getQuotaBlockingButtonLabel(quota) : isKingExhausted ? '本周次数已用完' : '开启本周精灵王历练', onClick: () => void handleStartKingRoad(), disabled: kingRoadBusy || isKingQuotaUnready || isKingExhausted },
-        details: (
-          <>
-            <p>四轮淘汰赛，登顶总决赛赢取 300,000 珍珠与王者金冠披风。</p>
-            <p>当前阶段：{['12 强赛', '6 强赛', '半决赛', '总决赛'][curKingStage]}。</p>
-          </>
-        ),
+        stage: curKingStage,
+        titles: hydrated.stats.kingWarTitles,
+        lead: kingLead ?? hydrated.party[0],
+        needsHealing: !kingLead,
+        remaining: isKingQuotaUnready ? null : kingLeft,
+        busy: kingRoadBusy || Boolean(quota?.busyActivity),
+        doubleGrowth: doubleGrowthActive,
+        challenge: handleStartKingRoad,
+        retry: quota?.status === 'loading' ? undefined : quota?.refresh,
+        refill: kingRoadAct?.allowVoucher && !isKingUnlimited && quota?.state ? {
+          week: kingWeekKey,
+          cost: kingRoadAct.voucherCost,
+          balance: quota.state.voucherBalance,
+          confirm: async count => {
+            const result = await quota.useVoucherBatch('king_road_300k', count);
+            if (result) {
+              audio.playSfx('pickupSweep');
+              onToast(`历练次数 +${result.grantedPlays}，还剩 ${result.voucherBalance} 张重置券`);
+            } else {
+              onToast('正在核对历练次数…');
+              await quota.refresh?.();
+            }
+          },
+        } : undefined,
       }}
     />
   );

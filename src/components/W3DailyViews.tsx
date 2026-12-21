@@ -9,6 +9,8 @@ import { MeicaoluScene, type DeerEvent } from './scenes/MeicaoluScene.tsx';
 import { ExpFlipScene, type FlipEvent } from './scenes/ExpFlipScene.tsx';
 import { DreamPortalScene, type DreamEvent } from './scenes/DreamPortalScene.tsx';
 import { SevenStarDragonScene, type DragonEvent } from './scenes/SevenStarDragonScene.tsx';
+import { KingRoadScene, type KingRoadEvent } from './scenes/KingRoadScene.tsx';
+import { WeatherObservatoryScene, type WeatherEvent } from './scenes/WeatherObservatoryScene.tsx';
 import './W3DailyViews.css';
 
 type DailyProps = { quota?: ReactNode; onClose: () => void };
@@ -47,23 +49,13 @@ export function W3Disclosure({ children, label = '玩法说明', refill = false 
   );
 }
 
-type Activity = {
-  hero: ReactNode;
-  caption: string;
-  progress: number | null;
-  max?: number;
-  extra?: ReactNode;
-  action: { label: string; onClick: () => void; disabled?: boolean };
-  details: ReactNode;
-};
-
 const activityTabs = [
-  { id: 'meicaolu', label: '美草鹿', title: '美草鹿传说', hint: '挑战 20 次可领取美草鹿', progress: '幸运蓄力', max: 20 },
-  { id: 'dream', label: '幻梦', title: '幻梦空间', hint: '绿色削弱，金色直接收服', progress: '今日剩余试炼', max: 3 },
-  { id: 'dragon', label: '龙珠', title: '七星神龙', hint: '集齐 7 颗龙珠即可召唤', progress: '龙珠收集', max: 7 },
-  { id: 'king_road', label: '王之路', title: '精灵王之路', hint: '连胜四轮赢取王者金冠披风', progress: '本周剩余历练', max: 3 },
-  { id: 'flip', label: '翻翻乐', title: '经验翻翻乐', hint: '翻开星光球，为首宠增加经验', progress: '今日剩余翻牌', max: 3 },
-  { id: 'weather', label: '气象馆', title: '绝版气象馆', hint: '赢得 9 场对战可领取当期精灵', progress: '胜场进度', max: 9 },
+  { id: 'meicaolu', title: '美草鹿传说' },
+  { id: 'dream', title: '幻梦空间' },
+  { id: 'dragon', title: '七星神龙' },
+  { id: 'king_road', title: '精灵王之路' },
+  { id: 'flip', title: '经验翻翻乐' },
+  { id: 'weather', title: '绝版气象馆' },
 ] as const;
 
 export function W3ActivityHubView({
@@ -73,10 +65,10 @@ export function W3ActivityHubView({
   onTabChange: (tab: ActivityHubTab) => void;
   meicaolu: DeerEvent;
   dragon: DragonEvent;
-  weather: Activity;
+  weather: WeatherEvent;
   flip: FlipEvent;
   dream: DreamEvent;
-  kingRoad: Activity;
+  kingRoad: KingRoadEvent;
 }) {
   if (tab === 'meicaolu') {
     return <MeicaoluScene event={meicaolu} activities={activityTabs} select={onTabChange} onClose={onClose} />;
@@ -90,26 +82,10 @@ export function W3ActivityHubView({
   if (tab === 'dragon') {
     return <SevenStarDragonScene event={dragon} activities={activityTabs} select={onTabChange} onClose={onClose} />;
   }
-  const current = { weather, king_road: kingRoad }[tab];
-  const { action, progress, max } = current;
-  const info = activityTabs.find((item) => item.id === tab)!;
-  return (
-    <V2ModalFrame modalId="activities_hub" heading={info.title} width={980} height={600} onClose={onClose}>
-      <V2TabsBar label="活动页签" tabs={activityTabs} value={tab} onChange={onTabChange} dataAttr="data-activity-tab" />
-      {quota}
-      <div className="w3-daily-layout" key={tab}>
-        <V2PaperCard heading={current.caption} meta={[info.hint]} illustration={<Pedestal>{current.hero}</Pedestal>} />
-        <section className="w3-daily-control" aria-label={info.title + '操作'}>
-          {progress === null ? <strong>等待读取次数</strong> : Number.isFinite(progress)
-            ? <V2QuotaStrip label={info.progress} value={progress} max={max ?? info.max} />
-            : <strong>不限次数</strong>}
-          {current.extra}
-          <V2GameButton onClick={action.onClick} disabled={action.disabled}>{action.label}</V2GameButton>
-          <W3Disclosure>{current.details}</W3Disclosure>
-        </section>
-      </div>
-    </V2ModalFrame>
-  );
+  if (tab === 'king_road') {
+    return <KingRoadScene event={kingRoad} activities={activityTabs} select={onTabChange} onClose={onClose} />;
+  }
+  return <WeatherObservatoryScene event={weather} activities={activityTabs} select={onTabChange} onClose={onClose} />;
 }
 
 export function W3HotSpringView({
