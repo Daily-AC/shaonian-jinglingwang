@@ -2,10 +2,8 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import {
   getSpecies,
   getSpriteAssetPath,
-  getSpriteShinyFilter,
   SPECIES,
 } from '../data/sprites.ts';
-import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import type { MapId } from '../data/types.ts';
 import { trackEvent } from '../engine/telemetry.ts';
 import type {
@@ -304,47 +302,6 @@ const ModalQuotaPanel: React.FC<{
         </W3Disclosure>
       )}
     </div>
-  );
-};
-
-const SpriteArt: React.FC<{
-  speciesId: string;
-  isShiny?: boolean;
-  size: number;
-  className?: string;
-  style?: React.CSSProperties;
-}> = ({ speciesId, isShiny = false, size, className, style }) => {
-  const activeKey = `${speciesId}:${isShiny ? 's' : 'n'}`;
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const fallback = failedKey === activeKey;
-  const src = assetUrl(
-    fallback
-      ? getSpriteAssetPath(speciesId, false)
-      : getSpriteAssetPath(speciesId, isShiny),
-  );
-  const filter = getSpriteShinyFilter(speciesId, isShiny, fallback);
-  return (
-    <img
-      key={`${activeKey}:${fallback ? 'fb' : 'raw'}`}
-      src={src}
-      alt={getSpecies(speciesId).name}
-      draggable={false}
-      className={className}
-      onError={(e) => {
-        if (applyLocalAssetFallback(e.currentTarget)) return;
-        if (isShiny && !fallback) setFailedKey(activeKey);
-      }}
-      style={{
-        width: size,
-        height: size,
-        objectFit: 'contain',
-        filter: [filter, 'drop-shadow(0 5px 6px rgba(18, 6, 2, 0.56))']
-          .filter(Boolean)
-          .join(' '),
-        flexShrink: 0,
-        ...style,
-      }}
-    />
   );
 };
 
