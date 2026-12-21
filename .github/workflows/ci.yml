@@ -75,6 +75,8 @@ jobs:
           bash -n scripts/pull-qq-group.sh
           bash -n scripts/check-feedback.sh
           node --check scripts/loop/collect-inbox.mjs
+          node --check scripts/loop/spool-core.mjs
+          node --check scripts/loop/summarize-spool.mjs
           node --check scripts/loop/validate-changelog.mjs
           node --check scripts/loop/record-review-verdict.mjs
           node --check scripts/lib/cdp-chrome.mjs
