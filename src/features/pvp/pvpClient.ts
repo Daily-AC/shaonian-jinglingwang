@@ -1,4 +1,4 @@
-import { openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { getPageAccountEpoch, openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
 import { SPECIES, getSpecies } from '../../data/sprites.ts';
 import { NATURES } from '../../data/world.ts';
 import type { SpriteInstance } from '../../data/types.ts';
@@ -923,6 +923,10 @@ export async function fetchPvpHistory(options?: {
   return (await res.json()) as PvpHistoryResponse;
 }
 
+// Serialize edits for this page account. A delayed PUT must never undo a newer
+// allocation or race the initial GET when the arena is immediately reopened.
+let fairWrite: { epoch: number; done: Promise<boolean> } | undefined;
+
 /**
  * Fetches the authenticated player's cloud-synced `ranked_fair` preset.
  * Returns `null` gracefully when unauthenticated (401), offline, or unset.
@@ -930,6 +934,9 @@ export async function fetchPvpHistory(options?: {
 export async function fetchCloudFairTeam(): Promise<PvpFairBuildEntry[] | null> {
   if (typeof fetch !== 'function') return null;
   try {
+    const epoch = getPageAccountEpoch();
+    if (fairWrite?.epoch === epoch) await fairWrite.done;
+    if (epoch !== getPageAccountEpoch()) return null;
     const res = await fetch('/api/pvp/fair-team', {
       method: 'GET',
       credentials: 'include',
@@ -970,7 +977,11 @@ export async function saveCloudFairTeam(
     .filter((entry): entry is PvpFairBuildEntry => entry !== null)
     .slice(0, 6);
   if (sanitized.length === 0) return false;
-  try {
+  const epoch = getPageAccountEpoch();
+  const previous = fairWrite?.epoch === epoch ? fairWrite.done : undefined;
+  const done = (async () => {
+    if (previous) await previous;
+    if (epoch !== getPageAccountEpoch()) return false;
     const res = await fetch('/api/pvp/fair-team', {
       method: 'PUT',
       credentials: 'include',
@@ -979,7 +990,11 @@ export async function saveCloudFairTeam(
       body: JSON.stringify({ builds: sanitized }),
     });
     return res.ok;
-  } catch {
-    return false;
+  })().catch(() => false);
+  fairWrite = { epoch, done };
+  try {
+    return await done;
+  } finally {
+    if (fairWrite?.done === done) fairWrite = undefined;
   }
 }

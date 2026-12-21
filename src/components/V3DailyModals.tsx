@@ -1536,6 +1536,7 @@ export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream
 
 export interface ActivitiesHubModalProps extends V3ModalBaseProps {
   initialTab?: ActivityHubTab;
+  initialClassicDream?: boolean;
   now?: number;
   onVisitDream?: (id: MapId) => void;
   onOpenTour?: (id: import('../data/exp1Assets.ts').IslandId) => void;
@@ -1579,6 +1580,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   quota,
   authoritativeAction,
   initialTab = 'meicaolu',
+  initialClassicDream = false,
   now, onVisitDream, onOpenTour,
   onStartLegendBattle,
   onStartWeatherBattle,
@@ -1600,7 +1602,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   // Dream space timing-needle state
   const [needlePos, setNeedlePos] = useState(12);
-  const [classicDream, setClassicDream] = useState(false);
+  const [classicDream, setClassicDream] = useState(initialClassicDream);
   // Hosts without map navigation can still offer the standalone needle trial.
   const portal = typeof now === 'number' && Number.isFinite(now) && onVisitDream && onOpenTour
     ? { now, travel: onVisitDream, onRoutes: onOpenTour }

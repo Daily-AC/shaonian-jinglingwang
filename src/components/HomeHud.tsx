@@ -18,6 +18,8 @@ import { UI_ICONS } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import type { ActivityHubTab } from './V3DailyModals.tsx';
 
+export type ActivityPage = { kind: 'activities_hub'; initialTab: ActivityHubTab; classicDream?: boolean };
+
 export type ActiveModal =
   | null
   | { kind: 'world_map'; preview?: import('../data/exp1Assets.ts').IslandId }
@@ -27,7 +29,7 @@ export type ActiveModal =
   | { kind: 'shop'; tab: ShopAndCostumeTab }
   | { kind: 'battle_center'; mode: BattleCenterMode }
   | { kind: 'quiz' }
-  | { kind: 'heal_machine' }
+  | { kind: 'heal_machine'; returnTo?: ActivityPage }
   | { kind: 'goals' }
   | { kind: 'guide' }
   | { kind: 'manor' }
@@ -40,7 +42,7 @@ export type ActiveModal =
   | { kind: 'manor_farm_cook'; initialTab: 'farm' | 'cook' }
   | { kind: 'constellation' }
   | { kind: 'quwan_times' }
-  | { kind: 'activities_hub'; initialTab: ActivityHubTab }
+  | ActivityPage
   | { kind: 'daily_activity'; initialTab: 'activity' | 'vip' }
   | { kind: 'egg_hatchery' }
   | { kind: 'mailbox' }

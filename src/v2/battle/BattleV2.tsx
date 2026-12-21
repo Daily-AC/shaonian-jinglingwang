@@ -1512,7 +1512,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     return (
       <div className={`v2-bat-status-cluster${isEnemy ? ' v2-bat-status-cluster--enemy' : ''}`}>
         {!isEnemy && openingStages.atk > 0 && (
-          <span className="v2-bat-stat-text v2-bat-stat-text--up">比尔祝福</span>
+          <span className="v2-bat-stat-text v2-bat-stat-text--up" role="status" aria-label="大善人的祝福">大善人比尔祝福</span>
         )}
         {fighter.status !== 'none' && (
           <div className="v2-bat-status-plaque" role="status">
