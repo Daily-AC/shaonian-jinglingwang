@@ -2,18 +2,8 @@ import { useRef, useState } from 'react';
 import { Sparkle } from 'lucide-react';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
+import { MANOR_FACILITIES, type ManorFacilityId } from './manorLayout.ts';
 import './ManorHud.css';
-
-// Measured in the 1280 × 720 stage. The prop and its sign share one native
-// button, so pointer, touch and keyboard all have exactly the same destination.
-const facilities = [
-  { id: 'summon_altar', name: '召唤祭坛', hit: [94, 132, 312, 326], sign: [263, 421, 200, 74] },
-  { id: 'manor_games', name: '游艺牌', hit: [919, 117, 252, 156], sign: [1040, 235, 166, 64] },
-  { id: 'manor_cook', name: '烹饪锅', hit: [1062, 275, 212, 154], sign: [1152, 395, 169, 65] },
-  { id: 'manor_farm', name: '菜园', hit: [949, 431, 293, 155], sign: [1053, 554, 147, 64] },
-] as const;
-
-type Facility = typeof facilities[number]['id'];
 
 function Picture({ path }: { path: string }) {
   return <img src={assetUrl('./assets/' + path)} alt="" draggable={false}
@@ -24,7 +14,7 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
   upright: boolean;
   free: boolean;
   badge: { x: number; y: number };
-  onVisit: (id: Facility) => void;
+  onVisit: (id: ManorFacilityId) => void;
   onHome: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -45,7 +35,7 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
         <Sparkle size={12} style={{ left: 736, top: 222 }} />
       </div>
       <div inert={open}>
-        {facilities.map(({id, name, hit: [left, top, width, height], sign: [x, y, w, h]}) =>
+        {MANOR_FACILITIES.map(({id, name, hit: [left, top, width, height], sign: [x, y, w, h]}) =>
           <button key={id} type="button" data-manor={id} style={upright ? undefined : {left, top, width, height}}
             onClick={() => onVisit(id)}>
             <span className="courtyard-sign" style={upright ? undefined : {left: x - left, top: y - top, width: w, height: h}}>
