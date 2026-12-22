@@ -59,6 +59,7 @@ import {
 import { resolveDamageTier } from './battleJuice.ts';
 import { battleJuiceAudio } from './battleJuiceAudio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { useSkillLongPressTooltip } from '../../utils/useSkillLongPressTooltip.ts';
 import { CrownStripV2 } from '../postbattle/CrownStripV2.tsx';
 import {
   useV2ActionLock,
@@ -384,7 +385,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const [turn, setTurn] = useState(1);
   const [mustSwitch, setMustSwitch] = useState(false);
   const [trayTab, setTrayTab] = useState<V2BattleTrayTab>('fight');
-  const [hoveredSkillId, setHoveredSkillId] = useState<string | null>(null);
   const [hoveredBagId, setHoveredBagId] = useState<string | null>(null);
   const [hoveredWeather, setHoveredWeather] = useState(false);
   const [narration, setNarration] = useState<string | null>(null);
@@ -532,6 +532,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
   const blocked = stageStatus !== 'ready' || animating || confirmExitOpen || outcome !== 'none';
   const controlsLocked = blocked || mustSwitch;
+  const skillTip = useSkillLongPressTooltip<string>({
+    onHoverEnter: () => {
+      audio.playSfx('hover');
+    },
+    onLongPressOpen: () => {
+      audio.playSfx('hover');
+    },
+    resetDeps: [turn, playerIdx, enemyIdx, trayTab, animating, narration !== null, outcome, mustSwitch, confirmExitOpen],
+  });
+  const dismissSkillTip = skillTip.dismiss;
   const nextTurn = useCallback((nextTab: V2BattleTrayTab = 'fight') => {
     takeGentle();
     setTurn((t) => t + 1);
@@ -853,14 +863,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     }
     if (playerDown) {
       setNarration(null);
-      setHoveredSkillId(null);
+      dismissSkillTip();
       setHoveredBagId(null);
       setTrayTab('party');
       setMustSwitch(true);
       return 'stop';
     }
     return 'replaced';
-  }, []);
+  }, [dismissSkillTip]);
 
   const applyEndOfTurnTick = useCallback(async (gentle = false): Promise<boolean> => {
     for (const side of ['player', 'enemy'] as const) {
@@ -902,7 +912,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           return;
         }
         const gentle = takeGentle();
-        setHoveredSkillId(null);
+        dismissSkillTip();
         setHoveredBagId(null);
         setTrayTab('fight');
 
@@ -958,7 +968,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         if (!(await applyEndOfTurnTick(gentle))) nextTurn();
       });
     },
-    [applyEndOfTurnTick, controlsLocked, executeSingleAction, nextTurn, preset.weather, resolveKnockouts, runLocked, takeGentle],
+    [applyEndOfTurnTick, controlsLocked, dismissSkillTip, executeSingleAction, nextTurn, preset.weather, resolveKnockouts, runLocked, takeGentle],
   );
 
   // Wall-clock seconds are independent of the animation speed. Pause while
@@ -1747,7 +1757,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           armed={armed}
           onToggle={toggleGentle}
           onChooseBall={() => {
-            setHoveredSkillId(null);
+            dismissSkillTip();
             setTrayTab('bag');
           }}
         />
@@ -1787,11 +1797,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                       : getTypeEffectiveness(sk.type, eSp.types);
                   const fam = resolvePlateFamily(sk.type);
                   const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
-                  const isHovered = hoveredSkillId === sid;
+                  const isHovered = skillTip.activeKey === sid;
                   const disabled = controlsLocked || (ppLeft <= 0 && !allPpsZero);
 
                   return (
-                    <div key={sid} className="v2-bat-skill-wrap">
+                    <div
+                      key={sid}
+                      className={`v2-bat-skill-wrap${disabled ? ' v2-bat-skill-wrap--disabled' : ''}`}
+                      {...skillTip.getWrapProps(sid)}
+                    >
                       {eff.tag !== 'normal' && renderEffShield(eff.tag)}
 
                       <button
@@ -1799,14 +1813,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                         className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}${fam === 'gold' ? ' v2-bat-skill-btn--gold-plate' : ''}`}
                         data-v2-skill={sid}
                         disabled={disabled}
-                        onMouseEnter={() => {
-                          audio.playSfx('hover');
-                          setHoveredSkillId(sid);
-                        }}
-                        onMouseLeave={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
-                        onFocus={() => setHoveredSkillId(sid)}
-                        onBlur={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
-                        onClick={() => handleUseSkill(sid)}
+                        {...skillTip.getButtonProps(sid, () => handleUseSkill(sid))}
                       >
                         <img
                           src={plateSrc}
@@ -1840,6 +1847,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                         <div
                           className="v2-bat-skill-tip"
                           role="tooltip"
+                          data-tip-source={skillTip.source ?? undefined}
                           style={getSunnyTile9SliceStyle(14, 12)}
                         >
                           <div className="v2-bat-skill-tip-inner">
@@ -2062,7 +2070,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               disabled={controlsLocked || preset.forbidItems}
               onClick={() => {
                 audio.playSfx('click');
-                setHoveredSkillId(null);
+                dismissSkillTip();
                 setTrayTab('bag');
               }}
             >
@@ -2078,7 +2086,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               disabled={controlsLocked}
               onClick={() => {
                 audio.playSfx('click');
-                setHoveredSkillId(null);
+                dismissSkillTip();
                 setHoveredBagId(null);
                 setTrayTab('party');
               }}
