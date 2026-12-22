@@ -624,7 +624,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         else setMode('ranked_fair');
       } else void handleStartQueue(mode);
     };
-    const status = queued ? `寻找对手中 · ${formatTimerClock(queueElapsedSec)} · 排队 ${state.queueSize} 人`
+    const status = queued
+      ? `寻找对手中 · ${formatTimerClock(queueElapsedSec)} · 排队 ${state.queueSize} 人 · 对战中 ${state.activeMatchCount} 桌`
       : recover ? '上场对战还在进行中' : room ? '等待好友 · ' + room.roomCode
         : busy ? '正在同步阵容…' : isConnecting ? '正在连接竞技场…'
           : !isConnected ? '暂时离线，登录联网后再来对战吧'
@@ -680,6 +681,33 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       <div className="gate-news" role="status" data-by-team={teamHint}>
         {!drawer && !recover && notice}
         {status && <span>{status}</span>}
+        {queued && state.botOffer && (
+          <div className="gate-bot-offer" aria-label="镜像AI补位询问">
+            <p className="gate-bot-offer-text">{state.botOffer.hintText}</p>
+            <div className="gate-bot-offer-actions">
+              <button
+                type="button"
+                className="gate-bot-offer-accept"
+                onClick={() => {
+                  audio.playSfx('turnBanner');
+                  controller.acceptBotOffer();
+                }}
+              >
+                挑战镜像 AI
+              </button>
+              <button
+                type="button"
+                className="gate-bot-offer-wait"
+                onClick={() => {
+                  audio.playSfx('click');
+                  controller.declineBotOffer();
+                }}
+              >
+                继续等真人
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       <button type="button" className="gate-mode" data-fair={fair} disabled={locked}
         title="切换对战模式" onClick={() => {
@@ -805,7 +833,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                     <div className="isle-stack">
                       {m.p1Nickname} 对战 {m.p2Nickname}
                       <small>
-                        {MODE_DISPLAY[m.mode].title} · {m.turns} 回合 · {formatDurationZh(m.durationMs)}
+                        {MODE_DISPLAY[m.mode].title}
+                        {m.isBot && ' · 【镜像AI】'}
+                        {m.isFriendRoom && ' · 好友约战'}
+                        {' · '}
+                        {m.turns} 回合 · {formatDurationZh(m.durationMs)}
                       </small>
                     </div>
                     <small>{formatShortTime(m.createdAt)}</small>

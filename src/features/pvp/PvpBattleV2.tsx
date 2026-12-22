@@ -64,9 +64,12 @@ import type {
 } from './pvpClient.ts';
 import {
   PVP_BATTLE_STAT_SHORT,
+  formatBotDifficultyLabel,
   formatDurationZh,
   formatEndReason,
+  formatMatchRatingNote,
   formatShieldLabel,
+  stripBotPrefix,
 } from './pvpCopy.ts';
 import {
   applyVisualFaint,
@@ -951,7 +954,12 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
     return (
       <div className={`v2-bat-status-cluster${isEnemy ? ' v2-bat-status-cluster--enemy' : ''}`}>
         <span className={`v2-bat-pvp-trainer-pill${isEnemy ? ' v2-bat-pvp-trainer-pill--opp' : ''}`}>
-          {isEnemy ? `对手 · ${pub.nickname}` : `我方 · ${pub.nickname}`}
+          {isEnemy && pub.isBot && <span className="v2-bat-pvp-bot-chip">【镜像AI】</span>}
+          {isEnemy
+            ? pub.isBot
+              ? stripBotPrefix(pub.nickname)
+              : `对手 · ${pub.nickname}`
+            : `我方 · ${pub.nickname}`}
           {(isEnemy ? authOppPub.submittedAction : hasSubmittedThisTurn) && (
             <span className="v2-bat-pvp-ready-tag">已就绪</span>
           )}
@@ -1203,6 +1211,11 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
               {snapshot.roomCode && (
                 <div className="v2-bat-pvp-room-tag" aria-label="对战房间号">
                   房号 {snapshot.roomCode}
+                </div>
+              )}
+              {snapshot.isBotMatch && (
+                <div className="v2-bat-pvp-bot-tag" aria-label="镜像AI对局">
+                  【镜像AI】{formatBotDifficultyLabel(snapshot.botDifficulty)}
                 </div>
               )}
             </div>
@@ -1669,6 +1682,18 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                     <p className="v2-bat-modal-body">
                       {formatEndReason(lastMatchEnd.reason, resultState.isWinner, resultState.isDraw)}
                     </p>
+                    {lastMatchEnd.isBotMatch && (
+                      <div className="v2-bat-pvp-bot-summary" aria-label="镜像AI对手信息">
+                        <span className="v2-bat-pvp-bot-chip">【镜像AI】</span>
+                        <span>
+                          {lastMatchEnd.botSourceNickname
+                            ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容`
+                            : '联盟守门员'}
+                          {' · '}
+                          {formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}
+                        </span>
+                      </div>
+                    )}
                     <div className="v2-bat-pvp-result-stats">
                       <div className="v2-bat-pvp-result-tile">
                         <span className="v2-bat-pvp-result-k">回合与用时</span>
@@ -1685,9 +1710,13 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                         <span
                           className={[
                             'v2-bat-pvp-result-v',
-                            lastMatchEnd.mode === 'ranked_fair' && lastMatchEnd.ratingDelta > 0
+                            !lastMatchEnd.isFriendRoom &&
+                            lastMatchEnd.mode === 'ranked_fair' &&
+                            lastMatchEnd.ratingDelta > 0
                               ? 'v2-bat-pvp-result-v--up'
-                              : lastMatchEnd.mode === 'ranked_fair' && lastMatchEnd.ratingDelta < 0
+                              : !lastMatchEnd.isFriendRoom &&
+                                  lastMatchEnd.mode === 'ranked_fair' &&
+                                  lastMatchEnd.ratingDelta < 0
                                 ? 'v2-bat-pvp-result-v--down'
                                 : '',
                           ]
@@ -1695,12 +1724,18 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                             .join(' ')}
                         >
                           {lastMatchEnd.ratingBefore} → {lastMatchEnd.ratingAfter}
-                          {lastMatchEnd.mode === 'ranked_fair'
-                            ? ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`
-                            : ' (不扣分)'}
+                          {lastMatchEnd.mode === 'casual_free'
+                            ? ' (不扣分)'
+                            : lastMatchEnd.isFriendRoom
+                              ? ' (不计分)'
+                              : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`}
                         </span>
                       </div>
                     </div>
+                    {(() => {
+                      const note = formatMatchRatingNote(lastMatchEnd);
+                      return note ? <p className="v2-bat-pvp-result-note">{note}</p> : null;
+                    })()}
                     <div className="v2-bat-modal-divider" aria-hidden="true" />
                     <div className="v2-bat-modal-actions">
                       {onPlayAgain && (

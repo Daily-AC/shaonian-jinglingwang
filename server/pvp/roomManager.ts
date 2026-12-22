@@ -1,18 +1,28 @@
 import crypto from 'node:crypto';
 import type { SaveSlot, SpriteInstance } from '../../src/data/types.ts';
 import type {
+  PvpBotDifficulty,
   PvpClientWsMessage,
   PvpFairBuildEntry,
   PvpMatchEndReason,
   PvpMode,
+  PvpRatingNote,
   PvpServerWsMessage,
 } from '../../shared/protocol.ts';
 import {
+  PVP_BOT_DAILY_RATED_LIMIT,
+  PVP_BOT_OFFER_DELAY_MS,
+  PVP_BOT_RATING_CAP,
   PVP_RECONNECT_GRACE_MS,
   PVP_TURN_TIMEOUT_MS,
   parseSlotIndex,
   sanitizeNickname,
 } from '../../shared/protocol.ts';
+import {
+  buildAiPublicView,
+  choosePvpAiAction,
+  selectBotDifficultyForRating,
+} from './aiPolicy.ts';
 import {
   DEFAULT_MAX_PVP_TURNS,
   type PvpBattleState,
@@ -28,6 +38,7 @@ import {
   resolveBattleStep,
   validatePlayerAction,
 } from './battleResolver.ts';
+import { generateMirrorBotRoster } from './mirrorRoster.ts';
 import {
   isPvpClientMessageType,
   parsePvpClientMessage,
@@ -37,12 +48,26 @@ import { validateRoster, validateSubmissionPayload } from './roster.ts';
 import {
   PVP_DEFAULT_RATING,
   PVP_DEFAULT_SEASON,
+  isBotUserId,
   type PvpStore,
 } from './store.ts';
 
 export const PVP_WAITING_ROOM_TTL_MS = 10 * 60_000;
+export const PVP_DEFAULT_BOT_THINK_RANGE_MS: readonly [number, number] = [900, 2200];
+export { PVP_BOT_OFFER_DELAY_MS };
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LENGTH = 6;
+
+function resolveDefaultBotOfferDelayMs(): number {
+  const raw = process.env.SNJLW_PVP_BOT_OFFER_DELAY_MS;
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed >= 500 && parsed <= 300_000) {
+      return parsed;
+    }
+  }
+  return PVP_BOT_OFFER_DELAY_MS;
+}
 
 export interface PvpUserIdentity {
   userId: number;
@@ -72,6 +97,10 @@ export interface PvpRoomManagerOptions {
   turnTimeoutMs?: number;
   reconnectGraceMs?: number;
   waitingRoomTtlMs?: number;
+  /** Delay before pushing the non-blocking mirror-AI soft offer while keeping player in human queue (default 40s). */
+  botOfferDelayMs?: number;
+  /** Human-like bot decision latency range `[minMs, maxMs]` (default `[900, 2200]`). */
+  botThinkDelayRangeMs?: readonly [number, number];
   seedFactory?: (roomId: string, p1UserId: number, p2UserId: number) => number;
   idFactory?: () => string;
   codeFactory?: () => string;
@@ -99,6 +128,12 @@ interface QueueEntry {
   rating: number;
   party: SpriteInstance[];
   queuedAt: number;
+  botOfferTimer?: PvpTimerHandle | null;
+  botOfferSent?: boolean;
+  botOfferDeclined?: boolean;
+  isBot?: boolean;
+  botSourceNickname?: string;
+  botDifficulty?: PvpBotDifficulty;
 }
 
 interface WaitingRoomRecord {
@@ -116,6 +151,13 @@ interface ActiveRoomRecord {
   rng: () => number;
   turnTimer: PvpTimerHandle | null;
   disconnectTimers: Record<PvpSide, PvpTimerHandle | null>;
+  botSide: PvpSide | null;
+  botDifficulty: PvpBotDifficulty | null;
+  botSourceNickname?: string;
+  botTimer: PvpTimerHandle | null;
+  /** Independent RNG isolated from battle settlement RNG. */
+  botRng: (() => number) | null;
+  botConsecutiveSwitches: number;
 }
 
 export function createSystemScheduler(): PvpScheduler {
@@ -237,11 +279,14 @@ export class PvpRoomManager {
   private readonly turnTimeoutMs: number;
   private readonly reconnectGraceMs: number;
   private readonly waitingRoomTtlMs: number;
+  private readonly botOfferDelayMs: number;
+  private readonly botThinkDelayRangeMs: readonly [number, number];
   private readonly seedFactory: (roomId: string, p1UserId: number, p2UserId: number) => number;
   private readonly idFactory: () => string;
   private readonly codeFactory: () => string;
   private readonly resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
   private readonly onTelemetry?: PvpRoomManagerOptions['onTelemetry'];
+  private nextBotUserId = -1;
 
   private readonly conns = new Map<string, ConnectionRecord>();
   private readonly userToConn = new Map<number, string>();
@@ -267,6 +312,13 @@ export class PvpRoomManager {
     this.turnTimeoutMs = options.turnTimeoutMs ?? PVP_TURN_TIMEOUT_MS;
     this.reconnectGraceMs = options.reconnectGraceMs ?? PVP_RECONNECT_GRACE_MS;
     this.waitingRoomTtlMs = options.waitingRoomTtlMs ?? PVP_WAITING_ROOM_TTL_MS;
+    this.botOfferDelayMs = Math.max(
+      0,
+      Math.floor(options.botOfferDelayMs ?? resolveDefaultBotOfferDelayMs()),
+    );
+    const rawMin = Math.max(0, Math.floor(options.botThinkDelayRangeMs?.[0] ?? PVP_DEFAULT_BOT_THINK_RANGE_MS[0]));
+    const rawMax = Math.max(rawMin, Math.floor(options.botThinkDelayRangeMs?.[1] ?? PVP_DEFAULT_BOT_THINK_RANGE_MS[1]));
+    this.botThinkDelayRangeMs = [rawMin, rawMax];
     this.seedFactory =
       options.seedFactory ??
       (() => crypto.randomBytes(4).readUInt32LE(0));
@@ -451,6 +503,12 @@ export class PvpRoomManager {
       case 'pvp_queue_leave':
         this.removeFromQueue(conn.userId, 'user', true);
         return true;
+      case 'pvp_accept_bot_offer':
+        this.onAcceptBotOffer(conn);
+        return true;
+      case 'pvp_decline_bot_offer':
+        this.onDeclineBotOffer(conn);
+        return true;
       case 'pvp_room_create':
         this.onRoomCreate(conn, msg);
         return true;
@@ -486,8 +544,12 @@ export class PvpRoomManager {
     this.activeRooms.clear();
     this.userActiveRoom.clear();
 
-    this.queues.ranked_fair.length = 0;
-    this.queues.casual_free.length = 0;
+    for (const mode of ['ranked_fair', 'casual_free'] as const) {
+      for (const entry of this.queues[mode]) {
+        this.clearQueueOfferTimer(entry);
+      }
+      this.queues[mode].length = 0;
+    }
     this.userQueuedMode.clear();
     this.conns.clear();
     this.userToConn.clear();
@@ -657,20 +719,33 @@ export class PvpRoomManager {
       const opponent = queue[bestIdx];
       if (opponent && opponent.userId !== entry.userId) {
         queue.splice(bestIdx, 1);
+        this.clearQueueOfferTimer(opponent);
         this.userQueuedMode.delete(opponent.userId);
+        if (opponent.botOfferSent) {
+          opponent.botOfferSent = false;
+          this.sendToUser(opponent.userId, {
+            type: 'pvp_bot_offer_revoked',
+            reason: 'matched_human',
+          });
+        }
         this.startActiveRoom(msg.mode, opponent, entry, null);
+        this.broadcastQueueStatus();
         return;
       }
     }
 
     queue.push(entry);
     this.userQueuedMode.set(conn.userId, msg.mode);
+    const activeMatchCount = this.countActiveHumanMatches();
     this.sendToUser(conn.userId, {
       type: 'pvp_queued',
       mode: msg.mode,
       queueSize: queue.length,
+      activeMatchCount,
       queuedAt: nowMs,
     });
+    this.scheduleBotOfferTimer(entry);
+    this.broadcastQueueStatus(msg.mode, conn.userId);
   }
 
   private removeFromQueue(
@@ -683,13 +758,188 @@ export class PvpRoomManager {
     this.userQueuedMode.delete(userId);
     const queue = this.queues[mode];
     const idx = queue.findIndex((e) => e.userId === userId);
+    let removed: QueueEntry | undefined;
     if (idx >= 0) {
-      queue.splice(idx, 1);
+      removed = queue.splice(idx, 1)[0];
+      if (removed) {
+        this.clearQueueOfferTimer(removed);
+      }
     }
     if (notify) {
       this.sendToUser(userId, { type: 'pvp_queue_left', reason });
     }
+    this.broadcastQueueStatus(mode);
     return true;
+  }
+
+  private countActiveHumanMatches(): number {
+    let count = 0;
+    for (const room of this.activeRooms.values()) {
+      if (room.botSide === null) count += 1;
+    }
+    return count;
+  }
+
+  private broadcastQueueStatus(targetMode?: PvpMode, excludeUserId?: number): void {
+    const activeMatchCount = this.countActiveHumanMatches();
+    const modes: readonly PvpMode[] = targetMode ? [targetMode] : ['ranked_fair', 'casual_free'];
+    for (const mode of modes) {
+      const queue = this.queues[mode];
+      if (queue.length === 0) continue;
+      for (const entry of queue) {
+        if (excludeUserId !== undefined && entry.userId === excludeUserId) continue;
+        this.sendToUser(entry.userId, {
+          type: 'pvp_queue_status',
+          mode,
+          queueSize: queue.length,
+          activeMatchCount,
+        });
+      }
+    }
+  }
+
+  private clearQueueOfferTimer(entry: QueueEntry): void {
+    if (entry.botOfferTimer !== null && entry.botOfferTimer !== undefined) {
+      this.scheduler.clearTimeout(entry.botOfferTimer);
+      entry.botOfferTimer = null;
+    }
+  }
+
+  private scheduleBotOfferTimer(entry: QueueEntry): void {
+    this.clearQueueOfferTimer(entry);
+    const expectedQueuedAt = entry.queuedAt;
+    entry.botOfferTimer = this.scheduler.setTimeout(() => {
+      this.onBotOfferReady(entry.userId, entry.mode, expectedQueuedAt);
+    }, this.botOfferDelayMs);
+  }
+
+  private onBotOfferReady(userId: number, mode: PvpMode, expectedQueuedAt: number): void {
+    if (this.userQueuedMode.get(userId) !== mode) return;
+    const entry = this.queues[mode].find((e) => e.userId === userId);
+    if (!entry || entry.queuedAt !== expectedQueuedAt) return;
+    entry.botOfferTimer = null;
+    if (entry.botOfferDeclined || entry.botOfferSent) return;
+
+    const nowMs = this.scheduler.now();
+    const waitedMs = Math.max(0, nowMs - entry.queuedAt);
+    const dailyRatedRemaining = this.store
+      ? this.store.getDailyBotRatedRemaining(userId, nowMs)
+      : PVP_BOT_DAILY_RATED_LIMIT;
+    const isAboveRatingCap = mode === 'ranked_fair' && entry.rating >= PVP_BOT_RATING_CAP;
+    const ratedEligible =
+      mode === 'ranked_fair' && !isAboveRatingCap && dailyRatedRemaining > 0;
+    const difficulty = selectBotDifficultyForRating(entry.rating);
+
+    let hintText: string;
+    if (mode === 'casual_free') {
+      hintText =
+        '当前暂无空闲真人，可立即挑战【镜像AI】热身切磋（不计排位分），或继续等待真人';
+    } else if (isAboveRatingCap) {
+      hintText = `当前暂无空闲真人，可立即挑战【镜像AI】（已达 ${PVP_BOT_RATING_CAP} 冲榜线，仅作练习不计排位分），或继续等待真人`;
+    } else if (dailyRatedRemaining <= 0) {
+      hintText =
+        '当前暂无空闲真人，可立即挑战【镜像AI】（今日 AI 计分场次已用完，本局仅作练习），或继续等待真人';
+    } else {
+      hintText = `当前暂无空闲真人，可立即挑战【镜像AI】（胜约折半加分 · 今日剩余 ${dailyRatedRemaining}/${PVP_BOT_DAILY_RATED_LIMIT} 次），或继续等待真人`;
+    }
+
+    // Keep player inside the real human queue! Offer is strictly non-blocking.
+    entry.botOfferSent = true;
+    this.sendToUser(userId, {
+      type: 'pvp_bot_offer',
+      mode,
+      waitedMs,
+      dailyRatedRemaining,
+      dailyRatedLimit: PVP_BOT_DAILY_RATED_LIMIT,
+      ratingCap: PVP_BOT_RATING_CAP,
+      isAboveRatingCap,
+      ratedEligible,
+      difficulty,
+      hintText,
+    });
+  }
+
+  private allocateBotUserId(): number {
+    const id = this.nextBotUserId;
+    this.nextBotUserId = id <= -1_000_000_000 ? -1 : id - 1;
+    return id;
+  }
+
+  private onDeclineBotOffer(conn: ConnectionRecord): void {
+    const mode = this.userQueuedMode.get(conn.userId);
+    if (!mode) return;
+    const entry = this.queues[mode].find((e) => e.userId === conn.userId);
+    if (!entry) return;
+    entry.botOfferDeclined = true;
+    entry.botOfferSent = false;
+    this.clearQueueOfferTimer(entry);
+    this.sendToUser(conn.userId, {
+      type: 'pvp_bot_offer_revoked',
+      reason: 'user_declined',
+    });
+  }
+
+  private onAcceptBotOffer(conn: ConnectionRecord): void {
+    if (!this.ensureNotBusy(conn)) return;
+    const mode = this.userQueuedMode.get(conn.userId);
+    if (!mode) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'BOT_OFFER_UNAVAILABLE',
+        message: '当前不在匹配队列中，无法开启镜像 AI 对局',
+      });
+      return;
+    }
+
+    const queue = this.queues[mode];
+    const idx = queue.findIndex((e) => e.userId === conn.userId);
+    const entry = idx >= 0 ? queue[idx] : undefined;
+    if (!entry || !entry.botOfferSent) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'BOT_OFFER_UNAVAILABLE',
+        message: '暂未收到镜像 AI 邀请，请继续耐心等待真人匹配',
+      });
+      return;
+    }
+
+    queue.splice(idx, 1);
+    this.clearQueueOfferTimer(entry);
+    this.userQueuedMode.delete(conn.userId);
+    entry.botOfferSent = false;
+
+    const botUserId = this.allocateBotUserId();
+    const roomId = this.idFactory();
+    const baseSeed = this.seedFactory(roomId, entry.userId, botUserId);
+    const rosterRng = createSeededRng((baseSeed ^ 0x517cc1b7) >>> 0);
+    const mirror = generateMirrorBotRoster({
+      mode: entry.mode,
+      humanUserId: entry.userId,
+      humanRating: entry.rating,
+      humanParty: entry.party,
+      store: this.store,
+      rng: rosterRng,
+    });
+
+    const botEntry: QueueEntry = {
+      userId: botUserId,
+      quwanId: 'AI',
+      nickname: mirror.nickname,
+      mode: entry.mode,
+      rating: entry.rating,
+      party: mirror.party,
+      queuedAt: this.scheduler.now(),
+      isBot: true,
+      botSourceNickname: mirror.botSourceNickname,
+      botDifficulty: mirror.difficulty,
+    };
+
+    this.startActiveRoom(entry.mode, entry, botEntry, null, roomId, {
+      botSide: 'p2',
+      difficulty: mirror.difficulty,
+      sourceNickname: mirror.botSourceNickname,
+    });
+    this.broadcastQueueStatus(mode);
   }
 
   private allocateUniqueRoomCode(): string {
@@ -814,6 +1064,7 @@ export class PvpRoomManager {
     this.cancelWaitingRoom(rid);
 
     this.startActiveRoom(mode, host, guest, code, rid);
+    this.broadcastQueueStatus();
   }
 
   private cancelWaitingRoom(roomId: string): boolean {
@@ -863,6 +1114,11 @@ export class PvpRoomManager {
     p2Entry: QueueEntry,
     roomCode: string | null,
     presetRoomId?: string,
+    botConfig?: {
+      botSide: PvpSide;
+      difficulty: PvpBotDifficulty;
+      sourceNickname?: string;
+    },
   ): void {
     const nowMs = this.scheduler.now();
     const roomId = presetRoomId ?? this.idFactory();
@@ -887,6 +1143,9 @@ export class PvpRoomManager {
         nickname: p1Entry.nickname,
         rating: p1Entry.rating,
         party: p1Entry.party,
+        isBot: p1Entry.isBot,
+        botSourceNickname: p1Entry.botSourceNickname,
+        botDifficulty: p1Entry.botDifficulty,
       }),
       p2: createSideState({
         side: 'p2',
@@ -895,6 +1154,9 @@ export class PvpRoomManager {
         nickname: p2Entry.nickname,
         rating: p2Entry.rating,
         party: p2Entry.party,
+        isBot: p2Entry.isBot,
+        botSourceNickname: p2Entry.botSourceNickname,
+        botDifficulty: p2Entry.botDifficulty,
       }),
       winnerUserId: null,
       endReason: null,
@@ -905,11 +1167,23 @@ export class PvpRoomManager {
       rng: createSeededRng(seed),
       turnTimer: null,
       disconnectTimers: { p1: null, p2: null },
+      botSide: botConfig?.botSide ?? null,
+      botDifficulty: botConfig?.difficulty ?? null,
+      ...(botConfig?.sourceNickname ? { botSourceNickname: botConfig.sourceNickname } : {}),
+      botTimer: null,
+      // Physically separate AI decision RNG from battle settlement RNG
+      botRng: botConfig ? createSeededRng((seed ^ 0x9e3779b9) >>> 0) : null,
+      botConsecutiveSwitches: 0,
     };
 
     this.activeRooms.set(roomId, room);
-    this.userActiveRoom.set(p1Entry.userId, roomId);
-    this.userActiveRoom.set(p2Entry.userId, roomId);
+    // HARD ISOLATION INVARIANT: never register virtual negative bot IDs in `userActiveRoom`
+    if (!isBotUserId(p1Entry.userId)) {
+      this.userActiveRoom.set(p1Entry.userId, roomId);
+    }
+    if (!isBotUserId(p2Entry.userId)) {
+      this.userActiveRoom.set(p2Entry.userId, roomId);
+    }
 
     this.sendToUser(state.p1.userId, {
       type: 'pvp_match_found',
@@ -925,6 +1199,9 @@ export class PvpRoomManager {
     });
 
     this.scheduleTurnTimer(room);
+    if (room.botSide !== null) {
+      this.scheduleBotAction(room);
+    }
   }
 
   private onAction(
@@ -1092,8 +1369,74 @@ export class PvpRoomManager {
     this.finalizeMatch(room, room.state.endReason);
   }
 
+  private scheduleBotAction(room: ActiveRoomRecord): void {
+    this.clearBotTimer(room);
+    if (room.state.phase !== 'active' || !room.botSide || !room.botDifficulty) return;
+    if (!isActionRequired(room.state, room.botSide)) return;
+    const bot = getSide(room.state, room.botSide);
+    if (bot.pendingAction !== null) return;
+
+    const expectedTurn = room.state.turn;
+    const [minDelay, maxDelay] = this.botThinkDelayRangeMs;
+    const span = Math.max(0, maxDelay - minDelay);
+    const delayMs =
+      minDelay + (span > 0 && room.botRng ? Math.floor(room.botRng() * (span + 1)) : 0);
+
+    room.botTimer = this.scheduler.setTimeout(() => {
+      this.onBotThinkComplete(room.state.roomId, expectedTurn);
+    }, delayMs);
+  }
+
+  private onBotThinkComplete(roomId: string, expectedTurn: number): void {
+    const room = this.activeRooms.get(roomId);
+    if (
+      !room ||
+      room.state.phase !== 'active' ||
+      room.state.turn !== expectedTurn ||
+      !room.botSide ||
+      !room.botDifficulty
+    ) {
+      return;
+    }
+    room.botTimer = null;
+
+    if (!isActionRequired(room.state, room.botSide)) return;
+    const bot = getSide(room.state, room.botSide);
+    if (bot.pendingAction !== null) return;
+
+    // Build strictly sanitized public view (zero access to human pendingAction or battle RNG)
+    const publicView = buildAiPublicView(room.state, room.botSide, {
+      consecutiveSwitches: room.botConsecutiveSwitches,
+    });
+    let chosen = choosePvpAiAction(publicView, room.botDifficulty, room.botRng ?? Math.random);
+
+    const check = validatePlayerAction(
+      room.state,
+      room.botSide,
+      room.state.turn,
+      chosen.action,
+      chosen.index,
+    );
+    if (!check.ok) {
+      chosen = pickDefaultAction(room.state, room.botSide);
+    }
+
+    if (!bot.mustSwitch && chosen.action === 'switch') {
+      room.botConsecutiveSwitches += 1;
+    } else {
+      room.botConsecutiveSwitches = 0;
+    }
+
+    bot.pendingAction = chosen;
+
+    if (chosen.action === 'forfeit' || isTurnReadyToResolve(room.state)) {
+      this.resolveAndBroadcastTurn(room);
+    }
+  }
+
   private resolveAndBroadcastTurn(room: ActiveRoomRecord): void {
     this.clearTurnTimer(room);
+    this.clearBotTimer(room);
     const result = resolveBattleStep(room.state, room.rng);
     const nowMs = this.scheduler.now();
 
@@ -1125,6 +1468,8 @@ export class PvpRoomManager {
 
     if (result.ended) {
       this.finalizeMatch(room, result.endReason ?? 'ko');
+    } else if (room.botSide !== null) {
+      this.scheduleBotAction(room);
     }
   }
 
@@ -1133,6 +1478,9 @@ export class PvpRoomManager {
     const state = room.state;
     const nowMs = this.scheduler.now();
     const durationMs = Math.max(0, nowMs - state.startedAt);
+    const isBotMatch = room.botSide !== null;
+    const isFriendRoom = state.roomCode !== null;
+    const botSideState = room.botSide ? getSide(state, room.botSide) : null;
 
     let p1Before = state.p1.rating;
     let p1After = state.p1.rating;
@@ -1140,6 +1488,12 @@ export class PvpRoomManager {
     let p2Before = state.p2.rating;
     let p2After = state.p2.rating;
     let p2Delta = 0;
+    let ratingNote: PvpRatingNote | undefined = isFriendRoom
+      ? 'friend_room'
+      : state.mode === 'casual_free'
+        ? 'casual_free'
+        : undefined;
+    let dailyBotRatedUsed: number | undefined;
 
     if (this.store) {
       const saved = this.store.recordMatchAndUpdateRatings({
@@ -1152,6 +1506,9 @@ export class PvpRoomManager {
         turns: state.turn,
         durationMs,
         createdAt: new Date(nowMs).toISOString(),
+        ...(isBotMatch ? { isBot: true } : {}),
+        ...(isFriendRoom ? { isFriendRoom: true } : {}),
+        ...(botSideState ? { botNickname: botSideState.nickname, botRating: botSideState.rating } : {}),
       });
       p1Before = saved.p1Before;
       p1After = saved.p1After;
@@ -1159,6 +1516,8 @@ export class PvpRoomManager {
       p2Before = saved.p2Before;
       p2After = saved.p2After;
       p2Delta = saved.p2Delta;
+      if (saved.ratingNote) ratingNote = saved.ratingNote;
+      if (saved.dailyBotRatedUsed !== undefined) dailyBotRatedUsed = saved.dailyBotRatedUsed;
       state.p1.rating = p1After;
       state.p2.rating = p2After;
     }
@@ -1174,6 +1533,17 @@ export class PvpRoomManager {
       this.userActiveRoom.delete(state.p2.userId);
     }
 
+    const extraEndFields = {
+      ...(ratingNote ? { ratingNote } : {}),
+      ...(isBotMatch ? { isBotMatch: true } : {}),
+      ...(room.botSourceNickname ? { botSourceNickname: room.botSourceNickname } : {}),
+      ...(room.botDifficulty ? { botDifficulty: room.botDifficulty } : {}),
+      ...(isFriendRoom ? { isFriendRoom: true } : {}),
+      ...(dailyBotRatedUsed !== undefined
+        ? { dailyBotRatedUsed, dailyBotRatedLimit: PVP_BOT_DAILY_RATED_LIMIT }
+        : {}),
+    };
+
     this.sendToUser(state.p1.userId, {
       type: 'pvp_match_end',
       roomId: state.roomId,
@@ -1186,6 +1556,7 @@ export class PvpRoomManager {
       ratingBefore: p1Before,
       ratingAfter: p1After,
       ratingDelta: p1Delta,
+      ...extraEndFields,
       snapshot: snapP1,
     });
     this.sendToUser(state.p2.userId, {
@@ -1200,10 +1571,19 @@ export class PvpRoomManager {
       ratingBefore: p2Before,
       ratingAfter: p2After,
       ratingDelta: p2Delta,
+      ...extraEndFields,
       snapshot: snapP2,
     });
 
-    this.emitTelemetry('pvp_match_end', state.winnerUserId ?? state.p1.userId, {
+    if (!isBotMatch) {
+      this.broadcastQueueStatus();
+    }
+
+    const telemetryUserId =
+      state.winnerUserId !== null && !isBotUserId(state.winnerUserId)
+        ? state.winnerUserId
+        : state.p1.userId;
+    this.emitTelemetry('pvp_match_end', telemetryUserId, {
       roomId: state.roomId,
       mode: state.mode,
       season: state.season,
@@ -1211,6 +1591,8 @@ export class PvpRoomManager {
       turns: state.turn,
       durationMs,
       winnerUserId: state.winnerUserId,
+      ...(isBotMatch ? { isBotMatch: true, botDifficulty: room.botDifficulty } : {}),
+      ...(isFriendRoom ? { isFriendRoom: true } : {}),
     });
   }
 
@@ -1227,6 +1609,13 @@ export class PvpRoomManager {
     }
   }
 
+  private clearBotTimer(room: ActiveRoomRecord): void {
+    if (room.botTimer !== null) {
+      this.scheduler.clearTimeout(room.botTimer);
+      room.botTimer = null;
+    }
+  }
+
   private clearDisconnectTimer(room: ActiveRoomRecord, side: PvpSide): void {
     const h = room.disconnectTimers[side];
     if (h !== null) {
@@ -1237,6 +1626,7 @@ export class PvpRoomManager {
 
   private clearRoomTimers(room: ActiveRoomRecord): void {
     this.clearTurnTimer(room);
+    this.clearBotTimer(room);
     this.clearDisconnectTimer(room, 'p1');
     this.clearDisconnectTimer(room, 'p2');
   }

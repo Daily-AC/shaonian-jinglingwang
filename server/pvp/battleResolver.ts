@@ -11,6 +11,7 @@ import type {
   PvpActionKind,
   PvpActiveSlotState,
   PvpBattleSnapshot,
+  PvpBotDifficulty,
   PvpMatchEndReason,
   PvpMode,
   PvpPetSnapshot,
@@ -58,6 +59,9 @@ export interface PvpSideState {
   active: PvpActiveSlotState;
   mustSwitch: boolean;
   pendingAction: SubmittedAction | null;
+  isBot?: boolean;
+  botSourceNickname?: string;
+  botDifficulty?: PvpBotDifficulty;
 }
 
 export interface PvpBattleState {
@@ -150,6 +154,9 @@ export function createSideState(params: {
   nickname: string;
   rating: number;
   party: readonly SpriteInstance[];
+  isBot?: boolean;
+  botSourceNickname?: string;
+  botDifficulty?: PvpBotDifficulty;
 }): PvpSideState {
   const cloned = params.party.map((pet) => {
     const c = cloneSpriteDeep(pet);
@@ -181,6 +188,9 @@ export function createSideState(params: {
     },
     mustSwitch: false,
     pendingAction: null,
+    ...(params.isBot ? { isBot: true } : {}),
+    ...(params.botSourceNickname ? { botSourceNickname: params.botSourceNickname } : {}),
+    ...(params.botDifficulty ? { botDifficulty: params.botDifficulty } : {}),
   };
 }
 
@@ -434,6 +444,9 @@ function buildPlayerSnapshot(s: PvpSideState): PvpPlayerSnapshot {
       lastTakenCategory: s.active.lastTakenCategory,
     },
     party: s.party.map((pet, idx) => buildPublicPetSnapshot(pet, s.statuses[idx] ?? 'none')),
+    ...(s.isBot ? { isBot: true } : {}),
+    ...(s.botSourceNickname ? { botSourceNickname: s.botSourceNickname } : {}),
+    ...(s.botDifficulty ? { botDifficulty: s.botDifficulty } : {}),
   };
 }
 
@@ -445,6 +458,7 @@ export function buildBattleSnapshot(
 ): PvpBattleSnapshot {
   const self = getSide(state, viewerSide);
   const opp = getSide(state, getOpponentSide(viewerSide));
+  const botSideState = state.p1.isBot ? state.p1 : state.p2.isBot ? state.p2 : null;
   return {
     roomId: state.roomId,
     roomCode: state.roomCode,
@@ -466,6 +480,11 @@ export function buildBattleSnapshot(
     opponentDisconnectedUntil: opp.connected ? null : opp.disconnectedUntil,
     winnerUserId: state.winnerUserId,
     endReason: state.endReason,
+    ...(botSideState ? { isBotMatch: true } : {}),
+    ...(botSideState?.botSourceNickname
+      ? { botSourceNickname: botSideState.botSourceNickname }
+      : {}),
+    ...(botSideState?.botDifficulty ? { botDifficulty: botSideState.botDifficulty } : {}),
   };
 }
 

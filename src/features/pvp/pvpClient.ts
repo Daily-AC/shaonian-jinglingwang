@@ -5,11 +5,13 @@ import type { SpriteInstance } from '../../data/types.ts';
 import type {
   PvpActionKind,
   PvpBattleSnapshot,
+  PvpBotDifficulty,
   PvpClientWsMessage,
   PvpFairBuildEntry,
   PvpMatchEndReason,
   PvpMatchRecord,
   PvpMode,
+  PvpRatingNote,
   PvpRatingRecord,
   PvpRosterValidationIssue,
   PvpServerWsMessage,
@@ -58,6 +60,25 @@ export interface PvpMatchEndSummary {
   ratingBefore: number;
   ratingAfter: number;
   ratingDelta: number;
+  ratingNote?: PvpRatingNote;
+  isBotMatch?: boolean;
+  botSourceNickname?: string;
+  botDifficulty?: PvpBotDifficulty;
+  isFriendRoom?: boolean;
+  dailyBotRatedUsed?: number;
+  dailyBotRatedLimit?: number;
+}
+
+export interface PvpBotOfferState {
+  mode: PvpMode;
+  waitedMs: number;
+  dailyRatedRemaining: number;
+  dailyRatedLimit: number;
+  ratingCap: number;
+  isAboveRatingCap: boolean;
+  ratedEligible: boolean;
+  difficulty: PvpBotDifficulty;
+  hintText: string;
 }
 
 export interface PvpCreatedRoomInfo {
@@ -74,7 +95,9 @@ export interface PvpClientState {
   recoverableRoomId: string | null;
   queuedMode: PvpMode | null;
   queueSize: number;
+  activeMatchCount: number;
   queuedAt: number | null;
+  botOffer: PvpBotOfferState | null;
   createdRoom: PvpCreatedRoomInfo | null;
   snapshot: PvpBattleSnapshot | null;
   lastTurnResolution: PvpTurnResolution | null;
@@ -127,6 +150,9 @@ const MAX_LOG_ITEMS = 120;
 
 const PVP_SERVER_MSG_TYPES: ReadonlySet<string> = new Set([
   'pvp_queued',
+  'pvp_queue_status',
+  'pvp_bot_offer',
+  'pvp_bot_offer_revoked',
   'pvp_queue_left',
   'pvp_room_created',
   'pvp_match_found',
@@ -316,7 +342,9 @@ function createInitialState(): PvpClientState {
     recoverableRoomId: null,
     queuedMode: null,
     queueSize: 0,
+    activeMatchCount: 0,
     queuedAt: null,
+    botOffer: null,
     createdRoom: null,
     snapshot: null,
     lastTurnResolution: null,
@@ -369,7 +397,7 @@ export class PvpClientController {
     if (prev === status) return;
     // The server drops queues and waiting rooms on disconnect, but keeps live matches.
     this.update(status === 'disconnected' ? {
-      connectionStatus: status, pendingLobby: null, queuedMode: null, queuedAt: null, queueSize: 0, createdRoom: null,
+      connectionStatus: status, pendingLobby: null, queuedMode: null, queuedAt: null, queueSize: 0, activeMatchCount: 0, botOffer: null, createdRoom: null,
     } : { connectionStatus: status });
 
     if (status === 'disconnected' && this.state.snapshot?.phase === 'active') {
@@ -398,7 +426,9 @@ export class PvpClientController {
       recoverableRoomId: null,
       queuedMode: null,
       queueSize: 0,
+      activeMatchCount: 0,
       queuedAt: null,
+      botOffer: null,
       createdRoom: null,
       snapshot: null,
       lastTurnResolution: null,
@@ -447,8 +477,20 @@ export class PvpClientController {
 
   leaveQueue(): boolean {
     const ok = this.send({ type: 'pvp_queue_leave' });
-    this.update({ pendingLobby: null, queuedMode: null, queueSize: 0, queuedAt: null });
+    this.update({ pendingLobby: null, queuedMode: null, queueSize: 0, activeMatchCount: 0, queuedAt: null, botOffer: null });
     return ok;
+  }
+
+  acceptBotOffer(): boolean {
+    if (!this.state.queuedMode || !this.state.botOffer) return false;
+    this.clearError();
+    return this.send({ type: 'pvp_accept_bot_offer' });
+  }
+
+  declineBotOffer(): boolean {
+    if (!this.state.queuedMode || !this.state.botOffer) return false;
+    this.update({ botOffer: null });
+    return this.send({ type: 'pvp_decline_bot_offer' });
   }
 
   createRoom(params: {
@@ -545,11 +587,46 @@ export class PvpClientController {
           recoverableRoomId: null,
           queuedMode: msg.mode,
           queueSize: msg.queueSize,
+          activeMatchCount: msg.activeMatchCount ?? 0,
           queuedAt: msg.queuedAt,
+          botOffer: null,
           createdRoom: null,
           errorMessage: null,
           validationIssues: [],
         });
+        return;
+
+      case 'pvp_queue_status':
+        if (this.state.queuedMode === msg.mode) {
+          this.update({
+            queueSize: msg.queueSize,
+            activeMatchCount: msg.activeMatchCount,
+          });
+        }
+        return;
+
+      case 'pvp_bot_offer':
+        if (this.state.queuedMode === msg.mode) {
+          this.update({
+            botOffer: {
+              mode: msg.mode,
+              waitedMs: msg.waitedMs,
+              dailyRatedRemaining: msg.dailyRatedRemaining,
+              dailyRatedLimit: msg.dailyRatedLimit,
+              ratingCap: msg.ratingCap,
+              isAboveRatingCap: msg.isAboveRatingCap,
+              ratedEligible: msg.ratedEligible,
+              difficulty: msg.difficulty,
+              hintText: msg.hintText,
+            },
+          });
+        }
+        return;
+
+      case 'pvp_bot_offer_revoked':
+        if (this.state.botOffer !== null) {
+          this.update({ botOffer: null });
+        }
         return;
 
       case 'pvp_queue_left':
@@ -558,7 +635,9 @@ export class PvpClientController {
           recoverableRoomId: null,
           queuedMode: null,
           queueSize: 0,
+          activeMatchCount: 0,
           queuedAt: null,
+          botOffer: null,
           createdRoom: null,
         });
         return;
@@ -569,7 +648,9 @@ export class PvpClientController {
           recoverableRoomId: null,
           queuedMode: null,
           queueSize: 0,
+          activeMatchCount: 0,
           queuedAt: null,
+          botOffer: null,
           createdRoom: {
             roomId: msg.roomId,
             roomCode: msg.roomCode,
@@ -590,7 +671,9 @@ export class PvpClientController {
           recoverableRoomId: null,
           queuedMode: null,
           queueSize: 0,
+          activeMatchCount: 0,
           queuedAt: null,
+          botOffer: null,
           createdRoom: null,
           snapshot: snap,
           lastTurnResolution: null,
@@ -622,6 +705,8 @@ export class PvpClientController {
           queuedMode: null,
           queuedAt: null,
           queueSize: 0,
+          activeMatchCount: 0,
+          botOffer: null,
           errorMessage: null,
           validationIssues: [],
           createdRoom: null,
@@ -726,6 +811,13 @@ export class PvpClientController {
           ratingBefore: msg.ratingBefore,
           ratingAfter: msg.ratingAfter,
           ratingDelta: msg.ratingDelta,
+          ...(msg.ratingNote ? { ratingNote: msg.ratingNote } : {}),
+          ...(msg.isBotMatch ? { isBotMatch: true } : {}),
+          ...(msg.botSourceNickname ? { botSourceNickname: msg.botSourceNickname } : {}),
+          ...(msg.botDifficulty ? { botDifficulty: msg.botDifficulty } : {}),
+          ...(msg.isFriendRoom ? { isFriendRoom: true } : {}),
+          ...(msg.dailyBotRatedUsed !== undefined ? { dailyBotRatedUsed: msg.dailyBotRatedUsed } : {}),
+          ...(msg.dailyBotRatedLimit !== undefined ? { dailyBotRatedLimit: msg.dailyBotRatedLimit } : {}),
         };
         this.update({
           snapshot: msg.snapshot,
