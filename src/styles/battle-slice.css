@@ -494,10 +494,21 @@
   padding: 0 8px;
 }
 
+.battle-hd-skill-slot--disabled {
+  cursor: not-allowed;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .battle-hd-skill-card {
   height: 96px;
   padding: 7px 11px 7px 10px;
   border-radius: 7px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   box-shadow:
     inset 0 0 0 1.8px rgba(255, 250, 224, 0.54),
     inset 0 2px 0 rgba(255, 255, 250, 0.4),
@@ -513,6 +524,7 @@
     inset 0 0 0 1.5px rgba(214, 211, 209, 0.2),
     0 3px 0 #181615;
   cursor: not-allowed;
+  pointer-events: none;
 }
 
 .battle-hd-skill-left {

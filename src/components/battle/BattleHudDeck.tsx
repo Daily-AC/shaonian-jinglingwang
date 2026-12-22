@@ -16,6 +16,7 @@ import { audio } from '../../engine/audio.ts';
 import { getDecodedImage, rememberDecodedImage } from '../../engine/assetCache.ts';
 import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, isSpriteShiny, MAX_LEVEL } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
+import { useSkillLongPressTooltip } from '../../utils/useSkillLongPressTooltip.ts';
 import { GhibliEmptySlot, ItemSpriteIcon, UI_ICONS, UiIcon } from '../FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon, WeatherBadge } from '../Icons.tsx';
 import type {
@@ -558,6 +559,19 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
   resolveSpriteVisual,
   spriteLabel,
 }) => {
+  const skillTip = useSkillLongPressTooltip<string>({
+    onHoverEnter: () => {
+      audio.playSfx('uiHover');
+    },
+    onLongPressOpen: () => {
+      audio.playSfx('uiHover');
+    },
+    onActiveKeyChange: (next) => {
+      setHoveredSkillId(next);
+    },
+    resetDeps: [phase, dockMode, activePlayer.uid, pIdx],
+  });
+
   return (
     <div className="battle-hd-deck">
       {/* Cedar-Wood & Burnished-Gold Illustrated Deck Frame */}
@@ -638,7 +652,12 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
               const powerText = sk.power > 0 ? String(sk.power) : sk.halfHp ? '半血' : sk.fixedDamage ? String(sk.fixedDamage) : '-';
 
               return (
-                <div key={sid} style={{ position: 'relative', minWidth: 0 }}>
+                <div
+                  key={sid}
+                  className={disabled ? 'battle-hd-skill-slot--disabled' : undefined}
+                  style={{ position: 'relative', minWidth: 0 }}
+                  {...skillTip.getWrapProps(sid)}
+                >
                   {eff && (eff.mult >= 2 || (eff.mult > 0 && eff.mult < 1) || eff.mult === 0) && (
                     <SkillEffShield mult={eff.mult} />
                   )}
@@ -646,14 +665,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     type="button"
                     className={`skill-card-v2 battle-hd-skill-card${disabled ? ' is-disabled' : ''}`}
                     disabled={disabled}
-                    onMouseEnter={() => {
-                      setHoveredSkillId(sid);
-                      audio.playSfx('uiHover');
-                    }}
-                    onMouseLeave={() => setHoveredSkillId((c) => (c === sid ? null : c))}
-                    onFocus={() => setHoveredSkillId(sid)}
-                    onBlur={() => setHoveredSkillId((c) => (c === sid ? null : c))}
-                    onClick={() => onUseSkill(sid)}
+                    {...skillTip.getButtonProps(sid, () => onUseSkill(sid))}
                     style={{
                       width: '100%',
                       height: 96,
