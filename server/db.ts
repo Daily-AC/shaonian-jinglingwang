@@ -1465,70 +1465,92 @@ export class AppDatabase {
 
     // Idempotent online migration: widen feedback_items.category CHECK to allow 'archaeology'
     const fbSchemaRow = this.db
-      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'feedback_items'")
+      .prepare("SELECT sql FROM main.sqlite_master WHERE type = 'table' AND name = 'feedback_items'")
       .get() as { sql?: string } | undefined;
     const fbSchemaSql = fbSchemaRow?.sql ?? '';
     if (fbSchemaSql && /CHECK\s*\(/i.test(fbSchemaSql) && !fbSchemaSql.includes("'archaeology'")) {
-      this.db.exec('BEGIN IMMEDIATE');
+      const fkRow = this.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys?: number } | undefined;
+      const restoreForeignKeys = Number(fkRow?.foreign_keys ?? 1) !== 0;
+      if (restoreForeignKeys) {
+        this.db.exec('PRAGMA foreign_keys = OFF');
+      }
       try {
-        let prevSeq = 0;
-        const hasSeqTable = this.db
-          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'")
-          .get();
-        if (hasSeqTable) {
-          const seqRow = this.db
-            .prepare("SELECT seq FROM sqlite_sequence WHERE name = 'feedback_items'")
-            .get() as { seq?: number } | undefined;
-          prevSeq = Number(seqRow?.seq ?? 0);
-        }
-        this.db.exec(`
-          CREATE TABLE feedback_items_migrated (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TEXT NOT NULL,
-            user_id INTEGER,
-            quwan_id TEXT,
-            nickname TEXT,
-            category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise', 'archaeology')),
-            message TEXT NOT NULL,
-            map_id TEXT,
-            tutorial_step INTEGER,
-            viewport TEXT,
-            user_agent TEXT,
-            recent_errors TEXT,
-            attachments_json TEXT NOT NULL DEFAULT '[]',
-            status TEXT NOT NULL DEFAULT 'open',
-            closed_at TEXT,
-            resolution_note TEXT
-          );
-          INSERT INTO feedback_items_migrated (
-            id, created_at, user_id, quwan_id, nickname, category, message,
-            map_id, tutorial_step, viewport, user_agent, recent_errors,
-            attachments_json, status, closed_at, resolution_note
-          )
-          SELECT
-            id, COALESCE(created_at, ''), user_id, quwan_id, nickname, category, message,
-            map_id, tutorial_step, viewport, user_agent, recent_errors,
-            COALESCE(attachments_json, '[]'), COALESCE(status, 'open'), closed_at, resolution_note
-          FROM feedback_items;
-          DROP TABLE feedback_items;
-          ALTER TABLE feedback_items_migrated RENAME TO feedback_items;
-          CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback_items(created_at DESC);
-          CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback_items(status, created_at DESC);
-        `);
-        if (prevSeq > 0) {
-          const seqAfter = this.db
-            .prepare("SELECT seq FROM sqlite_sequence WHERE name = 'feedback_items'")
-            .get() as { seq?: number } | undefined;
-          if (!seqAfter) {
-            this.db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('feedback_items', ?)").run(prevSeq);
-          } else if (Number(seqAfter.seq ?? 0) < prevSeq) {
-            this.db.prepare("UPDATE sqlite_sequence SET seq = ? WHERE name = 'feedback_items'").run(prevSeq);
+        this.db.exec('BEGIN IMMEDIATE');
+        try {
+          let prevSeq = 0;
+          const hasSeqTable = this.db
+            .prepare("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'")
+            .get();
+          if (hasSeqTable) {
+            const seqRow = this.db
+              .prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'")
+              .get() as { seq?: number } | undefined;
+            prevSeq = Number(seqRow?.seq ?? 0);
           }
+          this.db.exec(`
+            DROP TABLE IF EXISTS main.feedback_items_migrated;
+            CREATE TABLE main.feedback_items_migrated (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              created_at TEXT NOT NULL,
+              user_id INTEGER,
+              quwan_id TEXT,
+              nickname TEXT,
+              category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise', 'archaeology')),
+              message TEXT NOT NULL,
+              map_id TEXT,
+              tutorial_step INTEGER,
+              viewport TEXT,
+              user_agent TEXT,
+              recent_errors TEXT,
+              attachments_json TEXT NOT NULL DEFAULT '[]',
+              status TEXT NOT NULL DEFAULT 'open',
+              closed_at TEXT,
+              resolution_note TEXT
+            );
+            INSERT INTO main.feedback_items_migrated (
+              id, created_at, user_id, quwan_id, nickname, category, message,
+              map_id, tutorial_step, viewport, user_agent, recent_errors,
+              attachments_json, status, closed_at, resolution_note
+            )
+            SELECT
+              id, COALESCE(created_at, ''), user_id, quwan_id, nickname, category, message,
+              map_id, tutorial_step, viewport, user_agent, recent_errors,
+              COALESCE(attachments_json, '[]'), COALESCE(status, 'open'), closed_at, resolution_note
+            FROM main.feedback_items;
+            DROP TABLE main.feedback_items;
+            ALTER TABLE main.feedback_items_migrated RENAME TO feedback_items;
+            CREATE INDEX IF NOT EXISTS main.idx_feedback_created_at ON feedback_items(created_at DESC);
+            CREATE INDEX IF NOT EXISTS main.idx_feedback_status ON feedback_items(status, created_at DESC);
+          `);
+          if (prevSeq > 0) {
+            const seqAfter = this.db
+              .prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'")
+              .get() as { seq?: number } | undefined;
+            if (!seqAfter) {
+              this.db.prepare("INSERT INTO main.sqlite_sequence (name, seq) VALUES ('feedback_items', ?)").run(prevSeq);
+            } else if (Number(seqAfter.seq ?? 0) < prevSeq) {
+              this.db.prepare("UPDATE main.sqlite_sequence SET seq = ? WHERE name = 'feedback_items'").run(prevSeq);
+            }
+          }
+          const fkViolations = this.db.prepare('PRAGMA main.foreign_key_check').all();
+          if (fkViolations.length > 0) {
+            throw new Error(
+              `feedback_items migration foreign_key_check failed: ${JSON.stringify(fkViolations.slice(0, 5))}`,
+            );
+          }
+          this.db.exec('COMMIT');
+        } catch (err) {
+          try {
+            this.db.exec('ROLLBACK');
+          } catch {
+            // ignore rollback error if transaction already aborted
+          }
+          throw err;
         }
-        this.db.exec('COMMIT');
-      } catch (err) {
-        this.db.exec('ROLLBACK');
-        throw err;
+      } finally {
+        if (restoreForeignKeys) {
+          this.db.exec('PRAGMA foreign_keys = ON');
+        }
       }
     }
 

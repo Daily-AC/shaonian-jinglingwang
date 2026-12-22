@@ -831,7 +831,7 @@ function renderMarkdown(r) {
     lines.push('_（无新增反馈）_');
   } else {
     const catBreakdown = Object.entries(r.counts.feedbackByCategory || {})
-      .map(([k, v]) => `${formatFeedbackCategory(k)} ×${v}`)
+      .map(([k, v]) => `${escMd(formatFeedbackCategory(k))} ×${v}`)
       .join(' · ');
     if (catBreakdown) {
       lines.push(`- 分类汇总：${catBreakdown}`);

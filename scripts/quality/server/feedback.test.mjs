@@ -324,3 +324,158 @@ test('existing databases with legacy 4-category feedback_items CHECK constraint 
     db2.close();
   }
 });
+
+const legacyFeedbackTableSql = `
+  CREATE TABLE feedback_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    user_id INTEGER,
+    quwan_id TEXT,
+    nickname TEXT,
+    category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise')),
+    message TEXT NOT NULL,
+    map_id TEXT,
+    tutorial_step INTEGER,
+    viewport TEXT,
+    user_agent TEXT,
+    recent_errors TEXT,
+    attachments_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'open',
+    closed_at TEXT,
+    resolution_note TEXT
+  );
+`;
+
+test('legacy feedback_items migration preserves main.sqlite_sequence high-water mark after tail deletions and stays idempotent', (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'snjlw-arch-mig-tail-'));
+  const dbPath = join(dir, 'legacy-tail-delete.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const raw = new DatabaseSync(dbPath);
+  raw.exec(`
+    ${legacyFeedbackTableSql}
+    INSERT INTO feedback_items (id, created_at, quwan_id, nickname, category, message, status)
+    VALUES
+      (25, '2026-12-19T00:00:00Z', '70000025', '老玩家A', 'bug', '保留的历史反馈', 'open'),
+      (50, '2026-12-20T00:00:00Z', '70000050', '老玩家B', 'suggestion', '被删除的尾部反馈', 'closed');
+    DELETE FROM feedback_items WHERE id > 25;
+  `);
+  const preSeq = raw.prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'").get();
+  assert.equal(preSeq.seq, 50);
+  raw.close();
+
+  const db1 = new AppDatabase(dbPath);
+  try {
+    assert.equal(db1.getRawDb().prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+    assert.deepEqual(db1.getRawDb().prepare('PRAGMA main.foreign_key_check').all(), []);
+    const postSeq = db1.getRawDb().prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'").get();
+    assert.equal(postSeq.seq, 50);
+
+    const inserted = db1.insertFeedback({
+      category: 'archaeology',
+      message: '原版木目子技能表截图',
+      quwanId: '70000051',
+      nickname: '考据玩家',
+    });
+    assert.equal(inserted.id, 51);
+    assert.equal(db1.getFeedbackById(25).message, '保留的历史反馈');
+    assert.equal(db1.getFeedbackById(51).category, 'archaeology');
+  } finally {
+    db1.close();
+  }
+
+  // Repeated AppDatabase initialization remains idempotent and monotonic
+  for (const expectedId of [52, 53]) {
+    const reopened = new AppDatabase(dbPath);
+    try {
+      assert.equal(reopened.getRawDb().prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+      const seqBefore = reopened.getRawDb()
+        .prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'")
+        .get();
+      assert.equal(seqBefore.seq, expectedId - 1);
+      const next = reopened.insertFeedback({
+        category: 'archaeology',
+        message: `二次初始化后的投稿 #${expectedId}`,
+      });
+      assert.equal(next.id, expectedId);
+    } finally {
+      reopened.close();
+    }
+  }
+});
+
+test('legacy feedback_items migration preserves high-water mark on an emptied table and handles explicit foreign keys safely', (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'snjlw-arch-mig-empty-'));
+  const emptyDbPath = join(dir, 'legacy-empty.sqlite');
+  const fkDbPath = join(dir, 'legacy-fk.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const rawEmpty = new DatabaseSync(emptyDbPath);
+  rawEmpty.exec(`
+    ${legacyFeedbackTableSql}
+    INSERT INTO feedback_items (id, created_at, category, message, status)
+    VALUES (99, '2026-12-20T00:00:00Z', 'praise', '曾存在的第 99 条反馈', 'closed');
+    DELETE FROM feedback_items;
+  `);
+  assert.equal(rawEmpty.prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'").get().seq, 99);
+  rawEmpty.close();
+
+  const dbEmpty1 = new AppDatabase(emptyDbPath);
+  try {
+    assert.equal(dbEmpty1.listFeedback(10).length, 0);
+    assert.equal(
+      dbEmpty1.getRawDb().prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'").get().seq,
+      99,
+    );
+  } finally {
+    dbEmpty1.close();
+  }
+
+  // Second init before any insert still preserves seq = 99, then next insert must get id = 100
+  const dbEmpty2 = new AppDatabase(emptyDbPath);
+  try {
+    assert.equal(
+      dbEmpty2.getRawDb().prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'").get().seq,
+      99,
+    );
+    const inserted = dbEmpty2.insertFeedback({
+      category: 'archaeology',
+      message: '清空旧表后的首条考古投稿',
+    });
+    assert.equal(inserted.id, 100);
+    assert.equal(dbEmpty2.getFeedbackById(100).category, 'archaeology');
+  } finally {
+    dbEmpty2.close();
+  }
+
+  // Explicit child FK referencing feedback_items(id) survives table rebuild and stays enforced afterwards
+  const rawFk = new DatabaseSync(fkDbPath);
+  rawFk.exec(`
+    PRAGMA foreign_keys = ON;
+    ${legacyFeedbackTableSql}
+    CREATE TABLE feedback_ext_ref (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      feedback_id INTEGER NOT NULL REFERENCES feedback_items(id)
+    );
+    INSERT INTO feedback_items (id, created_at, category, message, status)
+    VALUES (10, '2026-12-20T00:00:00Z', 'bug', '带外键引用的历史反馈', 'open');
+    INSERT INTO feedback_ext_ref (feedback_id) VALUES (10);
+  `);
+  rawFk.close();
+
+  const dbFk = new AppDatabase(fkDbPath);
+  try {
+    const raw = dbFk.getRawDb();
+    assert.equal(raw.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+    assert.deepEqual(raw.prepare('PRAGMA main.foreign_key_check').all(), []);
+    assert.equal(raw.prepare('SELECT feedback_id FROM feedback_ext_ref').get().feedback_id, 10);
+    assert.throws(
+      () => raw.prepare('INSERT INTO feedback_ext_ref (feedback_id) VALUES (?)').run(999),
+      /FOREIGN KEY constraint failed/,
+    );
+    const inserted = dbFk.insertFeedback({ category: 'archaeology', message: '外键库迁移后投稿' });
+    assert.equal(inserted.id, 11);
+  } finally {
+    dbFk.close();
+  }
+});
