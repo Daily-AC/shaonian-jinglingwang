@@ -3,10 +3,13 @@ import { PLAYABLE_SPECIES as ALL_SPECIES, SPECIES } from '../../data/sprites.ts'
 import { SKILLS } from '../../data/skills.ts';
 import type { BattleStatKey, NatureDef, StatKey } from '../../data/types.ts';
 import type {
+  PvpBotDifficulty,
   PvpMatchEndReason,
   PvpMode,
+  PvpRatingNote,
   PvpShieldSnapshot,
 } from '../../../shared/protocol.ts';
+import { PVP_BOT_DAILY_RATED_LIMIT, PVP_BOT_RATING_CAP } from '../../../shared/protocol.ts';
 
 export const PVP_STAT_META: ReadonlyArray<{
   key: StatKey;
@@ -98,6 +101,53 @@ export function formatEndReason(reason: PvpMatchEndReason, isWinner: boolean, is
       return '本场对战已取消。';
     default:
       return '本场对战已结束。';
+  }
+}
+
+export function formatBotDifficultyLabel(difficulty?: PvpBotDifficulty): string {
+  switch (difficulty) {
+    case 'novice':
+      return '新手陪练';
+    case 'veteran':
+      return '高阶镜像';
+    case 'standard':
+    default:
+      return '常规镜像';
+  }
+}
+
+export function stripBotPrefix(nickname: string): string {
+  return nickname.replace(/^【镜像AI】\s*/, '').trim() || '联盟守门员';
+}
+
+export function formatMatchRatingNote(info: {
+  mode: PvpMode;
+  ratingNote?: PvpRatingNote;
+  isFriendRoom?: boolean;
+  isBotMatch?: boolean;
+  dailyBotRatedUsed?: number;
+  dailyBotRatedLimit?: number;
+}): string | null {
+  if (info.isFriendRoom || info.ratingNote === 'friend_room') {
+    return '好友约战不计排位分';
+  }
+  if (info.mode === 'casual_free') {
+    return null;
+  }
+  switch (info.ratingNote) {
+    case 'bot_cap_1300':
+      return `已达 ${PVP_BOT_RATING_CAP} 冲榜段位，AI 对局仅作练习不计排位分`;
+    case 'bot_daily_limit': {
+      const limit = info.dailyBotRatedLimit ?? PVP_BOT_DAILY_RATED_LIMIT;
+      return `今日 AI 计分场次已用完（${limit}/${limit}），本局仅作练习`;
+    }
+    case 'bot_half': {
+      const used = info.dailyBotRatedUsed ?? 1;
+      const limit = info.dailyBotRatedLimit ?? PVP_BOT_DAILY_RATED_LIMIT;
+      return `镜像 AI 折半计分 · 今日已计 ${used}/${limit} 场（${PVP_BOT_RATING_CAP} 分封顶）`;
+    }
+    default:
+      return null;
   }
 }
 

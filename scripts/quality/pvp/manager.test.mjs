@@ -109,7 +109,7 @@ test('matchmaking separates tracks and accepts a single action per side before a
   const b = player(2);
   const c = player(3);
   assert.equal(manager.getSnapshotForUser(1), null);
-  assert.deepEqual(a.send(queue()), { type: 'pvp_queued', mode: 'ranked_fair', queueSize: 1, queuedAt: 1000 });
+  assert.deepEqual(a.send(queue()), { type: 'pvp_queued', mode: 'ranked_fair', queueSize: 1, activeMatchCount: 0, queuedAt: 1000 });
   assert.equal(a.send(queue({ ...ranked, nickname: '  灯火  ' })).queueSize, 1);
   assert.equal(b.send(queue(casual)).mode, 'casual_free');
   assert.deepEqual(manager.getStats(), { ...fresh, queuedCasualFree: 1, queuedRankedFair: 1 });

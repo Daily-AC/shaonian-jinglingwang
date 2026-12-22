@@ -1299,9 +1299,22 @@ export type PvpMatchEndReason =
 
 export const PVP_TURN_TIMEOUT_MS = 20_000;
 export const PVP_RECONNECT_GRACE_MS = 30_000;
+export const PVP_BOT_OFFER_DELAY_MS = 40_000;
+export const PVP_BOT_RATING_CAP = 1300;
+export const PVP_BOT_DAILY_RATED_LIMIT = 3;
 export const PVP_MAX_IV = 31;
 export const PVP_MAX_EV_SINGLE = 255;
 export const PVP_MAX_EV_TOTAL = 510;
+
+export type PvpBotDifficulty = 'novice' | 'standard' | 'veteran';
+
+export type PvpRatingNote =
+  | 'normal'
+  | 'casual_free'
+  | 'friend_room'
+  | 'bot_half'
+  | 'bot_cap_1300'
+  | 'bot_daily_limit';
 
 /** Fair-build entry for `ranked_fair` (Lv.100, IV 31, EV each 0..255 & total <= 510). */
 export interface PvpFairBuildEntry {
@@ -1385,6 +1398,9 @@ export interface PvpPlayerSnapshot {
   submittedAction: boolean;
   active: PvpActiveSlotState;
   party: PvpPetSnapshot[];
+  isBot?: boolean;
+  botSourceNickname?: string;
+  botDifficulty?: PvpBotDifficulty;
 }
 
 export interface PvpBattleSnapshot {
@@ -1406,6 +1422,9 @@ export interface PvpBattleSnapshot {
   opponentDisconnectedUntil?: number | null;
   winnerUserId?: number | null;
   endReason?: PvpMatchEndReason | null;
+  isBotMatch?: boolean;
+  botSourceNickname?: string;
+  botDifficulty?: PvpBotDifficulty;
 }
 
 export type PvpTurnEventKind =
@@ -1453,6 +1472,12 @@ export type PvpClientWsMessage =
       type: 'pvp_queue_leave';
     }
   | {
+      type: 'pvp_accept_bot_offer';
+    }
+  | {
+      type: 'pvp_decline_bot_offer';
+    }
+  | {
       type: 'pvp_room_create';
       mode: PvpMode;
       party?: SpriteInstance[];
@@ -1489,7 +1514,30 @@ export type PvpServerWsMessage =
       type: 'pvp_queued';
       mode: PvpMode;
       queueSize: number;
+      activeMatchCount?: number;
       queuedAt: number;
+    }
+  | {
+      type: 'pvp_queue_status';
+      mode: PvpMode;
+      queueSize: number;
+      activeMatchCount: number;
+    }
+  | {
+      type: 'pvp_bot_offer';
+      mode: PvpMode;
+      waitedMs: number;
+      dailyRatedRemaining: number;
+      dailyRatedLimit: number;
+      ratingCap: number;
+      isAboveRatingCap: boolean;
+      ratedEligible: boolean;
+      difficulty: PvpBotDifficulty;
+      hintText: string;
+    }
+  | {
+      type: 'pvp_bot_offer_revoked';
+      reason: 'matched_human' | 'user_declined' | 'queue_left';
     }
   | {
       type: 'pvp_queue_left';
@@ -1546,6 +1594,13 @@ export type PvpServerWsMessage =
       ratingBefore: number;
       ratingAfter: number;
       ratingDelta: number;
+      ratingNote?: PvpRatingNote;
+      isBotMatch?: boolean;
+      botSourceNickname?: string;
+      botDifficulty?: PvpBotDifficulty;
+      isFriendRoom?: boolean;
+      dailyBotRatedUsed?: number;
+      dailyBotRatedLimit?: number;
       snapshot: PvpBattleSnapshot;
     }
   | {
@@ -1568,6 +1623,9 @@ export interface PvpMatchRecord {
   turns: number;
   durationMs: number;
   createdAt: string;
+  isBot?: boolean;
+  isFriendRoom?: boolean;
+  botNickname?: string;
 }
 
 export interface PvpRatingRecord {

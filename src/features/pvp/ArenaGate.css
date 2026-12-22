@@ -104,6 +104,55 @@
   box-shadow: 0 4px 10px #3f231762;
 }
 [data-modal="pvp"] .gate-error { background: #842b16; font-size: 17px; }
+.gate-bot-offer {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 250, 232, 0.96) 0%, rgba(248, 232, 194, 0.96) 100%);
+  border: 2.5px solid #c5842a;
+  box-shadow: 0 8px 20px rgba(40, 20, 8, 0.42);
+  color: #3d1e0a;
+}
+.gate-bot-offer-text {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  text-align: center;
+}
+.gate-bot-offer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+[data-scene="pvp"] .gate-bot-offer-accept,
+[data-scene="pvp"] .gate-bot-offer-wait {
+  border-radius: 999px;
+  padding: 7px 18px;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+[data-scene="pvp"] .gate-bot-offer-accept {
+  background: linear-gradient(180deg, #ffe27a 0%, #ef9c23 100%);
+  border: 2px solid #8c450d;
+  color: #3a1904;
+  box-shadow: 0 2px 0 #703307;
+}
+[data-scene="pvp"] .gate-bot-offer-wait {
+  background: #17345f;
+  border: 2px solid #8ac5ff;
+  color: #f3f8ff;
+  box-shadow: 0 2px 0 #0d1f3a;
+}
 .gate-join { display: grid; gap: 10px; padding-top: 18px; border-top: 2px solid #e0ac65; }
 .gate-join input, .gate-code {
   text-align: center;
@@ -120,7 +169,7 @@
 .gate-join input::placeholder { font-size: 19px; letter-spacing: 0; }
 [data-modal="pvp"] .gate-resume { font-size: 17px; text-decoration: underline; }
 @media (prefers-reduced-motion: no-preference) {
-  .gate-news span { animation: sc-arrive .18s ease-out; }
+  .gate-news span, .gate-bot-offer { animation: sc-arrive .18s ease-out; }
 }
 @media (orientation: portrait) {
   [data-modal="pvp"] .sc-art-arenaGate { object-position: 53% center; }
@@ -138,5 +187,10 @@
   [data-scene="pvp"] .gate-mode { left: 50%; translate: -50%; top: 74%; width: 65%; font-size: 4.3vw; height: 6%; }
   [data-modal="pvp"] [data-plate="match"] { width: min(75vw,43dvh); height: auto; aspect-ratio: 3.6; font-size: min(7.5vw,4.4dvh); }
   .gate-news[data-by-team="true"] { bottom: 66%; left: 50%; }
-  .gate-news { top: 14%; max-width: 90%; width: 100%; font-size: 16px; }
+  .gate-news { top: 14%; right: 5%; max-width: 90%; width: 90%; font-size: 14px; }
+  .gate-news span { padding: 7px 14px; font-size: 13.5px; white-space: nowrap; }
+  .gate-bot-offer { padding: 10px 12px; gap: 8px; }
+  .gate-bot-offer-text { font-size: 13.5px; }
+  [data-scene="pvp"] .gate-bot-offer-accept,
+  [data-scene="pvp"] .gate-bot-offer-wait { padding: 6px 14px; font-size: 13.5px; }
 }

@@ -49,10 +49,13 @@ import type {
 } from './pvpClient.ts';
 import {
   PVP_BATTLE_STAT_SHORT,
+  formatBotDifficultyLabel,
   formatDurationZh,
   formatEndReason,
+  formatMatchRatingNote,
   formatShieldLabel,
   hpBarColor,
+  stripBotPrefix,
 } from './pvpCopy.ts';
 import '../../styles/pvp-ghibli.css';
 import '../../styles/battle-feel-2013.css';
@@ -407,7 +410,8 @@ const SideTopHud: React.FC<{
               className="pvp-gh-trainer-tag pvp-gh-trainer-tag--opp"
               title={`${player.nickname} · 积分 ${player.rating}`}
             >
-              对手 · {player.nickname}
+              {player.isBot && <span className="pvp-gh-bot-chip">【镜像AI】</span>}
+              {player.isBot ? stripBotPrefix(player.nickname) : `对手 · ${player.nickname}`}
             </span>
           </>
         )}
@@ -1863,6 +1867,19 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   {formatEndReason(lastMatchEnd.reason, resultState.isWinner, resultState.isDraw)}
                 </div>
 
+                {lastMatchEnd.isBotMatch && (
+                  <div className="pvp-gh-bot-summary" aria-label="镜像AI对手信息">
+                    <span className="pvp-gh-bot-chip">【镜像AI】</span>
+                    <span>
+                      {lastMatchEnd.botSourceNickname
+                        ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容`
+                        : '联盟守门员'}
+                      {' · '}
+                      {formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}
+                    </span>
+                  </div>
+                )}
+
                 <div className="pvp-gh-result-stats">
                   <div className="pvp-gh-result-tile">
                     <span className="pvp-gh-result-k">回合与用时</span>
@@ -1879,9 +1896,13 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                     <span
                       className={[
                         'pvp-gh-result-v pvp-gh-num',
-                        lastMatchEnd.mode === 'ranked_fair' && lastMatchEnd.ratingDelta > 0
+                        !lastMatchEnd.isFriendRoom &&
+                        lastMatchEnd.mode === 'ranked_fair' &&
+                        lastMatchEnd.ratingDelta > 0
                           ? 'pvp-gh-result-v--up'
-                          : lastMatchEnd.mode === 'ranked_fair' && lastMatchEnd.ratingDelta < 0
+                          : !lastMatchEnd.isFriendRoom &&
+                              lastMatchEnd.mode === 'ranked_fair' &&
+                              lastMatchEnd.ratingDelta < 0
                             ? 'pvp-gh-result-v--down'
                             : '',
                       ]
@@ -1889,12 +1910,18 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                         .join(' ')}
                     >
                       {lastMatchEnd.ratingBefore} → {lastMatchEnd.ratingAfter}
-                      {lastMatchEnd.mode === 'ranked_fair'
-                        ? ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`
-                        : ' (不扣分)'}
+                      {lastMatchEnd.mode === 'casual_free'
+                        ? ' (不扣分)'
+                        : lastMatchEnd.isFriendRoom
+                          ? ' (不计分)'
+                          : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`}
                     </span>
                   </div>
                 </div>
+                {(() => {
+                  const note = formatMatchRatingNote(lastMatchEnd);
+                  return note ? <div className="pvp-gh-result-note">{note}</div> : null;
+                })()}
 
                 <div className="pvp-gh-result-actions">
                   {onPlayAgain && (

@@ -18,14 +18,34 @@ export {
   PVP_DEFAULT_RATING,
   PVP_MIN_RATING,
   PVP_DEFAULT_ELO_K,
+  PVP_BOT_RATING_CAP,
+  PVP_BOT_DAILY_RATED_LIMIT,
+  isBotUserId,
+  getBeijingDayRangeIso,
   computeEloDelta,
+  computeHalfBotElo,
   initPvpSchema,
   PvpStore,
   type PvpLeaderboardEntry,
   type PvpMatchHistoryEntry,
+  type PvpMirrorFairSample,
+  type PvpMirrorCasualSample,
   type RecordMatchInput,
   type RecordMatchResult,
 } from './store.ts';
+
+export {
+  selectBotDifficultyForRating,
+  buildAiPublicView,
+  choosePvpAiAction,
+  type PvpAiPublicView,
+} from './aiPolicy.ts';
+
+export {
+  FALLBACK_BOT_NICKNAME,
+  generateMirrorBotRoster,
+  type MirrorBotRosterResult,
+} from './mirrorRoster.ts';
 
 export {
   isPvpClientMessageType,
@@ -55,6 +75,8 @@ export {
 
 export {
   PVP_WAITING_ROOM_TTL_MS,
+  PVP_BOT_OFFER_DELAY_MS,
+  PVP_DEFAULT_BOT_THINK_RANGE_MS,
   PvpRoomManager,
   createSystemScheduler,
   createVirtualScheduler,

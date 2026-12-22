@@ -1728,6 +1728,60 @@
   white-space: nowrap;
 }
 
+.v2-bat-pvp-bot-tag {
+  margin-top: 1px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(14, 48, 86, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.78);
+  color: #e0f2fe;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.v2-bat-pvp-bot-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #f0f9ff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.v2-bat-pvp-bot-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(224, 242, 254, 0.88);
+  border: 1.5px solid rgba(2, 132, 199, 0.45);
+  color: #0c4a6e;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.v2-bat-pvp-result-note {
+  margin: 8px 0 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(254, 243, 199, 0.78);
+  border: 1px solid rgba(180, 114, 34, 0.4);
+  color: #6b3b12;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
 .v2-bat-pvp-trainer-pill {
   display: inline-flex;
   align-items: center;

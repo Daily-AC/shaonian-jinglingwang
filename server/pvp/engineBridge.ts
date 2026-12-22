@@ -30,6 +30,7 @@ export {
   resolveTurnOrder,
   calcEndOfTurnStatus,
   checkPreActionStatus,
+  pickAiSkill,
   type CalcDamageOptions,
   type CreateSpriteOptions,
 } from '../../src/engine/core.ts';

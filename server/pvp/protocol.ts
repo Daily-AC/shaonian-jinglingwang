@@ -10,6 +10,8 @@ import { VALID_PVP_MODES, sanitizeNickname } from '../../shared/protocol.ts';
 const PVP_CLIENT_MESSAGE_TYPES: ReadonlySet<string> = new Set<string>([
   'pvp_queue_join',
   'pvp_queue_leave',
+  'pvp_accept_bot_offer',
+  'pvp_decline_bot_offer',
   'pvp_room_create',
   'pvp_room_join',
   'pvp_room_leave',
@@ -108,6 +110,12 @@ export function parsePvpClientMessage(
 
     case 'pvp_queue_leave':
       return { type: 'pvp_queue_leave' };
+
+    case 'pvp_accept_bot_offer':
+      return { type: 'pvp_accept_bot_offer' };
+
+    case 'pvp_decline_bot_offer':
+      return { type: 'pvp_decline_bot_offer' };
 
     case 'pvp_room_create': {
       const mode = obj['mode'];

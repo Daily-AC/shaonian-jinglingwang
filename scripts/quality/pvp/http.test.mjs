@@ -166,7 +166,7 @@ test('leaderboard and history validate public reads, cap limits and preserve the
     "WITH RECURSIVE v(n) AS (VALUES(10) UNION ALL SELECT n+1 FROM v WHERE n<120) " +
     "INSERT INTO pvp_ratings SELECT n,'S0','ranked_fair',1000,0,0,'2025-01-01' FROM v;" +
     "WITH RECURSIVE v(n) AS (VALUES(10) UNION ALL SELECT n+1 FROM v WHERE n<120) " +
-    "INSERT INTO pvp_matches SELECT 'extra'||n,'ranked_fair',1,2,NULL,0,0,'2025-01-01' FROM v;",
+    "INSERT INTO pvp_matches (id,mode,p1_user_id,p2_user_id,winner_user_id,turns,duration_ms,created_at) SELECT 'extra'||n,'ranked_fair',1,2,NULL,0,0,'2025-01-01' FROM v;",
   );
   for (const [limit, count] of [['', 50], ['0', 50], ['none', 50], ['7', 7], ['999', 100]]) {
     assert.equal((await call(leaders + '?limit=' + limit)).entries.length, count);
