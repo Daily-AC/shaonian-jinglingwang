@@ -52,7 +52,9 @@ import {
   UI_ICONS,
   resolveHeroCostumeSprite,
   resolveHeroWalkFrame,
+  shouldMirrorHeroWalkFrame,
 } from './FlashChrome.tsx';
+import { computeHeroDrawRect } from '../utils/heroSpriteLayout.ts';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 import { roundedRectPath } from '../utils/canvasHelpers.ts';
 import {
@@ -1694,6 +1696,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     getCachedImage(map.bgImage);
     const genderKey = save.gender === 'F' ? 'girl' : 'boy';
     getCachedImage(resolveHeroCostumeSprite(genderKey, save.equippedCostumeId));
+    getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
     for (const npc of map.npcs) getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
     const lead = save.party.find((s) => s.uid === save.followUid) ?? save.party[0];
     if (lead) {
@@ -3252,21 +3255,28 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           draw: () => {
             const fHd = worldToHd(fellow.x, fellow.y);
             drawContactShadow(ctx, fHd.x, fHd.y, 20 * s, 7.5 * s, 0.32);
-            const fImg = getCachedImage(resolveHeroWalkFrame(fellow.gender, 'f', 'idle'));
+            const fSrc = resolveHeroWalkFrame(fellow.gender, 'f', 'idle');
+            const fImg = getCachedImage(fSrc);
             if (fImg.status === 'loaded') {
               const breathe = 1 + 0.016 * Math.sin(st.time * 2.3 + 1.5);
               const h = 88 * s;
+              const rect = computeHeroDrawRect(
+                fSrc,
+                fImg.img.naturalWidth,
+                fImg.img.naturalHeight,
+                h,
+              );
               ctx.save();
               ctx.translate(fHd.x, fHd.y);
               ctx.scale(fellow.facing === 'left' ? -1 : 1, breathe);
-              ctx.drawImage(fImg.img, -h / 2, -h * (264 / 280), h, h);
+              ctx.drawImage(fImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
               ctx.restore();
             }
             drawOutlinedText(
               ctx,
               fellow.name,
               fHd.x,
-              fHd.y - 92 * s,
+              fHd.y - 98 * s,
               '#E8F7FF',
               '800 14.5px "PingFang SC","Microsoft YaHei",sans-serif',
               4,
@@ -3376,11 +3386,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
               if (isDefault) {
                 const frameKey = isRemoteMoving ? WALK_SEQUENCE[interp.walkSeqIdx] : 'idle';
-                const src = resolveHeroWalkFrame(rGenderKey, interp.dirY, frameKey);
-                let hImg = getCachedImage(src);
+                const primarySrc = resolveHeroWalkFrame(rGenderKey, interp.dirY, frameKey);
+                let drawnSrc = primarySrc;
+                let hImg = getCachedImage(primarySrc);
+                let stepMirrorX = shouldMirrorHeroWalkFrame(interp.dirY, frameKey) ? -1 : 1;
                 if (hImg.status !== 'loaded') {
-                  const fb = getCachedImage(resolveHeroWalkFrame(rGenderKey, 'f', 'idle'));
-                  if (fb.status === 'loaded') hImg = fb;
+                  const fallbackSrc = resolveHeroWalkFrame(rGenderKey, 'f', 'idle');
+                  const fb = getCachedImage(fallbackSrc);
+                  if (fb.status === 'loaded') {
+                    hImg = fb;
+                    drawnSrc = fallbackSrc;
+                    stepMirrorX = 1;
+                  }
                 }
                 const drawH = 98 * s;
                 const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
@@ -3388,10 +3405,16 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 const breatheX = isRemoteMoving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
                 const flipX = interp.facing === 'left' ? -1 : 1;
                 if (hImg.status === 'loaded') {
+                  const rect = computeHeroDrawRect(
+                    drawnSrc,
+                    hImg.img.naturalWidth,
+                    hImg.img.naturalHeight,
+                    drawH,
+                  );
                   ctx.save();
                   ctx.translate(rHd.x, rHd.y + bob);
-                  ctx.scale(flipX * breatheX, breatheY);
-                  ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
+                  ctx.scale(flipX * stepMirrorX * breatheX, breatheY);
+                  ctx.drawImage(hImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
                   ctx.restore();
                 }
               } else {
@@ -3416,16 +3439,22 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                   ? 1 - Math.abs(Math.sin(phase)) * 0.026
                   : 1 - 0.009 * Math.sin(st.time * 2.8);
                 if (cImg.status === 'loaded') {
+                  const rect = computeHeroDrawRect(
+                    src,
+                    cImg.img.naturalWidth,
+                    cImg.img.naturalHeight,
+                    drawH,
+                  );
                   ctx.save();
                   ctx.translate(rHd.x, rHd.y - hop);
                   ctx.rotate(rot);
                   ctx.scale(flipX * sx, sy);
-                  ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
+                  ctx.drawImage(cImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
                   ctx.restore();
                 }
               }
 
-              const remoteNameY = rHd.y - (isDefault ? 98 : 104) * s;
+              const remoteNameY = rHd.y - (isDefault ? 108 : 106) * s;
               drawOutlinedText(
                 ctx,
                 rp.nickname,
@@ -3752,11 +3781,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
             if (isDefaultCostume && (!courtyard || st.moving)) {
               const frameKey = st.moving ? WALK_SEQUENCE[st.walkSeqIdx] : 'idle';
-              const src = resolveHeroWalkFrame(genderKey, st.dirY, frameKey);
-              let hImg = getCachedImage(src);
+              const primarySrc = resolveHeroWalkFrame(genderKey, st.dirY, frameKey);
+              let drawnSrc = primarySrc;
+              let hImg = getCachedImage(primarySrc);
+              let stepMirrorX = shouldMirrorHeroWalkFrame(st.dirY, frameKey) ? -1 : 1;
               if (hImg.status !== 'loaded') {
-                const fb = getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
-                if (fb.status === 'loaded') hImg = fb;
+                const fallbackSrc = resolveHeroWalkFrame(genderKey, 'f', 'idle');
+                const fb = getCachedImage(fallbackSrc);
+                if (fb.status === 'loaded') {
+                  hImg = fb;
+                  drawnSrc = fallbackSrc;
+                  stepMirrorX = 1;
+                }
               }
               const drawH = courtyard ? manorMetrics.heroWalkHeight : 98 * s;
               const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
@@ -3765,10 +3801,16 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               const flipX = st.facing === 'left' ? -1 : 1;
 
               if (hImg.status === 'loaded') {
+                const rect = computeHeroDrawRect(
+                  drawnSrc,
+                  hImg.img.naturalWidth,
+                  hImg.img.naturalHeight,
+                  drawH,
+                );
                 ctx.save();
                 ctx.translate(pHd.x, pHd.y + bob + wadeDropY);
-                ctx.scale(flipX * breatheX, breatheY);
-                ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
+                ctx.scale(flipX * stepMirrorX * breatheX, breatheY);
+                ctx.drawImage(hImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
                 ctx.restore();
               }
             } else {
@@ -3794,11 +3836,17 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 : 1 - 0.009 * Math.sin(st.time * 2.8);
 
               if (cImg.status === 'loaded') {
+                const rect = computeHeroDrawRect(
+                  src,
+                  cImg.img.naturalWidth,
+                  cImg.img.naturalHeight,
+                  drawH,
+                );
                 ctx.save();
                 ctx.translate(pHd.x, pHd.y - hop + wadeDropY);
                 ctx.rotate(rot);
                 ctx.scale((courtyard && isDefaultCostume ? -flipX : flipX) * sx, sy);
-                ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
+                ctx.drawImage(cImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
                 ctx.restore();
               }
             }
@@ -3817,15 +3865,27 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
               const duckBob = Math.sin(st.time * 3.8) * 2.6 * s;
               const duckImg = getCachedImage(YELLOW_DUCK_SRC);
+              const wadeHeadShift = isDefaultCostume ? 10 * s : 0;
               if (duckImg.status === 'loaded') {
-                ctx.drawImage(duckImg.img, pHd.x - 18 * s, pHd.y - 102 * s + wadeDropY + duckBob, 36 * s, 36 * s);
+                ctx.drawImage(
+                  duckImg.img,
+                  pHd.x - 18 * s,
+                  pHd.y - 102 * s - wadeHeadShift + wadeDropY + duckBob,
+                  36 * s,
+                  36 * s,
+                );
               } else {
-                drawRubberDuck(ctx, pHd.x - 2 * s, pHd.y - 84 * s + wadeDropY, duckBob);
+                drawRubberDuck(ctx, pHd.x - 2 * s, pHd.y - 84 * s - wadeHeadShift + wadeDropY, duckBob);
               }
-              drawSpeechBubble(ctx, pHd.x, pHd.y - 108 * s + wadeDropY, '「爽死了，我想整天待这里！」');
+              drawSpeechBubble(
+                ctx,
+                pHd.x,
+                pHd.y - 108 * s - wadeHeadShift + wadeDropY,
+                '「爽死了，我想整天待这里！」',
+              );
             }
 
-            const headNameY = pHd.y - (courtyard ? manorMetrics.headNameOffset : (isDefaultCostume ? 99 : 106) * s) + wadeDropY;
+            const headNameY = pHd.y - (courtyard ? manorMetrics.headNameOffset : (isDefaultCostume ? 108 : 106) * s) + wadeDropY;
             if (!courtyard) drawOutlinedText(
               ctx,
               p.save.playerName,
@@ -4475,7 +4535,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                   width: 38,
                   height: 38,
                   objectFit: 'contain',
-                  marginBottom: -44,
+                  marginBottom: !equippedCostume || equippedCostume === 'starter_cap' ? -38 : -44,
                   zIndex: 3,
                   animation: 'gentleFloat 1.75s ease-in-out infinite',
                   filter: 'drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35))',

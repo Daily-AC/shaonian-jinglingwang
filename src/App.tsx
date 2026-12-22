@@ -214,6 +214,7 @@ import { audio } from './engine/audio.ts';
 import {
   BagPickupToast,
   resolveHeroCostumeSprite,
+  resolveHeroWalkFrame,
   UI_ICONS,
   UiIcon,
   type UiIconKey,
@@ -2019,6 +2020,14 @@ export default function App() {
     if (slot) {
       const genderKey: 'boy' | 'girl' = slot.gender === 'F' ? 'girl' : 'boy';
       out.push(resolveHeroCostumeSprite(genderKey, slot.equippedCostumeId));
+      if (!slot.equippedCostumeId || slot.equippedCostumeId === 'starter_cap') {
+        for (const dir of ['f', 'b'] as const) {
+          for (const frame of ['idle', 'step1', 'step2'] as const) {
+            const p = resolveHeroWalkFrame(genderKey, dir, frame);
+            if (!out.includes(p)) out.push(p);
+          }
+        }
+      }
       for (const pet of slot.party.slice(0, 6)) {
         out.push(getSpriteAssetPath(getDisplaySpeciesId(pet), pet.isShiny));
       }
@@ -6530,9 +6539,7 @@ export default function App() {
   }, [save, activeQuest]);
 
   const heroGender: 'boy' | 'girl' = save?.gender === 'F' ? 'girl' : 'boy';
-  const heroAvatarSrc = save?.equippedCostumeId && save.equippedCostumeId !== 'starter_cap'
-    ? resolveHeroCostumeSprite(heroGender, save.equippedCostumeId)
-    : `./assets/v2/onboarding/trainer_${heroGender}_v2.png`;
+  const heroAvatarSrc = resolveHeroCostumeSprite(heroGender, save?.equippedCostumeId);
 
   const evolveTarget = useMemo(() => {
     if (!evolvePromptUid || !save) return null;

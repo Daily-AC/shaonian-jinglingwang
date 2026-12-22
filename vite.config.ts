@@ -49,6 +49,21 @@ const BOOT_MAP_FILES = new Set([
   'story_prologue_ghibli.jpg',
 ]);
 
+const BOOT_V2_HERO_REL_PATHS = new Set([
+  'onboarding/trainer_boy_v2.png',
+  'onboarding/trainer_girl_v2.png',
+  'overworld/hero_boy_v2_f_idle.png',
+  'overworld/hero_boy_v2_f_step1.png',
+  'overworld/hero_boy_v2_f_step2.png',
+  'overworld/hero_boy_v2_b_idle.png',
+  'overworld/hero_boy_v2_b_step1.png',
+  'overworld/hero_girl_v2_f_idle.png',
+  'overworld/hero_girl_v2_f_step1.png',
+  'overworld/hero_girl_v2_f_step2.png',
+  'overworld/hero_girl_v2_b_idle.png',
+  'overworld/hero_girl_v2_b_step1.png',
+]);
+
 // Actual 3 starter lines (base + Mega) and Route 11 early wild spawns in public/assets/sprites
 const BOOT_SPRITE_STEMS = new Set([
   'youyalu',
@@ -97,7 +112,11 @@ export function classifyAsset(
     case 'items':
       return { pack: 'boot', group: 'items' };
     case 'npcs': {
-      const isCostume = relInCategory.toLowerCase().startsWith('costumes/');
+      const lowerRel = relInCategory.toLowerCase();
+      if (lowerRel === 'hero_boy.png' || lowerRel === 'hero_girl.png' || lowerRel.startsWith('walk/')) {
+        return { pack: 'ondemand', group: 'npcs' };
+      }
+      const isCostume = lowerRel.startsWith('costumes/');
       return { pack: 'boot', group: isCostume ? 'costumes' : 'npcs' };
     }
     case 'maps':
@@ -109,9 +128,11 @@ export function classifyAsset(
     case 'v3-scenes':
       return { pack: 'ondemand', group: category };
     case 'v2':
-      // Catalogued in manifest & CDN upload, fetched on-demand so entering the first multiplayer map
-      // does not block behind 26 MB of V2 modal art.
-      return { pack: 'ondemand', group: 'v2' };
+      // Core V2 hero portraits & walk frames preload at boot; remaining V2 modal art loads on-demand.
+      return {
+        pack: BOOT_V2_HERO_REL_PATHS.has(relInCategory.toLowerCase()) ? 'boot' : 'ondemand',
+        group: 'v2',
+      };
   }
 }
 
