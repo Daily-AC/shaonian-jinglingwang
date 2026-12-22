@@ -1332,7 +1332,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     radarRatios: { hp: 0.82, atk: 0.76, def: 0.92, spatk: 0.56, spdef: 0.74, spd: 0.46 },
     baseStats: { hp: 119, atk: 110, def: 133, spatk: 81, spdef: 107, spd: 67 },
     baseStageId: 'duonuo',
-    learnset: [{ level: 1, skillId: 'yanbeng' }, { level: 1, skillId: 'hudun' }, { level: 5, skillId: 'dizhen' }, { level: 12, skillId: 'shachen_bao' }, { level: 38, skillId: 'dadi_xuanwo' }, { level: 46, skillId: 'shuzui_zhijing' }],
+    learnset: [{ level: 1, skillId: 'dizhibo' }, { level: 1, skillId: 'hudun' }, { level: 5, skillId: 'shachen_bao' }, { level: 12, skillId: 'yanbeng' }, { level: 38, skillId: 'dadi_xuanwo' }, { level: 46, skillId: 'dizhen' }],
     catchRate: 28,
     expYield: 266,
     weightKg: 210,
