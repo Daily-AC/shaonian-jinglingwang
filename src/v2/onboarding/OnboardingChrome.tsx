@@ -23,7 +23,10 @@ import {
   type OnboardingHallPixiController,
 } from './onboardingHallPixi.ts';
 import { attachEntryEffects } from './entryEffects.ts';
+import { SunnyMuteButton, useAudioMuted } from './SunnyMuteButton.tsx';
 import './OnboardingV2.css';
+
+export { SunnyMuteButton, useAudioMuted };
 
 export const HALL_BG_PATH = './assets/v2/onboarding/sunny_plaza_bg.jpg';
 
@@ -113,7 +116,10 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
             <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
           </div>
         )}
-        <div className="v2-ob-header-side v2-ob-header-side--right">{rightAction}</div>
+        <div className="v2-ob-header-side v2-ob-header-side--right">
+          {rightAction}
+          <SunnyMuteButton />
+        </div>
       </header>
 
       <div className="v2-ob-stage-body">{children}</div>

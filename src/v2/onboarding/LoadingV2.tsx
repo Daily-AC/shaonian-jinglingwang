@@ -27,6 +27,7 @@ import {
   type LoadingStageStatus,
 } from './loadingPixi.ts';
 import { attachEntryEffects } from './entryEffects.ts';
+import { SunnyMuteButton } from './SunnyMuteButton.tsx';
 import './LoadingV2.css';
 
 export interface LoadingV2Props {
@@ -211,6 +212,11 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           style={{ left: `${companionLeftPx + 36}px` }}
         />
       )}
+
+      {/* Top-right sound toggle */}
+      <div className="v2-ld-top-tools">
+        <SunnyMuteButton dataTestId="v2-loading-mute-toggle" />
+      </div>
 
       {/* Sunny comic typography & painted tip ribbon */}
       <div className="v2-ld-overlay">

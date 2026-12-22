@@ -27,21 +27,21 @@ test('three acts run on their own clock, then fade and leave once',async t=>{
   assert.deepEqual(p.calls('stage'),[[{backend:'webgl'}]]);
   assert.deepEqual(p.calls('music'),[['splash',0.45]]);
   assert.equal(scene(),0);assert.match(caption(),/50 年前/);
-  expectRender(one('#root'), 'a5e834aa941ecbde593e68662be9b806f0aded1a0e93fd97ca9668d4567bb180', 'prologue-first');
+  expectRender(one('#root'), '9640e209ca24923ef0330d4598651f34db20d640ad5881500f84387706af493b', 'prologue-first');
   assert.ok(one('video').muted&&!one('video').loop);
   click('.v2-cer-prologue-header');assert.equal(scene(),0);
   trigger(one('video'),'error');assert.equal(all('video').length,0);
-  expectRender(one('#root'), 'a1d23429575595217ea74443d70b4258228a1c91cd311c30dc5508fcdc6d18ee', 'prologue-poster');
+  expectRender(one('#root'), '602d25ba59dbbd237565f8cd191ce95e94af3d23188eae188b2891ee43bcc323', 'prologue-poster');
   for(const el of all('.v2-cer-bg-img'))trigger(el,'error');
   p.advance(4599);assert.equal(scene(),0);
   p.advance(1);assert.equal(scene(),1);assert.match(caption(),/趣丸岛/);
-  expectRender(one('#root'), '75b024cb125581d903e75a8c4185441381445bc6a1045115393a4d6a61f5661c', 'prologue-island');
+  expectRender(one('#root'), '09f1ef4a9026bd3061f2f659520f53e2b8dee4eee92659da577d1e047a726f27', 'prologue-island');
   p.advance(4600);assert.equal(scene(),2);assert.match(caption(),/冠军/);
-  expectRender(one('#root'), '07ff9df173b4c8a4784d2c459a4f51bb8fad5f9409ade860b005475dba3e930f', 'prologue-tournament');
+  expectRender(one('#root'), '347edf5f246484fa618d13771da71af42a5e4c92ff4c22291dbb13ae97ee0868', 'prologue-tournament');
   assert.deepEqual(state.selected,[1,2]);
   p.advance(4600);
   assert.ok(opening().classList.contains('v2-cer-exiting'));
-  expectRender(one('#root'), '1bf336736ecd201773e03d4094753cd0f5c97fdb4429ad91a352429dcfd62016', 'prologue-end');
+  expectRender(one('#root'), '32a23d6e40df5e6c0e0430de575a6966ff7fccbacc24b9b004eecf296577e4c0', 'prologue-end');
   click(opening());key('Escape');
   p.advance(319);assert.equal(p.calls('done').length,0);
   p.advance(1);assert.equal(p.calls('done').length,1);
@@ -79,7 +79,7 @@ test('all twelve forms preview their own artwork, changing family clears the pre
   const p=setup(t);
   mount(StarterSelectV2,p.props);await flush();
   assert.equal(choice(),'huoxintu');assert.ok(copy().includes('火芯兔') || copy().includes('挑选初始伙伴'));
-  expectRender(one('#root'), 'c7e2dc7b95ee2b295ff3152c74067059ed2323a09df4b2b45bd52b7979321a0a', 'starter-begin');
+  expectRender(one('#root'), '0df5010aa27d74c609940bd34b5566d6d1b16ce36b95a2119a2aa322bcc3c916', 'starter-begin');
   assert.deepEqual(p.calls('stage'),[[{backend:'webgl'}]]);
   for(const [id,family] of Object.entries(families)){
     pick(id);assert.equal(choice(),id);assert.equal(stage(),0);
@@ -90,9 +90,9 @@ test('all twelve forms preview their own artwork, changing family clears the pre
       assert.equal(element('v2-starter-evo-'+i).ariaSelected,'true');
       assert.ok(element('v2-starter-pick-'+id).querySelector('img[src*="'+species+'"]'));
     }
-    if(id==='huoxintu')expectRender(one('#root'), 'd90bd686067da79c1185eeca98cad2601eefdbf092404cc7150b8e005c08e103', 'fire-mega');
-    if(id==='boboxiong')expectRender(one('#root'), '1105c15ab2d2d12c7559f3fe4e09df567a13ce01c04c061aaa9f3ffeca2ad60f', 'water-mega');
-    if(id==='youyalu')expectRender(one('#root'), '25e6b9063404b66c5ad12c7f6b79e40d6eec2ddf938005ef8a235be5cfcc2b47', 'grass-mega');
+    if(id==='huoxintu')expectRender(one('#root'), 'e974aad1707a29e7cac47be652aaa0f874c50fbaf6e4be624ec386b8142d8c15', 'fire-mega');
+    if(id==='boboxiong')expectRender(one('#root'), '13d3151b0b0cd8b6d3ef5c0d1f627b143be5156ea9c5f1364483b5f3fb5439c1', 'water-mega');
+    if(id==='youyalu')expectRender(one('#root'), '3b559670276019886f2a549b20eda3a1f392536f421f290befc027e65fdc1608', 'grass-mega');
     pick(id);assert.equal(stage(),0);
   }
   assert.equal(p.calls('confirm').length,0);
@@ -120,7 +120,7 @@ test('a pending pact handles double clicks and rejects family, form or back chan
   const target=element('v2-starter-pick-boboxiong');
   await act(async()=>{target.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));element('v2-starter-confirm').click();});
   assert.deepEqual(state.requests,['boboxiong']);
-  expectRender(one('#root'), '012e54d86dac610a2ef59247b59b56d6512ac1d2584797c397ce7c5a65f4f3ea', 'starter-confirm');
+  expectRender(one('#root'), 'da4d34de4ff8caeedef12782e573c04277d0ddabb4dd79e504f626011ef5a65c', 'starter-confirm');
   assert.equal(stage(),0);
   pick('youyalu');preview(2);tap('v2-starter-back');key('Escape');
   assert.equal(choice(),'boboxiong');assert.equal(stage(),0);
@@ -155,4 +155,32 @@ test('previews without browser host nodes have no side effects on a GPU', async 
     assert.equal(state.stages.length,0);
     act(()=>mounted.unmount());
   }
+});
+
+test('prologue and starter ceremony share reactive mute toggles without advancing or interrupting flow', async t => {
+  t.after(() => { audio.setMuted(false); });
+  audio.setMuted(false);
+  const p = setup(t);
+  mount(PrologueV2, { ...p.props, pinnedAct: 0 });
+  await flush();
+  const proBtn = () => element('v2-prologue-mute-toggle');
+  assert.equal(proBtn().ariaLabel, '静音');
+  assert.equal(proBtn().ariaPressed, 'false');
+  tap('v2-prologue-mute-toggle');
+  assert.equal(audio.isMuted(), true);
+  assert.equal(proBtn().ariaLabel, '开启声音');
+  assert.equal(proBtn().ariaPressed, 'true');
+  assert.equal(scene(), 0, 'toggling mute must not advance prologue act');
+  assert.equal(p.calls('done').length, 0);
+
+  unmount();
+  mount(StarterSelectV2, { ...p.props, trainerName: '夏风', serverName: '0001 源深镇', submitting: false });
+  await flush();
+  const stBtn = () => element('v2-starter-mute-toggle');
+  assert.equal(stBtn().ariaPressed, 'true');
+  assert.equal(stBtn().ariaLabel, '开启声音');
+  tap('v2-starter-mute-toggle');
+  assert.equal(audio.isMuted(), false);
+  assert.equal(stBtn().ariaPressed, 'false');
+  assert.equal(p.calls('confirm').length, 0);
 });

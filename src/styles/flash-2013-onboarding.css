@@ -229,6 +229,13 @@
   letter-spacing: 0.06em;
 }
 
+.f13w-load-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
 .f13w-sky-score {
   display: inline-flex;
   align-items: center;
@@ -241,6 +248,41 @@
   font-size: 12.5px;
   font-weight: 900;
   box-shadow: 0 3px 10px rgba(10, 3, 1, 0.45);
+  pointer-events: none;
+}
+
+.f13w-load-mute-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(28, 10, 4, 0.78);
+  border: 1.8px solid rgba(255, 220, 110, 0.82);
+  color: #FFE99E;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(10, 3, 1, 0.45);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.f13w-load-mute-btn:hover {
+  transform: scale(1.08);
+  filter: brightness(1.12);
+}
+
+.f13w-load-mute-btn:active {
+  transform: scale(0.94);
+}
+
+.f13w-load-mute-btn:focus-visible {
+  outline: 2px solid #FFE46B;
+  outline-offset: 2px;
+}
+
+.f13w-load-mute-btn--muted {
+  border-color: rgba(203, 213, 225, 0.75);
 }
 
 .f13w-load-center {

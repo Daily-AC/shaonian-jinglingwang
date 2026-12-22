@@ -69,8 +69,9 @@
   right: calc(34px + var(--v2-inset-x, 0px));
   height: 72px;
   display: grid;
-  grid-template-columns: 260px 1fr 260px;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
+  gap: 12px;
   z-index: 8;
 }
 
@@ -97,6 +98,92 @@
 
 .v2-ob-header-side--right {
   justify-content: flex-end;
+  gap: 12px;
+}
+
+/* Circular brass-rimmed sound toggle medallion + bespoke sunlit hover plaque */
+.v2-ob-mute-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-ob-mute-btn {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, filter 0.16s ease, opacity 0.16s ease;
+  filter: drop-shadow(0 4px 8px rgba(18, 56, 102, 0.38));
+}
+
+.v2-ob-mute-btn:hover:not(:disabled) {
+  transform: scale(1.08);
+  filter: drop-shadow(0 6px 12px rgba(18, 56, 102, 0.48)) brightness(1.06);
+}
+
+.v2-ob-mute-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.v2-ob-mute-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.v2-ob-mute-btn:focus-visible {
+  outline: 3px solid #ffe46b;
+  outline-offset: 3px;
+}
+
+.v2-ob-mute-btn.is-muted {
+  filter: drop-shadow(0 4px 8px rgba(28, 36, 48, 0.42));
+}
+
+.v2-ob-mute-icon {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.v2-ob-mute-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #e69e28;
+  background: #2b160a;
+  color: #fff6d2;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+  z-index: 12;
+  box-shadow: 0 4px 10px rgba(14, 10, 6, 0.42);
+}
+
+.v2-ob-mute-btn:hover + .v2-ob-mute-tip,
+.v2-ob-mute-btn:focus-visible + .v2-ob-mute-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .v2-ob-sky-heading-wrap {
@@ -1884,6 +1971,10 @@ button.v2-ob-server-bar {
   inset: 0;
 }
 
+.v2-ob-root--trainer_register .v2-ob-header-side--right {
+  margin-right: 98px;
+}
+
 .v2-ob-copy-id {
   background: none;
   border: 0;
@@ -1893,7 +1984,7 @@ button.v2-ob-server-bar {
 }
 
 .v2-ob-copy-id .v2-ob-sunny-pill-label {
-  max-width: 290px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1933,11 +2024,8 @@ button.v2-ob-server-bar {
   min-height: 44px;
 }
 
-.v2-ob-pact-name {
-  margin-right: 98px;
-}
 .v2-ob-pact-name .v2-ob-sunny-pill-label {
-  max-width: 280px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

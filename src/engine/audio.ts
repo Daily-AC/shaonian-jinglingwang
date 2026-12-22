@@ -410,6 +410,7 @@ export class AudioEngine {
   private nextNoteTime = 0;
 
   private muted = readMutePreference();
+  private muteListeners = new Set<(muted: boolean) => void>();
   private bgmVolume = 0.48;
   private sfxVolume = 0.72;
   private bgmSource: BgmSource = 'original';
@@ -732,7 +733,19 @@ export class AudioEngine {
     }
   }
 
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public subscribeMute(listener: (muted: boolean) => void): () => void {
+    this.muteListeners.add(listener);
+    return () => {
+      this.muteListeners.delete(listener);
+    };
+  }
+
   public setMuted(muted: boolean): void {
+    const changed = this.muted !== muted;
     this.muted = muted;
     try {
       if (typeof window !== 'undefined') window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
@@ -745,6 +758,15 @@ export class AudioEngine {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 1, now, 0.04);
     }
     this.syncHtmlVolume();
+    if (changed) {
+      for (const listener of Array.from(this.muteListeners)) {
+        try {
+          listener(muted);
+        } catch {
+          // Listener errors must never break audio state transitions.
+        }
+      }
+    }
   }
 
   public toggleMute(): boolean {

@@ -277,3 +277,33 @@ test('a stale rejected unlock attempt on the same element cannot clear htmlPlayP
   assert.equal(el.volume, 0.48);
   engine.stopBgm(0);
 });
+
+test('subscribeMute notifies listeners only on mute transitions, isolates listener errors and honors unsubscribe', (t) => {
+  silentMedia(t);
+  const engine = new AudioEngine();
+  engine.setMuted(false);
+  const seenA = [];
+  const seenB = [];
+  const unsubThrow = engine.subscribeMute(() => {
+    throw new Error('listener boom');
+  });
+  const unsubA = engine.subscribeMute((m) => seenA.push(m));
+  const unsubB = engine.subscribeMute((m) => seenB.push(m));
+
+  assert.equal(engine.isMuted(), false);
+  engine.setMuted(false); // no-op transition
+  assert.deepEqual(seenA, []);
+
+  assert.equal(engine.toggleMute(), true);
+  assert.equal(engine.isMuted(), true);
+  assert.deepEqual(seenA, [true]);
+  assert.deepEqual(seenB, [true]);
+
+  unsubA();
+  unsubThrow();
+  assert.equal(engine.toggleMute(), false);
+  assert.equal(engine.isMuted(), false);
+  assert.deepEqual(seenA, [true]);
+  assert.deepEqual(seenB, [true, false]);
+  unsubB();
+});
