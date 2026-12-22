@@ -67,6 +67,7 @@ export interface BattleVfxContext {
   popupLayer: Container;
   atlas: V2BattleVfxAtlas;
   signal: AbortSignal;
+  slotSignal?: AbortSignal;
   quality: V2QualityState;
   shake: boolean;
   gentle: boolean;
@@ -112,6 +113,50 @@ function resolveDigitTint(opts: {
   if (opts.isCrit) return 0xffe03d;
   if (opts.isStrong) return 0xffd166;
   return 0xffffff;
+}
+
+function isFighterAlive(fighter: FighterVisualRef | null | undefined): fighter is FighterVisualRef {
+  return Boolean(
+    fighter &&
+    !fighter.root.destroyed &&
+    !fighter.visualWrap.destroyed &&
+    !fighter.sprite.destroyed &&
+    !fighter.shadow.destroyed,
+  );
+}
+
+function resetFighterVisual(fighter: FighterVisualRef | null | undefined, resetFilters = false): void {
+  if (!isFighterAlive(fighter)) return;
+  fighter.visualWrap.position.set(0, 0);
+  fighter.visualWrap.rotation = 0;
+  fighter.visualWrap.scale.set(1, 1);
+  fighter.shadow.x = 0;
+  fighter.shadow.scale.set(1, 1);
+  fighter.shadow.alpha = 0.46;
+  fighter.sprite.scale.set(fighter.baseScaleX, fighter.baseScaleY);
+  if (resetFilters) {
+    fighter.visualWrap.filters = [];
+  }
+}
+
+function resetCameraStage(ctx: BattleVfxContext): void {
+  if (!ctx.cameraRig.destroyed) {
+    gsap.killTweensOf([ctx.cameraRig, ctx.cameraRig.scale]);
+    ctx.cameraRig.scale.set(1);
+    ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
+  }
+  if (!ctx.cameraRoot.destroyed) {
+    gsap.killTweensOf(ctx.cameraRoot);
+    ctx.cameraRoot.position.set(0, 0);
+  }
+}
+
+function killNodeTreeTweens(node: Container): void {
+  if (node.destroyed) return;
+  gsap.killTweensOf([node, node.scale]);
+  for (const child of node.children) {
+    killNodeTreeTweens(child);
+  }
 }
 
 function makeSprite(
@@ -273,7 +318,7 @@ function spawnAfterimages(
   reduced: boolean,
   useAddBlend: boolean,
 ): void {
-  if (reduced) return;
+  if (reduced || !isFighterAlive(attacker) || attacker.sprite.texture.destroyed) return;
   const fractions = [0.22, 0.52, 0.8];
   fractions.forEach((f, idx) => {
     const ghost = new Sprite(attacker.sprite.texture);
@@ -614,6 +659,7 @@ function applyHitReaction(
       ? 'strong'
       : 'normal';
   tl.add(() => {
+    if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(target)) return;
     ctx.swapFighterToHurt(defenderSide, hurtTex, hurtPath ?? null);
     if (!reduced && ctx.juice) {
       const tier = resolveDamageTier({
@@ -647,7 +693,7 @@ function applyHitReaction(
   tl.to(flight, {
     t: 1, duration, ease: 'none',
     onUpdate() {
-      if (wrap.destroyed) return;
+      if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(target)) return;
       const t = flight.t;
       const height = 4 * t * (1 - t);
       const lean = Math.sin(Math.PI * Math.sqrt(t));
@@ -687,7 +733,7 @@ function animateRush(
   const follow = ctx.gentle ? 0.025 : quick ? 0.04 : 0.064;
   const travel = { t: 0 };
   const place = (progress: number, lift: number, tilt: number) => {
-    if (wrap.destroyed) return;
+    if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(attacker)) return;
     const x = reach * progress;
     wrap.position.set(x, height * progress - lift);
     wrap.rotation = tilt * dir;
@@ -785,7 +831,7 @@ function spawnChariot8FrameBurst(
     if (!tex) continue;
     const t = startAt + (f - startFrame) * frameDur;
     tl.add(() => {
-      if (!animSprite.destroyed) animSprite.texture = tex;
+      if (!animSprite.destroyed && !tex.destroyed) animSprite.texture = tex;
     }, t);
   }
   const totalDur = (endFrame - startFrame + 1) * frameDur;
@@ -802,9 +848,10 @@ function clearAllVfxLayers(ctx: BattleVfxContext): void {
     ctx.popupLayer,
   ];
   for (const layer of layers) {
+    if (layer.destroyed) continue;
     const removed = layer.removeChildren();
     for (const child of removed) {
-      gsap.killTweensOf([child, child.scale]);
+      killNodeTreeTweens(child);
       if (!child.destroyed) {
         // Destroy temporary Graphics/Text/Container geometries without touching shared Sprite textures
         child.destroy({ children: true, texture: false, textureSource: false });
@@ -833,20 +880,73 @@ const SIGNATURE_VFX_REGISTRY: Readonly<Record<string, SignatureUltimateKind>> = 
 
 // Killing tweens on individual sprites leaves the timeline's callbacks and
 // proxy-object animations alive. Stop the entire sequence before Pixi tears
-// down the display tree, and release the pending turn without applying a hit.
-function attackTimeline(ctx: BattleVfxContext, resolve: () => void, complete: () => void) {
-  const cancel = () => {
+// down the display tree (stage destroy or slot replacement), and release the
+// pending turn cleanly so callers never hang.
+function attackTimeline(
+  ctx: BattleVfxContext,
+  resolve: () => void,
+  complete: () => void,
+  watchedFighters: ReadonlyArray<FighterVisualRef> = [],
+  onSlotAbort?: () => void,
+) {
+  let settled = false;
+  const cleanupListeners = () => {
+    ctx.signal.removeEventListener('abort', cancelStage);
+    ctx.slotSignal?.removeEventListener('abort', cancelSlot);
+    for (const f of watchedFighters) {
+      if (!f.root.destroyed) {
+        f.root.off('destroyed', cancelSlot);
+      }
+    }
+  };
+  const cancelStage = () => {
+    if (settled) return;
+    settled = true;
+    cleanupListeners();
     tl.kill();
     resolve();
   };
+  const cancelSlot = () => {
+    if (settled) return;
+    settled = true;
+    cleanupListeners();
+    tl.kill();
+    try {
+      if (!ctx.signal.aborted) {
+        onSlotAbort?.();
+      }
+    } finally {
+      resolve();
+    }
+  };
   const tl = ctx.actionTimeline({
     onComplete() {
-      ctx.signal.removeEventListener('abort', cancel);
-      complete();
-      resolve();
+      if (settled) return;
+      settled = true;
+      cleanupListeners();
+      try {
+        if (!ctx.signal.aborted) {
+          complete();
+        }
+      } finally {
+        resolve();
+      }
     },
   });
-  ctx.signal.addEventListener('abort', cancel, { once: true });
+  ctx.signal.addEventListener('abort', cancelStage, { once: true });
+  ctx.slotSignal?.addEventListener('abort', cancelSlot, { once: true });
+  for (const f of watchedFighters) {
+    if (f.root.destroyed) {
+      cancelSlot();
+      return tl;
+    }
+    f.root.once('destroyed', cancelSlot);
+  }
+  if (ctx.signal.aborted) {
+    cancelStage();
+  } else if (ctx.slotSignal?.aborted) {
+    cancelSlot();
+  }
   return tl;
 }
 
@@ -854,10 +954,10 @@ export async function playBattleAttackChoreography(
   ctx: BattleVfxContext,
   cue: V2BattleAttackCue,
 ): Promise<void> {
-  if (ctx.signal.aborted) return;
+  if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
   const attacker = ctx.getFighter(cue.attackerSide);
   const defender = ctx.getFighter(cue.defenderSide);
-  if (!attacker || !defender) {
+  if (!isFighterAlive(attacker) || !isFighterAlive(defender)) {
     ctx.onImpactApplyHp();
     return;
   }
@@ -874,10 +974,14 @@ export async function playBattleAttackChoreography(
   // Reduced motion keeps the result and narration without travel, flash or zoom.
   if (reduced) {
     await new Promise<void>((resolve) => {
-      const tl = attackTimeline(ctx, resolve, () => clearAllVfxLayers(ctx));
+      const finishReduced = () => clearAllVfxLayers(ctx);
+      const tl = attackTimeline(ctx, resolve, finishReduced, [attacker, defender], finishReduced);
       const healing = cue.healAmount > 0 && cue.damage <= 0;
       const anchor = healing ? attacker : defender;
-      tl.add(() => ctx.onImpactApplyHp(), 0.24);
+      tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
+        ctx.onImpactApplyHp();
+      }, 0.24);
       spawnArtDamagePopup(ctx, tl, 0.24, anchor.opticalX, anchor.opticalY - 95, {
         amount: healing ? cue.healAmount : cue.damage,
         sign: healing ? '+' : '-',
@@ -893,7 +997,14 @@ export async function playBattleAttackChoreography(
 
   // Preload defender's transient `*_hurt.png` pain-pose texture cleanly before timeline starts
   const hurtTex = cue.damage > 0 ? await ctx.loadHurtTexture(cue.defenderHurtAssetPath) : null;
-  if (ctx.signal.aborted) return;
+  if (
+    ctx.signal.aborted ||
+    ctx.slotSignal?.aborted ||
+    !isFighterAlive(attacker) ||
+    !isFighterAlive(defender)
+  ) {
+    return;
+  }
 
   // =========================================================================
   // Branch A: Status / Heal / Stat-Buff / Weather (Stays in Wide Two-Shot)
@@ -908,14 +1019,15 @@ export async function playBattleAttackChoreography(
     const target = targetsSelf ? attacker : defender;
 
     await new Promise<void>((resolve) => {
-      const tl = attackTimeline(ctx, resolve, () => {
+      const cleanupSupport = () => {
         clearAllVfxLayers(ctx);
-        ctx.cameraRig.scale.set(1);
-        ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
-        ctx.cameraRoot.position.set(0, 0);
-        attacker.visualWrap.position.set(0, 0);
-        attacker.visualWrap.rotation = 0;
-      });
+        resetCameraStage(ctx);
+        if (isFighterAlive(attacker)) {
+          attacker.visualWrap.position.set(0, 0);
+          attacker.visualWrap.rotation = 0;
+        }
+      };
+      const tl = attackTimeline(ctx, resolve, cleanupSupport, [attacker, defender], cleanupSupport);
 
       const dim = new Graphics();
       dim.rect(-420, -260, STAGE_W + 840, STAGE_H + 520).fill({ color: 0x050914, alpha: 1 });
@@ -977,7 +1089,10 @@ export async function playBattleAttackChoreography(
         useAddBlend,
       );
 
-      tl.add(() => ctx.onImpactApplyHp(), 0.28);
+      tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
+        ctx.onImpactApplyHp();
+      }, 0.28);
       spawnArtDamagePopup(ctx, tl, 0.26, target.opticalX, target.opticalY - 24, {
         amount: cue.healAmount,
         sign: '+',
@@ -1010,27 +1125,13 @@ export async function playBattleAttackChoreography(
     (cue.defenderMaxHp ? cue.damage / Math.max(1, cue.defenderMaxHp) >= 0.3 : false);
 
   await new Promise<void>((resolve) => {
-    const tl = attackTimeline(ctx, resolve, () => {
+    const cleanupOffensive = () => {
       clearAllVfxLayers(ctx);
-      ctx.cameraRig.scale.set(1);
-      ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
-      ctx.cameraRoot.position.set(0, 0);
-      attacker.visualWrap.position.set(0, 0);
-      attacker.visualWrap.rotation = 0;
-      attacker.visualWrap.scale.set(1, 1);
-      attacker.shadow.x = 0;
-      attacker.shadow.scale.set(1);
-      attacker.shadow.alpha = 0.46;
-      defender.shadow.x = 0;
-      attacker.sprite.scale.set(attacker.baseScaleX, attacker.baseScaleY);
-      defender.visualWrap.position.set(0, 0);
-      defender.visualWrap.rotation = 0;
-      defender.visualWrap.scale.set(1, 1);
-      defender.visualWrap.filters = [];
-      defender.sprite.scale.set(defender.baseScaleX, defender.baseScaleY);
-      defender.shadow.scale.set(1, 1);
-      defender.shadow.alpha = 0.46;
-    });
+      resetCameraStage(ctx);
+      resetFighterVisual(attacker, false);
+      resetFighterVisual(defender, true);
+    };
+    const tl = attackTimeline(ctx, resolve, cleanupOffensive, [attacker, defender], cleanupOffensive);
 
     const ax = attacker.opticalX;
     const ay = attacker.opticalY;
@@ -1125,6 +1226,7 @@ export async function playBattleAttackChoreography(
       spawnEmberParticles(ctx, tl, impactAt, dx, dy, colors, Math.max(10, Math.round(28 * particleScale)), 180, useAddBlend);
 
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         ctx.onImpactApplyHp();
         ctx.onImpactHudShake?.(cue.defenderSide, true);
       }, impactAt);
@@ -1238,6 +1340,7 @@ export async function playBattleAttackChoreography(
       spawnEmberParticles(ctx, tl, hit3, dx, dy, colors, Math.max(10, Math.round(24 * particleScale)), 165, useAddBlend);
 
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         ctx.onImpactApplyHp();
         ctx.onImpactHudShake?.(cue.defenderSide, true);
       }, hit3);
@@ -1301,6 +1404,7 @@ export async function playBattleAttackChoreography(
       spawnEmberParticles(ctx, tl, impactAt, dx, dy, FAMILY_COLORS.ice, Math.max(10, Math.round(26 * particleScale)), 185, useAddBlend);
 
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         ctx.onImpactApplyHp();
         ctx.onImpactHudShake?.(cue.defenderSide, true);
       }, impactAt);
@@ -1380,6 +1484,7 @@ export async function playBattleAttackChoreography(
       spawnEmberParticles(ctx, tl, impactAt, dx, dy, FAMILY_COLORS.grass, Math.max(10, Math.round(22 * particleScale)), 165, useAddBlend);
 
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         ctx.onImpactApplyHp();
         ctx.onImpactHudShake?.(cue.defenderSide, heavyHudHit);
       }, impactAt);
@@ -1575,6 +1680,7 @@ export async function playBattleAttackChoreography(
       );
 
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         ctx.onImpactApplyHp();
         ctx.onImpactHudShake?.(cue.defenderSide, heavyHudHit);
       }, impactAt);

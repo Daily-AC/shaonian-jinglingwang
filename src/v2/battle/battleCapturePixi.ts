@@ -58,6 +58,25 @@ export interface BattleCaptureContext {
   loadBallTexture: (path: string) => Promise<Texture | null>;
   onTimelineReady?: (skipFn: () => void) => void;
   signal: AbortSignal;
+  slotSignal?: AbortSignal;
+}
+
+function isFighterAlive(fighter: FighterVisualRef | null | undefined): fighter is FighterVisualRef {
+  return Boolean(
+    fighter &&
+    !fighter.root.destroyed &&
+    !fighter.visualWrap.destroyed &&
+    !fighter.sprite.destroyed &&
+    !fighter.shadow.destroyed,
+  );
+}
+
+function killNodeTreeTweens(node: Container): void {
+  if (node.destroyed) return;
+  gsap.killTweensOf([node, node.scale]);
+  for (const child of node.children) {
+    killNodeTreeTweens(child);
+  }
 }
 
 // ============================================================================
@@ -355,7 +374,7 @@ function welcomePartner(
   paletteFilters: Filter[],
 ) {
   const friend = ctx.getPartner();
-  if (!friend) return;
+  if (!isFighterAlive(friend) || !isFighterAlive(newcomer)) return;
   const departure = at + 0.08;
   const travelTime = 0.66;
   const arrival = departure + travelTime;
@@ -371,6 +390,7 @@ function welcomePartner(
   const flight = { t: 0 };
 
   tl.add(() => {
+    if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(newcomer)) return;
     newcomer.sprite.filters = paletteFilters;
     guest.position.set(0, -24);
     guest.scale.set(0.1);
@@ -381,7 +401,7 @@ function welcomePartner(
   tl.to(flight, {
     t: 1, duration: travelTime, ease: 'sine.inOut',
     onUpdate() {
-      if (ctx.signal.aborted) return;
+      if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(newcomer)) return;
       const t = flight.t;
       const arc = 4 * t * (1 - t);
       guest.position.set(delta * t, -24 * (1 - t) - arc * 108);
@@ -428,9 +448,18 @@ export async function playBattleCaptureChoreography(
   ctx: BattleCaptureContext,
   cue: V2CaptureCue,
 ): Promise<void> {
+  if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
   const defender = ctx.getDefender();
   const ballTex = await ctx.loadBallTexture(cue.ballAssetPath);
-  if (ctx.signal.aborted || !defender || !ballTex) return;
+  if (
+    ctx.signal.aborted ||
+    ctx.slotSignal?.aborted ||
+    !isFighterAlive(defender) ||
+    !ballTex ||
+    ballTex.destroyed
+  ) {
+    return;
+  }
 
   const reduced = ctx.quality.reducedMotionActive;
   const lowTier = ctx.quality.tier === 'low';
@@ -455,48 +484,103 @@ export async function playBattleCaptureChoreography(
 
   const ballTargetPx = 56;
   const ballScale = ballTargetPx / Math.max(1, Math.max(ballTex.width, ballTex.height));
-  const partner = ctx.getPartner();
+  const rawPartner = ctx.getPartner();
+  const partner = isFighterAlive(rawPartner) ? rawPartner : null;
+  const watchedFighters = partner ? [defender, partner] : [defender];
 
   const clearLayers = () => {
     for (const layer of [ctx.cinemaLayer, ctx.groundVfxLayer, ctx.vfxLayer, ctx.popupLayer]) {
-      for (const ch of layer.children) {
-        gsap.killTweensOf([ch, ch.scale]);
+      if (layer.destroyed) continue;
+      const removed = layer.removeChildren();
+      for (const ch of removed) {
+        killNodeTreeTweens(ch);
+        if (!ch.destroyed) {
+          ch.destroy({ children: true, texture: false, textureSource: false });
+        }
       }
-      layer.removeChildren();
+    }
+  };
+
+  const resetStageAndFighters = () => {
+    clearLayers();
+    if (!ctx.cameraRig.destroyed) {
+      gsap.killTweensOf([ctx.cameraRig, ctx.cameraRig.scale]);
+      ctx.cameraRig.scale.set(1);
+      ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
+    }
+    if (!ctx.cameraRoot.destroyed) {
+      gsap.killTweensOf(ctx.cameraRoot);
+      ctx.cameraRoot.position.set(0, 0);
+    }
+    if (isFighterAlive(defender)) {
+      defender.sprite.filters = paletteFilters;
+    }
+    for (const fighter of [defender, partner]) {
+      if (!isFighterAlive(fighter)) continue;
+      fighter.visualWrap.position.set(0, 0);
+      fighter.visualWrap.rotation = 0;
+      fighter.visualWrap.scale.set(1);
+      fighter.shadow.x = 0;
+      fighter.shadow.scale.set(1);
+      const hide = fighter === defender && cue.caught;
+      fighter.visualWrap.alpha = hide ? 0 : 1;
+      fighter.shadow.alpha = hide ? 0 : 0.46;
     }
   };
 
   await new Promise<void>((resolve) => {
     let done = false;
+    const cleanupListeners = () => {
+      ctx.signal.removeEventListener('abort', cancel);
+      ctx.slotSignal?.removeEventListener('abort', cancelSlot);
+      for (const f of watchedFighters) {
+        if (!f.root.destroyed) {
+          f.root.off('destroyed', cancelSlot);
+        }
+      }
+    };
     const cancel = () => {
+      if (done) return;
       done = true;
+      cleanupListeners();
       tl.kill();
       resolve();
+    };
+    const cancelSlot = () => {
+      if (done) return;
+      done = true;
+      cleanupListeners();
+      tl.kill();
+      try {
+        if (!ctx.signal.aborted) {
+          resetStageAndFighters();
+        }
+      } finally {
+        resolve();
+      }
     };
     const finish = () => {
       if (done) return;
       done = true;
-      ctx.signal.removeEventListener('abort', cancel);
-      clearLayers();
-      ctx.cameraRig.scale.set(1);
-      ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
-      ctx.cameraRoot.position.set(0, 0);
-      defender.sprite.filters = paletteFilters;
-      for (const fighter of [defender, partner]) {
-        if (!fighter) continue;
-        fighter.visualWrap.position.set(0, 0);
-        fighter.visualWrap.rotation = 0;
-        fighter.visualWrap.scale.set(1);
-        fighter.shadow.x = 0;
-        fighter.shadow.scale.set(1);
-        const hide = fighter === defender && cue.caught;
-        fighter.visualWrap.alpha = hide ? 0 : 1;
-        fighter.shadow.alpha = hide ? 0 : 0.46;
+      cleanupListeners();
+      try {
+        if (!ctx.signal.aborted) {
+          resetStageAndFighters();
+        }
+      } finally {
+        resolve();
       }
-      resolve();
     };
     const tl = ctx.actionTimeline({ onComplete: finish });
     ctx.signal.addEventListener('abort', cancel, { once: true });
+    ctx.slotSignal?.addEventListener('abort', cancelSlot, { once: true });
+    for (const f of watchedFighters) {
+      if (f.root.destroyed) {
+        cancelSlot();
+        return;
+      }
+      f.root.once('destroyed', cancelSlot);
+    }
     ctx.onTimelineReady?.(() => {
       if (done) return;
       // Seeking through the timeline would play throw, shakes and verdict at once.
@@ -575,6 +659,7 @@ export async function playBattleCaptureChoreography(
         duration: 0.42,
         ease: 'power1.inOut',
         onUpdate: () => {
+          if (ctx.signal.aborted || ctx.slotSignal?.aborted || ballWrap.destroyed || ballSprite.destroyed) return;
           const u = arcState.t;
           const inv = 1 - u;
           const bx = inv * inv * startX + 2 * inv * u * ctrlX + u * u * ox;
@@ -585,7 +670,7 @@ export async function playBattleCaptureChoreography(
           const pScale = 1 + Math.sin(u * Math.PI) * 0.24;
           ballWrap.scale.set(pScale);
 
-          if (comet) {
+          if (comet && !comet.destroyed) {
             const dx = 2 * inv * (ctrlX - startX) + 2 * u * (ox - ctrlX);
             const dy = 2 * inv * (ctrlY - startY) + 2 * u * (oy - ctrlY);
             comet.position.set(bx, by);
@@ -684,6 +769,7 @@ export async function playBattleCaptureChoreography(
     const dissolveState = { p: 0, time: 0 };
     if (dissolve) {
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(defender)) return;
         defender.sprite.filters = [...paletteFilters, dissolve.filter];
       }, openAt + 0.02);
       tl.to(
@@ -792,6 +878,7 @@ export async function playBattleCaptureChoreography(
     ctx.vfxLayer.addChild(arcGfx);
     const arcProg = { pct: 0, color: palette.hex };
     const drawGaugeArc = () => {
+      if (arcGfx.destroyed) return;
       arcGfx.clear();
       const frac = Math.max(0.01, Math.min(1, arcProg.pct / 100));
       const startAng = -Math.PI / 2;
@@ -854,6 +941,7 @@ export async function playBattleCaptureChoreography(
     }
     if (cue.caught) {
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         audio.playSfx('catchSuccess');
         battleJuiceAudio.play(cue.isShiny ? 'captureShinyBurst' : 'captureSuccess', {
           isShiny: cue.isShiny,
@@ -888,11 +976,12 @@ export async function playBattleCaptureChoreography(
       tl.to(dim, { alpha: 0, duration: 0.4, ease: 'power2.out' }, verdictAt + 1.01);
     } else {
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
         audio.playSfx('hit');
         battleJuiceAudio.play('captureBreakout', { pan: 0.35 });
         arcProg.color = 0xef4444;
         drawGaugeArc();
-        if (sealRing) sealRing.tint = 0xef4444;
+        if (sealRing && !sealRing.destroyed) sealRing.tint = 0xef4444;
       }, verdictAt);
       addShake(ctx, tl, verdictAt, 0.46, !ctx.shake);
 
@@ -932,6 +1021,7 @@ export async function playBattleCaptureChoreography(
       // Re-materialize wild sprite explosively right back onto its exact pedestal anchor!
       const rematState = { p: 0.85, time: 0 };
       tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(defender)) return;
         defender.visualWrap.position.set(0, 0);
         defender.visualWrap.scale.set(0.2, 0.2);
         defender.visualWrap.alpha = 1;
@@ -950,6 +1040,7 @@ export async function playBattleCaptureChoreography(
             ease: 'power2.out',
             onUpdate: () => dissolve.setProgress(rematState.p, rematState.time),
             onComplete: () => {
+              if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(defender)) return;
               defender.sprite.filters = paletteFilters;
             },
           },
