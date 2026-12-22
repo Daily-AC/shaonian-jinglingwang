@@ -6,7 +6,7 @@
  * without fragile text regexes or premature state snapping.
  */
 
-import { ALL_SKILLS, getSkill } from '../../data/skills.ts';
+import { ALL_SKILLS, getSkill, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../../data/skills.ts';
 import type { SkillDef, SpriteInstance, StatusEffect } from '../../data/types.ts';
 import { createSpriteInstance, isSpriteShiny } from '../../engine/core.ts';
 import type {
@@ -59,19 +59,6 @@ export type PvpChoreographyBeat =
       text: string;
     };
 
-const PVP_STRUGGLE_SKILL: SkillDef = {
-  id: '__struggle__',
-  name: '全力挣扎',
-  type: '普',
-  category: '物理',
-  power: 45,
-  accuracy: 999,
-  pp: 1,
-  recoil: 0.35,
-  description: '招式次数耗尽时的背水一击。',
-  vfx: 'impact',
-};
-
 const SKILL_BY_NAME: ReadonlyMap<string, SkillDef> = new Map(
   ALL_SKILLS.map((sk) => [sk.name, sk]),
 );
@@ -84,7 +71,7 @@ export function toVisualSide(
 }
 
 export function resolvePvpSkill(skillId?: string, text?: string): SkillDef {
-  if (skillId === '__struggle__') return PVP_STRUGGLE_SKILL;
+  if (skillId === STRUGGLE_SKILL_ID) return STRUGGLE_SKILL;
   if (skillId) {
     try {
       return getSkill(skillId);
@@ -95,12 +82,12 @@ export function resolvePvpSkill(skillId?: string, text?: string): SkillDef {
   if (text) {
     const m = text.match(/使出了「([^」]+)」/);
     if (m?.[1]) {
-      if (m[1] === PVP_STRUGGLE_SKILL.name) return PVP_STRUGGLE_SKILL;
+      if (m[1] === STRUGGLE_SKILL.name) return STRUGGLE_SKILL;
       const byName = SKILL_BY_NAME.get(m[1]);
       if (byName) return byName;
     }
   }
-  return PVP_STRUGGLE_SKILL;
+  return STRUGGLE_SKILL;
 }
 
 function resolveEffectivenessLabel(

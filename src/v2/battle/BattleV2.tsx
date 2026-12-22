@@ -19,7 +19,7 @@ import type {
   StatusEffect,
   WeatherType,
 } from '../../data/types.ts';
-import { getSkill } from '../../data/skills.ts';
+import { getSkill, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import {
   getTypeEffectiveness,
@@ -52,8 +52,11 @@ import {
   getCapturePityThreshold,
   getDisplaySpeciesId,
   getEffectiveSpeed,
+  getSkillRemainingPp,
+  hasUsableSkillPp,
   isSpriteShiny,
   pickAiSkill,
+  resolveExecutableSkill,
   resolveTurnOrderByTurn,
 } from '../../engine/core.ts';
 import { resolveDamageTier } from './battleJuice.ts';
@@ -196,7 +199,7 @@ function guaranteedLessonThrow(preset: V2BattlePreset, target: SpriteInstance): 
 }
 
 function firstAvailableSkill(pet: SpriteInstance): string | undefined {
-  return pet.skillIds.find(id => (pet.skillPps[id] ?? getSkill(id).pp) > 0);
+  return pet.skillIds.find((id) => getSkillRemainingPp(pet, id) > 0);
 }
 
 function getHpTier(hp: number, maxHp: number): 'high' | 'mid' | 'low' {
@@ -625,29 +628,31 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         return;
       }
 
-      const curPp = atk.instance.skillPps[skill.id] ?? skill.pp;
-      const nextPpInst: SpriteInstance = {
-        ...atk.instance,
-        skillPps: { ...atk.instance.skillPps, [skill.id]: Math.max(0, curPp - 1) },
-      };
-      if (attackerSide === 'player') {
-        const nextF: V2BattleFighter = { ...atk, instance: nextPpInst };
-        playerFighterRef.current = nextF;
-        setPlayerFighter(nextF);
-        setPlayerParty((list) => {
-          const next = list.map((p, i) => (i === playerIdxRef.current ? nextPpInst : p));
-          playerPartyRef.current = next;
-          return next;
-        });
-      } else {
-        const nextF: V2BattleFighter = { ...atk, instance: nextPpInst };
-        enemyFighterRef.current = nextF;
-        setEnemyFighter(nextF);
-        setEnemyParty((list) => {
-          const next = list.map((p, i) => (i === enemyIdxRef.current ? nextPpInst : p));
-          enemyPartyRef.current = next;
-          return next;
-        });
+      if (skill.id !== STRUGGLE_SKILL_ID) {
+        const curPp = getSkillRemainingPp(atk.instance, skill.id);
+        const nextPpInst: SpriteInstance = {
+          ...atk.instance,
+          skillPps: { ...atk.instance.skillPps, [skill.id]: Math.max(0, curPp - 1) },
+        };
+        if (attackerSide === 'player') {
+          const nextF: V2BattleFighter = { ...atk, instance: nextPpInst };
+          playerFighterRef.current = nextF;
+          setPlayerFighter(nextF);
+          setPlayerParty((list) => {
+            const next = list.map((p, i) => (i === playerIdxRef.current ? nextPpInst : p));
+            playerPartyRef.current = next;
+            return next;
+          });
+        } else {
+          const nextF: V2BattleFighter = { ...atk, instance: nextPpInst };
+          enemyFighterRef.current = nextF;
+          setEnemyFighter(nextF);
+          setEnemyParty((list) => {
+            const next = list.map((p, i) => (i === enemyIdxRef.current ? nextPpInst : p));
+            enemyPartyRef.current = next;
+            return next;
+          });
+        }
       }
 
       const floor = gentle && defenderSide === 'enemy' ? 1 : minimumHp();
@@ -704,18 +709,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       }
 
       const damage = floor ? Math.min(dmgRes.damage, def.instance.hp - floor) : dmgRes.damage;
-      const headline =
-        dmgRes.damage > damage && defenderSide === 'enemy'
-          ? '留住了 1 点体力！快从道具里选一颗精灵球吧！'
-          : damage > 0
-          ? `【${atkSp.name}】使用了【${skill.name}】${dmgRes.isCrit ? ' · 暴击！' : ''}${dmgRes.effectivenessLabel ? ` ${dmgRes.effectivenessLabel}` : ''}`
-          : healAmt > 0
-            ? `【${atkSp.name}】使用了【${skill.name}】，恢复了 ${healAmt} 点体力！`
-            : `【${atkSp.name}】使用了【${skill.name}】${statSummary ? `（${statSummary}）` : ''}！`;
-      setNarration(headline);
-
-      audio.playSfx('attack');
-
       const targetHpAfter = Math.max(0, def.instance.hp - damage);
       const recoil = gentle && attackerSide === 'player'
         ? gentleRecoil(dmgRes.recoilDamage, skill.recoil, damage)
@@ -724,6 +717,19 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         actorFloor,
         Math.min(atkMaxHp, atk.instance.hp + healAmt - recoil),
       );
+      const actualRecoil = Math.max(0, atk.instance.hp - attackerHpAfter);
+      const recoilNote = recoil > 0 && actualRecoil > 0 ? `，承受了 ${actualRecoil} 点反冲伤害！` : '';
+      const headline =
+        dmgRes.damage > damage && defenderSide === 'enemy'
+          ? '留住了 1 点体力！快从道具里选一颗精灵球吧！'
+          : damage > 0
+          ? `【${atkSp.name}】使用了【${skill.name}】${dmgRes.isCrit ? ' · 暴击！' : ''}${dmgRes.effectivenessLabel ? ` ${dmgRes.effectivenessLabel}` : ''}${recoilNote}`
+          : healAmt > 0
+            ? `【${atkSp.name}】使用了【${skill.name}】，恢复了 ${healAmt} 点体力！`
+            : `【${atkSp.name}】使用了【${skill.name}】${statSummary ? `（${statSummary}）` : ''}！`;
+      setNarration(headline);
+
+      audio.playSfx('attack');
 
       const defMaxHp = calcStats(def.instance, defCostume).hp;
       const defShiny = isSpriteShiny(def.instance);
@@ -905,9 +911,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       if (controlsLocked || !stageRef.current) return;
       battleJuiceAudio.unlockFromGesture();
       void runLocked(async () => {
-        const pSkill = getSkill(skillId);
         const pet = playerFighterRef.current.instance;
-        if ((pet.skillPps[skillId] ?? pSkill.pp) <= 0 && firstAvailableSkill(pet)) {
+        const pSkill = resolveExecutableSkill(pet, skillId);
+        if (!pSkill) {
           audio.playSfx('errorBuzz');
           return;
         }
@@ -981,8 +987,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         return;
       }
       const pet = playerFighterRef.current.instance;
-      const fallback = firstAvailableSkill(pet) ?? pet.skillIds[0];
-      if (fallback) handleUseSkill(fallback);
+      const fallback = firstAvailableSkill(pet) ?? STRUGGLE_SKILL_ID;
+      handleUseSkill(fallback);
     }, secondsLeft > 0 ? 1000 : 0);
     return () => window.clearTimeout(timer);
   }, [controlsLocked, secondsLeft, handleUseSkill]);
@@ -1483,7 +1489,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     canThrow: canCatchEnemy && !preset.forbidItems && bag.some(slot =>
       slot.count > 0 && ITEMS[slot.itemId]?.category === 'ball'),
   });
-  const allPpsZero = !firstAvailableSkill(playerFighter.instance);
+  const allPpsZero = !hasUsableSkillPp(playerFighter.instance);
   const showNarration = animating || narration !== null;
   const runBtnLabel = preset.mode === 'pvp' ? '认输' : '逃跑';
 
@@ -1788,17 +1794,23 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               </div>
             ) : trayTab === 'fight' ? (
               <div className="v2-bat-skills-grid" role="group" aria-label="技能指令">
-                {playerFighter.instance.skillIds.slice(0, 4).map((sid) => {
-                  const sk = getSkill(sid);
-                  const ppLeft = playerFighter.instance.skillPps[sid] ?? sk.pp;
+                {(playerFighter.instance.skillIds.length > 0
+                  ? playerFighter.instance.skillIds.slice(0, 4)
+                  : [STRUGGLE_SKILL_ID]
+                ).map((sid) => {
+                  const origSk = getSkill(sid);
+                  const isVirtualSlot = sid === STRUGGLE_SKILL_ID;
+                  const ppLeft = isVirtualSlot ? 0 : getSkillRemainingPp(playerFighter.instance, sid);
+                  const displaySk = allPpsZero ? STRUGGLE_SKILL : origSk;
                   const eff =
-                    sk.category === '变化'
+                    allPpsZero || displaySk.category === '变化'
                       ? { mult: 1, immune: false, tag: 'normal' as const, label: '' }
-                      : getTypeEffectiveness(sk.type, eSp.types);
-                  const fam = resolvePlateFamily(sk.type);
+                      : getTypeEffectiveness(displaySk.type, eSp.types);
+                  const fam = resolvePlateFamily(displaySk.type);
                   const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
                   const isHovered = skillTip.activeKey === sid;
                   const disabled = controlsLocked || (ppLeft <= 0 && !allPpsZero);
+                  const actionSkillId = allPpsZero ? STRUGGLE_SKILL_ID : sid;
 
                   return (
                     <div
@@ -1811,9 +1823,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                       <button
                         type="button"
                         className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}${fam === 'gold' ? ' v2-bat-skill-btn--gold-plate' : ''}`}
-                        data-v2-skill={sid}
+                        data-v2-skill={actionSkillId}
                         disabled={disabled}
-                        {...skillTip.getButtonProps(sid, () => handleUseSkill(sid))}
+                        {...skillTip.getButtonProps(sid, () => handleUseSkill(actionSkillId))}
                       >
                         <img
                           src={plateSrc}
@@ -1823,21 +1835,21 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
                         {/* Left Medallion Socket: Bold Element Kanji + Category */}
                         <div className="v2-bat-skill-orb-col">
-                          <span className="v2-bat-skill-el-char">{resolveElementShortLabel(sk.type)}</span>
-                          <span className="v2-bat-skill-cat">{sk.category}</span>
+                          <span className="v2-bat-skill-el-char">{resolveElementShortLabel(displaySk.type)}</span>
+                          <span className="v2-bat-skill-cat">{displaySk.category}</span>
                         </div>
 
                         {/* Right Enamel Column: Name, Power, PP */}
                         <div className="v2-bat-skill-info-col">
-                          <span className="v2-bat-skill-name">{sk.name}</span>
+                          <span className="v2-bat-skill-name">{displaySk.name}</span>
                           <div className="v2-bat-skill-stat-row">
                             <span className="v2-bat-skill-k">威力</span>
-                            <span className="v2-bat-skill-v">{sk.power > 0 ? sk.power : '—'}</span>
+                            <span className="v2-bat-skill-v">{displaySk.power > 0 ? displaySk.power : '—'}</span>
                           </div>
                           <div className="v2-bat-skill-stat-row">
                             <span className="v2-bat-skill-k">PP</span>
                             <span className={`v2-bat-skill-v${ppLeft <= 2 ? ' v2-bat-skill-pp--low' : ''}`}>
-                              {ppLeft}/{sk.pp}
+                              {ppLeft}/{origSk.pp}
                             </span>
                           </div>
                         </div>
@@ -1852,12 +1864,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                         >
                           <div className="v2-bat-skill-tip-inner">
                             <div className="v2-bat-skill-tip-head">
-                              <span className="v2-bat-skill-tip-name">{sk.name}</span>
+                              <span className="v2-bat-skill-tip-name">{displaySk.name}</span>
                               <span className="v2-bat-skill-tip-cat">
-                                {sk.type}系 · {sk.category}
+                                {displaySk.type}系 · {displaySk.category}
                               </span>
                             </div>
-                            <p className="v2-bat-skill-tip-desc">{sk.description}</p>
+                            <p className="v2-bat-skill-tip-desc">{displaySk.description}</p>
                             {eff.label && <div className="v2-bat-skill-tip-eff">{eff.label}</div>}
                           </div>
                         </div>

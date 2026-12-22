@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getSkill } from '../../data/skills.ts';
+import { getSkill, STRUGGLE_SKILL } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import {
   getTypeEffectiveness,
@@ -1414,18 +1414,21 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                   <div className="v2-bat-skills-grid" role="group" aria-label="技能指令">
                     {authSelfActive.skills.slice(0, 4).map((sk, idx) => {
                       const fullDef = getSkill(sk.id);
+                      const displayDef = allZeroPp ? STRUGGLE_SKILL : fullDef;
+                      const displayType = allZeroPp ? STRUGGLE_SKILL.type : sk.type;
+                      const displayCategory = allZeroPp ? STRUGGLE_SKILL.category : sk.category;
                       const noPp = sk.pp <= 0 && !allZeroPp;
                       const isDamaging = sk.category === '物理' || sk.category === '特殊';
                       const eff =
                         !allZeroPp && isDamaging && oppTypes.length > 0
                           ? getTypeEffectiveness(sk.type, oppTypes)
                           : { mult: 1, immune: false, tag: 'normal' as const, label: '' };
-                      const fam = resolvePlateFamily(sk.type);
+                      const fam = resolvePlateFamily(displayType);
                       const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
                       const isHovered = skillTip.activeKey === idx;
                       const disabled = isActionDisabled || noPp;
                       const powerDisplay = allZeroPp
-                        ? '50'
+                        ? String(STRUGGLE_SKILL.power)
                         : sk.power > 0
                           ? String(sk.power)
                           : fullDef.halfHp
@@ -1447,7 +1450,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                           <button
                             type="button"
                             className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}${fam === 'gold' ? ' v2-bat-skill-btn--gold-plate' : ''}`}
-                            data-v2-skill={sk.id}
+                            data-v2-skill={allZeroPp ? STRUGGLE_SKILL.id : sk.id}
                             disabled={disabled}
                             {...skillTip.getButtonProps(idx, () => {
                               audio.playSfx('cardSnap');
@@ -1456,12 +1459,12 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                           >
                             <img src={plateSrc} alt="" className="v2-bat-skill-plate-img" />
                             <div className="v2-bat-skill-orb-col">
-                              <span className="v2-bat-skill-el-char">{sk.type.slice(0, 1)}</span>
-                              <span className="v2-bat-skill-cat">{sk.category}</span>
+                              <span className="v2-bat-skill-el-char">{displayType.slice(0, 1)}</span>
+                              <span className="v2-bat-skill-cat">{displayCategory}</span>
                             </div>
                             <div className="v2-bat-skill-info-col">
                               <span className="v2-bat-skill-name">
-                                {allZeroPp ? '全力挣扎' : sk.name}
+                                {allZeroPp ? STRUGGLE_SKILL.name : sk.name}
                               </span>
                               <div className="v2-bat-skill-stat-row">
                                 <span className="v2-bat-skill-k">威力</span>
@@ -1486,13 +1489,13 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                               <div className="v2-bat-skill-tip-inner">
                                 <div className="v2-bat-skill-tip-head">
                                   <span className="v2-bat-skill-tip-name">
-                                    {allZeroPp ? '全力挣扎' : sk.name}
+                                    {allZeroPp ? STRUGGLE_SKILL.name : sk.name}
                                   </span>
                                   <span className="v2-bat-skill-tip-cat">
-                                    {sk.type}系 · {sk.category}
+                                    {displayType}系 · {displayCategory}
                                   </span>
                                 </div>
-                                <p className="v2-bat-skill-tip-desc">{fullDef.description}</p>
+                                <p className="v2-bat-skill-tip-desc">{displayDef.description}</p>
                                 {eff.label && <div className="v2-bat-skill-tip-eff">{eff.label}</div>}
                               </div>
                             </div>
