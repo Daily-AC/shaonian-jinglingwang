@@ -32,7 +32,12 @@ const NON_TRANSIENT_SSH_PATTERNS = [
   /unknown option|illegal option|invalid option/i,
   /bad port/i,
   /authentication failed/i,
+  /too long for unix domain socket/i,
 ];
+
+const RSYNC_TRANSIENT_EXIT_CODES = new Set([12, 30, 35, 255]);
+const MAX_CONTROL_BASE_DIR_BYTES = 55;
+const CLEANUP_SIGNALS = ['SIGINT', 'SIGTERM'];
 
 const TRANSIENT_SSH_PATTERNS = [
   /kex_exchange_identification/i,
@@ -104,7 +109,7 @@ export function extractErrorText(err) {
   };
 }
 
-export function isTransientSshError(err) {
+export function isTransientSshError(err, { allowRsyncExitCodes = false } = {}) {
   if (!err) return false;
   const { combined } = extractErrorText(err);
 
@@ -116,16 +121,44 @@ export function isTransientSshError(err) {
     return true;
   }
 
+  const status = err.status;
+  const isTransportStatus =
+    status === undefined ||
+    status === null ||
+    status === 255 ||
+    (allowRsyncExitCodes && RSYNC_TRANSIENT_EXIT_CODES.has(status));
+
+  if (!isTransportStatus) {
+    return false;
+  }
+
   for (const re of TRANSIENT_SSH_PATTERNS) {
     if (re.test(combined)) return true;
   }
 
   // OpenSSH reserves exit code 255 for transport/client errors; remote script failures exit 1..254.
-  if (err.status === 255) {
+  if (status === 255) {
     return true;
   }
 
   return false;
+}
+
+function parseBooleanFlag(raw, fallback, label) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') {
+    if (raw === 0) return false;
+    if (raw === 1) return true;
+  }
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on') {
+    return true;
+  }
+  if (normalized === 'false' || normalized === '0' || normalized === 'no' || normalized === 'off') {
+    return false;
+  }
+  throw new Error(`Invalid ${label}: expected boolean (got ${JSON.stringify(raw)})`);
 }
 
 function parseIntInRange(raw, fallback, min, max, label) {
@@ -212,10 +245,7 @@ export function resolveSshConfig(opts = {}, env = process.env, localCfg = {}) {
     'SNJLW_SSH_CONTROL_PERSIST',
   );
   const rawControlMaster = opts.controlMaster ?? env.SNJLW_SSH_CONTROL_MASTER ?? localCfg.sshControlMaster;
-  const controlMaster =
-    rawControlMaster === undefined || rawControlMaster === ''
-      ? true
-      : rawControlMaster === true || String(rawControlMaster) !== '0';
+  const controlMaster = parseBooleanFlag(rawControlMaster, true, 'SNJLW_SSH_CONTROL_MASTER');
 
   const routes = [
     {
@@ -260,11 +290,20 @@ export function resolveSshConfig(opts = {}, env = process.env, localCfg = {}) {
   };
 }
 
-function chooseControlBaseDir(overrideDir) {
-  if (overrideDir) return overrideDir;
-  const sysTmp = os.tmpdir();
-  // macOS UNIX_PATH_MAX is 104 bytes; keep directory prefix short so `sn-XXXXXX/r0.sock` never overflows.
-  if (sysTmp.length <= 72) return sysTmp;
+function normalizeBaseDir(dir) {
+  const s = String(dir ?? '').trim();
+  if (!s) return '';
+  return s.length > 1 ? s.replace(/\/+$/, '') : s;
+}
+
+export function chooseControlBaseDir(overrideDir) {
+  // macOS sockaddr_un.sun_path is 104 bytes (103 + NUL) and OpenSSH appends a
+  // 17-byte temporary listener suffix (.<16 random chars>) when binding ControlPath.
+  // Keeping baseDir <= 55 UTF-8 bytes ensures baseDir + "/sn-XXXXXX/rN.sock" + 17 + NUL <= 104.
+  const candidate = normalizeBaseDir(overrideDir || os.tmpdir());
+  if (candidate && Buffer.byteLength(candidate, 'utf8') <= MAX_CONTROL_BASE_DIR_BYTES) {
+    return candidate;
+  }
   return '/tmp';
 }
 
@@ -281,6 +320,7 @@ export function createSshSession(options = {}) {
   let closed = false;
   let activeRouteId = null;
   const socketByRouteId = new Map();
+  const signalHandlers = new Map();
 
   const stats = {
     primaryHost: cfg.primaryHost,
@@ -297,6 +337,14 @@ export function createSshSession(options = {}) {
     routesTried: [],
   };
 
+  function removeProcessListeners() {
+    process.removeListener('exit', cleanupSync);
+    for (const [sig, handler] of signalHandlers) {
+      process.removeListener(sig, handler);
+    }
+    signalHandlers.clear();
+  }
+
   function ensureControlDir() {
     if (!cfg.controlMaster) return null;
     if (controlDir) return controlDir;
@@ -308,6 +356,21 @@ export function createSshSession(options = {}) {
       // Best-effort on platforms where chmod is unsupported.
     }
     process.once('exit', cleanupSync);
+    for (const sig of CLEANUP_SIGNALS) {
+      const handler = () => {
+        removeProcessListeners();
+        cleanupSync();
+        if (process.listenerCount(sig) === 0) {
+          try {
+            process.kill(process.pid, sig);
+          } catch {
+            process.exit(sig === 'SIGINT' ? 130 : 143);
+          }
+        }
+      };
+      signalHandlers.set(sig, handler);
+      process.once(sig, handler);
+    }
     return controlDir;
   }
 
@@ -360,7 +423,7 @@ export function createSshSession(options = {}) {
   }
 
   function close() {
-    process.removeListener('exit', cleanupSync);
+    removeProcessListeners();
     cleanupSync();
   }
 
@@ -583,8 +646,11 @@ export function createSshSession(options = {}) {
         `ControlPersist=${cfg.controlPersistSec}`,
       );
     }
-    if (active.proxyJump && SAFE_TOKEN_RE.test(active.proxyJump)) {
-      parts.push('-J', active.proxyJump);
+    if (active.proxyJump) {
+      const safeJump = validateProxyJump(active.proxyJump);
+      if (safeJump) {
+        parts.push('-J', safeJump);
+      }
     }
     return {
       host: active.host,

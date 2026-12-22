@@ -521,7 +521,7 @@ fi
       });
       break;
     } catch (err) {
-      if (!isTransientSshError(err) || attempt >= maxAttempts) {
+      if (!isTransientSshError(err, { allowRsyncExitCodes: true }) || attempt >= maxAttempts) {
         throw err;
       }
       sleepSyncMs(
@@ -677,7 +677,10 @@ try {
 }
 
 const telemetrySource = spoolOk ? 'spool' : dbOk ? 'sqlite_fallback' : 'none';
+const qqFailed = !opts.skipQq && !qqOk;
+const dbFailed = !opts.skipDb && !dbOk;
 const spoolFailed = spoolAttempted && !spoolOk;
+const errorsFailed = spoolFailed || (!spoolOk && dbFailed);
 
 let pulse = null;
 if (spoolOk && spoolSummary) {
@@ -751,17 +754,17 @@ const sqliteErrorGroups = [...sqliteErrorGroupsMap.values()].sort((a, b) => b.co
 
 const activeErrorCount = spoolOk
   ? spoolSummary.errors.total
-  : spoolFailed
+  : errorsFailed
     ? null
     : sqliteErrorsNew.length;
 const activeErrorUniqueGroups = spoolOk
   ? spoolSummary.errors.uniqueFingerprints
-  : spoolFailed
+  : errorsFailed
     ? null
     : sqliteErrorGroups.length;
 const activeErrorGroups = spoolOk
   ? spoolSummary.errors.ranking
-  : spoolFailed
+  : errorsFailed
     ? []
     : sqliteErrorGroups;
 
@@ -778,23 +781,28 @@ const result = {
   groupId: opts.groupId,
   telemetrySource,
   spoolFallbackReason: spoolOk ? null : spoolFallbackReason,
+  qqFailed,
+  dbFailed,
   spoolFailed,
   cursorPath: opts.cursorPath,
   cursorCommitted,
   prevCursor,
   nextCursor,
   counts: {
-    qqNewTotal: qqNew.length,
-    qqSubstantive: qqSubstantive.length,
-    feedbackNew: feedbackNew.length,
-    feedbackByCategory,
+    qqNewTotal: qqFailed ? null : qqNew.length,
+    qqSubstantive: qqFailed ? null : qqSubstantive.length,
+    feedbackNew: dbFailed ? null : feedbackNew.length,
+    feedbackByCategory: dbFailed ? null : feedbackByCategory,
     errorsNew: activeErrorCount,
     errorUniqueGroups: activeErrorUniqueGroups,
     spoolErrors: spoolOk ? spoolSummary.errors.total : null,
     spoolErrorUniqueGroups: spoolOk ? spoolSummary.errors.uniqueFingerprints : null,
     sqliteErrorsNew: dbOk ? sqliteErrorsNew.length : null,
     sqliteErrorUniqueGroups: dbOk ? sqliteErrorGroups.length : null,
-    totalActionable: qqSubstantive.length + feedbackNew.length + (activeErrorCount ?? 0),
+    totalActionable:
+      (qqFailed ? 0 : qqSubstantive.length) +
+      (dbFailed ? 0 : feedbackNew.length) +
+      (activeErrorCount ?? 0),
   },
   pulse,
   spoolSummary,
@@ -854,11 +862,18 @@ function renderMarkdown(r) {
   );
   lines.push(`  - 意见信箱 \`lastFeedbackId\`：\`${r.prevCursor.lastFeedbackId}\` → \`${r.nextCursor.lastFeedbackId}\``);
   lines.push(`  - SQLite 报错游标 \`lastErrorId\`：\`${r.prevCursor.lastErrorId}\` → \`${r.nextCursor.lastErrorId}\``);
-  const errSummaryText = r.spoolFailed
-    ? '**采集失败（未知，严禁视作 0 报错）**'
-    : `**${r.counts.errorsNew ?? 0}** 条（${r.counts.errorUniqueGroups ?? 0} 类 · 数据源 \`${r.telemetrySource}\`）`;
+  const feedbackSummaryText = r.dbFailed
+    ? '**采集失败（未知，严禁视作无新增）**'
+    : `**${r.counts.feedbackNew ?? 0}** 条`;
+  const errSummaryText =
+    r.spoolFailed || r.counts.errorsNew === null
+      ? '**采集失败（未知，严禁视作无新增 / 0 报错）**'
+      : `**${r.counts.errorsNew ?? 0}** 条（${r.counts.errorUniqueGroups ?? 0} 类 · 数据源 \`${r.telemetrySource}\`）`;
+  const qqSummaryText = r.qqFailed
+    ? '**采集失败（未知，严禁视作无新增）**'
+    : `**${r.counts.qqSubstantive ?? 0}** 条（原始 ${r.counts.qqNewTotal ?? 0} 条）`;
   lines.push(
-    `- 新增统计：意见信箱 **${r.counts.feedbackNew}** 条 · 客户端报错 ${errSummaryText} · QQ 群有效消息 **${r.counts.qqSubstantive}** 条（原始 ${r.counts.qqNewTotal} 条）`,
+    `- 新增统计：意见信箱 ${feedbackSummaryText} · 客户端报错 ${errSummaryText} · QQ 群有效消息 ${qqSummaryText}`,
   );
   if (r.pulse) {
     if (r.pulse.source === 'spool') {
@@ -900,25 +915,32 @@ function renderMarkdown(r) {
   }
 
   lines.push('');
-  lines.push(`## 1. 游戏内意见信箱（${r.feedback.length} 条${opts.openOnly ? ' · 仅 open' : ''}）`);
-  if (r.feedback.length === 0) {
-    lines.push('_（无新增反馈）_');
+  if (r.dbFailed) {
+    lines.push(`## 1. 游戏内意见信箱（采集失败 · 未知${opts.openOnly ? ' · 仅 open' : ''}）`);
+    lines.push(
+      '_**警告**：`sqlite_db` 采集失败（未知，严禁视作无新增），请优先排查上方「数据源警告」中的 `sqlite_db` 错误。_',
+    );
   } else {
-    const catBreakdown = Object.entries(r.counts.feedbackByCategory || {})
-      .map(([k, v]) => `${escMd(formatFeedbackCategory(k))} ×${v}`)
-      .join(' · ');
-    if (catBreakdown) {
-      lines.push(`- 分类汇总：${catBreakdown}`);
-      lines.push('');
-    }
-    lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 / 昵称 | 地图 / 步数 | 截图 | 内容 |');
-    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
-    for (const fb of r.feedback) {
-      const imgs = fb.attachments.length > 0 ? fb.attachments.join(', ') : '-';
-      const noteSuffix = fb.resolution_note ? ` [备注: ${fb.resolution_note}]` : '';
-      lines.push(
-        `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(formatFeedbackCategory(fb.category))} | ${escMd(formatFeedbackAccount(fb))} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
-      );
+    lines.push(`## 1. 游戏内意见信箱（${r.feedback.length} 条${opts.openOnly ? ' · 仅 open' : ''}）`);
+    if (r.feedback.length === 0) {
+      lines.push('_（无新增反馈）_');
+    } else {
+      const catBreakdown = Object.entries(r.counts.feedbackByCategory || {})
+        .map(([k, v]) => `${escMd(formatFeedbackCategory(k))} ×${v}`)
+        .join(' · ');
+      if (catBreakdown) {
+        lines.push(`- 分类汇总：${catBreakdown}`);
+        lines.push('');
+      }
+      lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 / 昵称 | 地图 / 步数 | 截图 | 内容 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+      for (const fb of r.feedback) {
+        const imgs = fb.attachments.length > 0 ? fb.attachments.join(', ') : '-';
+        const noteSuffix = fb.resolution_note ? ` [备注: ${fb.resolution_note}]` : '';
+        lines.push(
+          `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(formatFeedbackCategory(fb.category))} | ${escMd(formatFeedbackAccount(fb))} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
+        );
+      }
     }
   }
 
@@ -949,6 +971,11 @@ function renderMarkdown(r) {
         );
       }
     }
+  } else if (r.dbFailed) {
+    lines.push('## 2. 客户端报错聚类（sqlite_db 采集失败 · 未知）');
+    lines.push(
+      '_**警告**：`sqlite_db` 采集失败（未知，严禁视作无新增），请优先排查上方「数据源警告」中的 `sqlite_db` 错误。_',
+    );
   } else {
     lines.push(
       `## 2. 客户端报错聚类（数据源：sqlite_fallback · ${r.errors.length} 条 / ${r.sqliteErrorGroups.length} 类）`,
@@ -967,13 +994,20 @@ function renderMarkdown(r) {
   }
 
   lines.push('');
-  lines.push(`## 3. QQ 群 ${r.groupId} 新增消息（${r.counts.qqSubstantive} 条有效）`);
-  if (qqSubstantive.length === 0) {
-    lines.push('_（无新增有效群消息）_');
+  if (r.qqFailed) {
+    lines.push(`## 3. QQ 群 ${r.groupId} 新增消息（采集失败 · 未知）`);
+    lines.push(
+      '_**警告**：`qq_group` 采集失败（未知，严禁视作无新增），请优先排查上方「数据源警告」中的 `qq_group` 错误。_',
+    );
   } else {
-    for (const m of qqSubstantive) {
-      const t = String(m.time || '').slice(5, 16);
-      lines.push(`- \`[${t}]\` **${escMd(m.sender)}** (#${m.message_id}): ${escMd(m.text)}`);
+    lines.push(`## 3. QQ 群 ${r.groupId} 新增消息（${r.counts.qqSubstantive ?? 0} 条有效）`);
+    if (qqSubstantive.length === 0) {
+      lines.push('_（无新增有效群消息）_');
+    } else {
+      for (const m of qqSubstantive) {
+        const t = String(m.time || '').slice(5, 16);
+        lines.push(`- \`[${t}]\` **${escMd(m.sender)}** (#${m.message_id}): ${escMd(m.text)}`);
+      }
     }
   }
   lines.push('');
