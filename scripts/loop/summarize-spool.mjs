@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderSpoolSummaryMarkdown, summarizeSpoolDirectory } from './spool-core.mjs';
+import { runSshCommand, validateProxyJump, validateSshHost } from './ssh-resilience.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -50,36 +51,10 @@ export function readLoopLocalConfig() {
   return {};
 }
 
-const SSH_USER_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-const SSH_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const REMOTE_PATH_RE = /^\/[A-Za-z0-9._/@+-]+$/;
 const CONTAINER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
-export function validateSshHost(rawHost) {
-  const host = String(rawHost ?? '');
-  if (!host || host.length > 253) {
-    throw new Error('Invalid SSH host: must be a non-empty hostname or [user@]host');
-  }
-  if (host.startsWith('-') || /[\x00-\x1f\x7f\s]/.test(host)) {
-    throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
-  }
-  const atIdx = host.indexOf('@');
-  if (atIdx !== -1) {
-    if (host.indexOf('@', atIdx + 1) !== -1) {
-      throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
-    }
-    const userPart = host.slice(0, atIdx);
-    const hostPart = host.slice(atIdx + 1);
-    if (!SSH_USER_RE.test(userPart) || !SSH_HOST_RE.test(hostPart)) {
-      throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
-    }
-    return host;
-  }
-  if (!SSH_HOST_RE.test(host)) {
-    throw new Error(`Invalid SSH host rejected: ${JSON.stringify(host)}`);
-  }
-  return host;
-}
+export { validateProxyJump, validateSshHost };
 
 export function validateRemotePath(rawPath, label = 'remote path') {
   const p = String(rawPath ?? '');
@@ -219,35 +194,57 @@ else
 fi
 `;
 
-  let stdout;
+  let execRes;
+  const execOpts = {
+    input: remoteScript,
+    encoding: 'utf8',
+    timeout: 30000,
+    maxBuffer: 16 * 1024 * 1024,
+  };
   try {
-    stdout = execFileSync(
-      'ssh',
-      [
-        '-o',
-        'BatchMode=yes',
-        '-o',
-        'ConnectTimeout=10',
-        '--',
-        sshHost,
-        'bash',
-        '-s',
-      ],
-      {
-        input: remoteScript,
-        encoding: 'utf8',
-        timeout: 30000,
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    );
+    if (opts.sshSession) {
+      execRes = opts.sshSession.exec(['bash', '-s'], execOpts);
+    } else {
+      execRes = runSshCommand(
+        {
+          host: sshHost,
+          sshFallbackHost: opts.sshFallbackHost,
+          sshProxyJump: opts.sshProxyJump,
+          maxRetries: opts.sshMaxRetries,
+          backoffMs: opts.sshBackoffMs,
+          backoffMaxMs: opts.sshBackoffMaxMs,
+          jitterMs: opts.sshJitterMs,
+          connectTimeoutSec: opts.sshConnectTimeoutSec,
+          controlPersistSec: opts.sshControlPersistSec,
+          controlMaster: opts.sshControlMaster,
+          localCfg: opts.localCfg || {},
+        },
+        ['bash', '-s'],
+        execOpts,
+      );
+    }
   } catch (err) {
     const stderr = String(err?.stderr || '').trim();
-    throw new Error(stderr || String(err?.message || err));
+    const outErr = new Error(err?.message || stderr || String(err));
+    if (err?.sshMeta) outErr.sshMeta = err.sshMeta;
+    throw outErr;
   }
-  const parsed = JSON.parse(stdout);
+  const parsed = JSON.parse(execRes.stdout);
   if (parsed?.meta) {
-    parsed.meta.remoteHost = sshHost;
+    parsed.meta.remoteHost = execRes.meta.finalHost;
     parsed.meta.remoteSpoolDir = remoteSpoolDir;
+    parsed.meta.ssh = {
+      primaryHost: execRes.meta.primaryHost,
+      finalHost: execRes.meta.finalHost,
+      proxyJump: execRes.meta.proxyJump,
+      routeKind: execRes.meta.routeKind,
+      routeLabel: execRes.meta.routeLabel,
+      usedFallback: execRes.meta.usedFallback,
+      attempts: execRes.meta.attempts,
+      retries: execRes.meta.retries,
+      controlMaster: execRes.meta.controlMaster,
+      reusedMaster: execRes.meta.reusedMaster,
+    };
   }
   return parsed;
 }
@@ -274,6 +271,10 @@ if (isMainModule()) {
     remoteSpoolDir: process.env.SNJLW_REMOTE_SPOOL_DIR || localCfg.remoteSpoolDir || '',
     containerSpoolDir: process.env.SNJLW_CONTAINER_SPOOL_DIR || localCfg.containerSpoolDir || '',
     containerOverride: process.env.SNJLW_CONTAINER || localCfg.container || '',
+    sshFallbackHost: undefined,
+    sshProxyJump: undefined,
+    sshMaxRetries: undefined,
+    localCfg,
     hours: 0,
     days: Number(process.env.DAYS || localCfg.days || 7),
     errorLimit: Number(process.env.ERROR_LIMIT || localCfg.errorLimit || 30),
@@ -302,6 +303,12 @@ if (isMainModule()) {
       opts.spoolDir = path.resolve(argv[++i] || '');
     } else if (a === '--ssh-host') {
       opts.dbSshHost = String(argv[++i] || '');
+    } else if (a === '--ssh-fallback-host') {
+      opts.sshFallbackHost = String(argv[++i] || '');
+    } else if (a === '--ssh-proxy-jump') {
+      opts.sshProxyJump = String(argv[++i] || '');
+    } else if (a === '--ssh-retries') {
+      opts.sshMaxRetries = Number(argv[++i]);
     } else if (a === '--remote-dir') {
       opts.remoteSpoolDir = String(argv[++i] || '');
     } else if (a === '--container-dir') {

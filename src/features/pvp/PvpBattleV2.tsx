@@ -32,6 +32,7 @@ import {
 } from '../../engine/battleSetup.ts';
 import { isSpriteShiny } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { useSkillLongPressTooltip } from '../../utils/useSkillLongPressTooltip.ts';
 import { CrownStripV2 } from '../../v2/postbattle/CrownStripV2.tsx';
 import {
   getV2QualityState,
@@ -290,11 +291,42 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
   const [deckTab, setDeckTab] = useState<'skill' | 'switch'>(() =>
     snapshot.mustSwitch ? 'switch' : 'skill',
   );
-  const [hoveredSkillIdx, setHoveredSkillIdx] = useState<number | null>(null);
   const [hoveredWeather, setHoveredWeather] = useState(false);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  const selfPubForTip = snapshot.yourSide === 'p1' ? snapshot.p1 : snapshot.p2;
+  const oppPubForTip = snapshot.yourSide === 'p1' ? snapshot.p2 : snapshot.p1;
+  const oppActiveForTip = oppPubForTip.party[oppPubForTip.active.activeIndex];
+  const isFinishedForTip = snapshot.phase !== 'active' || lastMatchEnd !== null;
+  const waitingOppForTip = Boolean(!isFinishedForTip && oppActiveForTip?.fainted && !snapshot.mustSwitch);
+  const submittedForTip =
+    selfPubForTip.submittedAction || (pendingAction !== null && pendingAction.turn === snapshot.turn);
+
+  const skillTip = useSkillLongPressTooltip<number>({
+    onHoverEnter: () => {
+      audio.playSfx('uiHover');
+    },
+    onLongPressOpen: () => {
+      audio.playSfx('uiHover');
+    },
+    resetDeps: [
+      snapshot.roomId,
+      snapshot.turn,
+      selfPubForTip.active.activeIndex,
+      oppPubForTip.active.activeIndex,
+      deckTab,
+      animating,
+      narration !== null,
+      submittedForTip,
+      waitingOppForTip,
+      isFinishedForTip,
+      snapshot.mustSwitch,
+      confirmForfeit,
+    ],
+  });
+  const dismissSkillTip = skillTip.dismiss;
 
   const prevTrackRef = useRef<MusicTrackId | null>(null);
   const playedMatchEndRef = useRef<string | null>(null);
@@ -509,7 +541,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
     setDisplaySnapshot(working);
     animatingRef.current = true;
     setAnimating(true);
-    setHoveredSkillIdx(null);
+    dismissSkillTip();
 
     const commitWorking = (next: PvpBattleSnapshot) => {
       if (animRunIdRef.current !== runId) return;
@@ -691,7 +723,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
     };
 
     void run();
-  }, [clearWaitTimers, lastTurnResolution, snapshot, stageStatus, triggerWingHitShake, waitMs]);
+  }, [clearWaitTimers, dismissSkillTip, lastTurnResolution, snapshot, stageStatus, triggerWingHitShake, waitMs]);
 
   // If a reconnect snapshot arrives while animating, cancel stale animation and snap immediately
   useEffect(() => {
@@ -1394,7 +1426,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                           : { mult: 1, immune: false, tag: 'normal' as const, label: '' };
                       const fam = resolvePlateFamily(sk.type);
                       const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
-                      const isHovered = hoveredSkillIdx === idx;
+                      const isHovered = skillTip.activeKey === idx;
                       const disabled = isActionDisabled || noPp;
                       const powerDisplay = allZeroPp
                         ? '50'
@@ -1409,7 +1441,11 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                                 : '—';
 
                       return (
-                        <div key={`${sk.id}_${idx}`} className="v2-bat-skill-wrap">
+                        <div
+                          key={`${sk.id}_${idx}`}
+                          className={`v2-bat-skill-wrap${disabled ? ' v2-bat-skill-wrap--disabled' : ''}`}
+                          {...skillTip.getWrapProps(idx)}
+                        >
                           {eff.tag !== 'normal' && renderEffShield(eff.tag)}
 
                           <button
@@ -1417,17 +1453,10 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                             className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}${fam === 'gold' ? ' v2-bat-skill-btn--gold-plate' : ''}`}
                             data-v2-skill={sk.id}
                             disabled={disabled}
-                            onMouseEnter={() => {
-                              audio.playSfx('uiHover');
-                              setHoveredSkillIdx(idx);
-                            }}
-                            onMouseLeave={() => setHoveredSkillIdx((cur) => (cur === idx ? null : cur))}
-                            onFocus={() => setHoveredSkillIdx(idx)}
-                            onBlur={() => setHoveredSkillIdx((cur) => (cur === idx ? null : cur))}
-                            onClick={() => {
+                            {...skillTip.getButtonProps(idx, () => {
                               audio.playSfx('cardSnap');
                               onAction('skill', idx);
-                            }}
+                            })}
                           >
                             <img src={plateSrc} alt="" className="v2-bat-skill-plate-img" />
                             <div className="v2-bat-skill-orb-col">
@@ -1455,6 +1484,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                             <div
                               className="v2-bat-skill-tip"
                               role="tooltip"
+                              data-tip-source={skillTip.source ?? undefined}
                               style={getSunnyTile9SliceStyle(14, 12)}
                             >
                               <div className="v2-bat-skill-tip-inner">
@@ -1585,7 +1615,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                   onClick={() => {
                     audio.playSfx('cardSnap');
                     setConfirmForfeit(false);
-                    setHoveredSkillIdx(null);
+                    dismissSkillTip();
                     setDeckTab('switch');
                   }}
                 >

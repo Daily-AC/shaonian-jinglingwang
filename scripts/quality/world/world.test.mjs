@@ -202,12 +202,12 @@ for (const snap of [false,true]) {
   });
 }
 
-test('the harbor battle-center label stays above its portal while the road label stays below', t => {
+test('the shanbei battle-center label stays above its portal while the road label stays below', t => {
   const b = world(t, { map: MAPS.shanbei });
   assert.deepEqual(b.api.getFollowerPos(), { x:234,y:444 });
   b.tick();
-  assert.deepEqual(b.art('./assets/maps/map_shanbei_harbor.4f621bc7.jpg'), [
-    ['./assets/maps/map_shanbei_harbor.4f621bc7.jpg',0,0,1280,720],
+  assert.deepEqual(b.art('./assets/maps/map_shanbei.jpg'), [
+    ['./assets/maps/map_shanbei.jpg',0,0,1280,720],
   ]);
   const offset = (label, direction) => {
     const [, x, y] = b.labels().find(([text]) => text === label);
@@ -215,12 +215,12 @@ test('the harbor battle-center label stays above its portal while the road label
     assert.equal(round(y - cy), round(direction * (ry + 13 * scale)));
     return [round(x), round(y)];
   };
-  assert.deepEqual(offset('VS · 对战中心', -1), [552,408.509]);
+  assert.deepEqual(offset('VS · 对战中心', -1), [560,348.081]);
   assert.deepEqual(offset('11号公路', 1), [166.667,595.495]);
-  b.hover(414,345);
+  b.hover(420,298);
   b.tick();
-  assert.ok(offset('VS · 对战中心', -1)[1] < 408.509);
-  b.tap(414,345);
+  assert.ok(offset('VS · 对战中心', -1)[1] < 348.081);
+  b.tap(420,298);
   b.until(() => b.events.portals.length === 1);
   assert.equal(b.events.portals[0].id, 'p_sb_to_bc');
 });

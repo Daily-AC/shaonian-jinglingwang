@@ -721,6 +721,14 @@
   position: relative;
   width: 100%;
   aspect-ratio: 460 / 164;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.v2-bat-skill-wrap--disabled {
+  cursor: not-allowed;
 }
 
 .v2-bat-skill-btn {
@@ -732,6 +740,10 @@
   background: transparent;
   cursor: pointer;
   text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   transition: transform 120ms ease, filter 120ms ease;
 }
 
@@ -748,6 +760,7 @@
 .v2-bat-skill-btn:disabled {
   filter: grayscale(0.85) brightness(0.68);
   cursor: not-allowed;
+  pointer-events: none;
 }
 
 .v2-bat-skill-plate-img {
@@ -757,6 +770,10 @@
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
   filter: drop-shadow(0 2px 0 #180806);
 }
 
@@ -923,6 +940,7 @@
   transform: translateX(-50%);
   z-index: 38;
   width: 294px;
+  max-width: calc(100vw - 24px);
   pointer-events: none;
   filter: drop-shadow(0 12px 22px rgba(42, 24, 6, 0.36));
 }
@@ -972,6 +990,7 @@
   font-weight: 700;
   line-height: 1.48;
   color: #5b3719;
+  overflow-wrap: break-word;
 }
 
 .v2-bat-skill-tip-eff {

@@ -231,6 +231,12 @@ import {
   SplashScreen,
   StarterSelectScreen,
 } from './components/EntryScreens.tsx';
+import { NewAccountAntiScalpModal } from './v2/kit/AntiScalpNotice.tsx';
+import {
+  hasAnyExistingCloudSlot,
+  markAntiScalpNoticeAcked,
+  shouldShowFirstLoginAntiScalpNotice,
+} from './engine/antiScalpNotice.ts';
 import {
   warmWorldImageCache,
   WorldStage,
@@ -781,6 +787,7 @@ export default function App() {
   const [starterSubmitting, setStarterSubmitting] = useState<boolean>(false);
   const [starterInitialStep, setStarterInitialStep] = useState<'register' | 'starter'>('register');
   const [globalFeedbackOpen, setGlobalFeedbackOpen] = useState<boolean>(false);
+  const [antiScalpNoticeOpen, setAntiScalpNoticeOpen] = useState<boolean>(false);
   // Retain a draft only while the same person is using this page. A late
   // submission may clear its own ref but cannot touch the next login's draft.
   const feedbackOwner = authUser?.id;
@@ -6770,12 +6777,65 @@ export default function App() {
     showUnlockBanner(`恭喜！【${fromDef.name}】成功进化为【${toDef.name}】！`, 3400);
   }, [evolveTarget, updateSave, showUnlockBanner]);
 
+  const handleDismissAntiScalpNotice = useCallback(() => {
+    audio.playSfx('click');
+    markAntiScalpNoticeAcked(authUserRef.current?.id);
+    setAntiScalpNoticeOpen(false);
+  }, []);
+
+  // Seal veteran accounts permanently once their occupied cloud slots are seen,
+  // and open the one-time anti-scalp notice strictly for brand-new accounts on char select.
+  useEffect(() => {
+    if (authUser && !reviewSandboxActive && hasAnyExistingCloudSlot(serverSlots)) {
+      markAntiScalpNoticeAcked(authUser.id);
+      setAntiScalpNoticeOpen(false);
+      return;
+    }
+    if (
+      screen !== 'login' ||
+      !authUser ||
+      authLoading ||
+      sessionLock ||
+      loadingState ||
+      assetLoading ||
+      globalFeedbackOpen ||
+      activeModal ||
+      reviewSandboxActive
+    ) {
+      setAntiScalpNoticeOpen(false);
+      return;
+    }
+    if (
+      shouldShowFirstLoginAntiScalpNotice({
+        authUser,
+        serverSlots,
+        activeSave: save,
+        reviewSandboxActive,
+      })
+    ) {
+      setAntiScalpNoticeOpen(true);
+    }
+  }, [
+    screen,
+    authUser,
+    authLoading,
+    serverSlots,
+    save,
+    sessionLock,
+    loadingState,
+    assetLoading,
+    globalFeedbackOpen,
+    activeModal,
+    reviewSandboxActive,
+  ]);
+
   // The game may shrink to a quarter of its design size. Keep reading and
   // recovery controls at viewport scale, behind mandatory notices.
   const readingHost = stageScale < 0.92 && !sessionLock && !showMandatoryUpdateModal && !showReconnectOverlay
     ? stageWrapRef.current
     : null;
   const bulletinHost = activeModal?.kind === 'updates' && !syncSnap.conflict ? readingHost : null;
+  const antiScalpHost = antiScalpNoticeOpen && screen === 'login' && Boolean(authUser) ? readingHost : null;
   const recoveryPanel = (panel: React.ReactElement) => readingHost ? createPortal(panel, readingHost) : panel;
   const onlineHereCount = save
     ? 1 + mpSnap.remotePlayers.filter((rp) => rp.playerId !== mpSnap.selfPlayerId && rp.mapId === save.mapId).length
@@ -6971,6 +7031,7 @@ export default function App() {
                 tabLockRef.current?.claim(String(uid));
                 // 纯云端唯一真源：始终直接载入服务端最新存档，彻底忽略并清理旧浏览器缓存
                 clearUserLocalCache(uid);
+                markAntiScalpNoticeAcked(uid);
                 writeLastSlotPref(idx, uid);
                 const { hydrated, serverName } = applyCloudSlotToSync({
                   slotIndex: idx,
@@ -7024,6 +7085,21 @@ export default function App() {
               onBack={() => setScreen('splash')}
             />
           )}
+
+          {screen === 'login' &&
+            authUser &&
+            antiScalpNoticeOpen &&
+            !authLoading &&
+            !sessionLock &&
+            !loadingState &&
+            !assetLoading &&
+            !globalFeedbackOpen &&
+            !activeModal && (
+              <NewAccountAntiScalpModal
+                viewport={antiScalpHost}
+                onDismiss={handleDismissAntiScalpNotice}
+              />
+            )}
 
           {/* 4. SERVER SELECT */}
           {screen === 'server' && (
@@ -7198,6 +7274,7 @@ export default function App() {
                           createRes.stateHash,
                         );
                         putMemorySlot(serverSave);
+                        markAntiScalpNoticeAcked(uid);
                         writeLastSlotPref(createRes.slotIndex, uid);
                         try {
                           const listRes = await fetchSaves();
@@ -7226,6 +7303,7 @@ export default function App() {
                             return;
                           }
                           putMemorySlot(fresh);
+                          markAntiScalpNoticeAcked(uid);
                           writeLastSlotPref(pendingSlotIdx, uid);
                           try {
                             const listRes = await fetchSaves();

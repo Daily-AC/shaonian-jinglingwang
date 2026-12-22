@@ -38,6 +38,7 @@ import {
   type StarterCeremonyPixiController,
 } from './starterCeremonyPixi.ts';
 import { attachEntryEffects } from '../onboarding/entryEffects.ts';
+import { FreePlayCornerBadge } from '../kit/AntiScalpNotice.tsx';
 import './CeremonyV2.css';
 
 export interface StarterSelectV2Props {
@@ -501,6 +502,8 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
           />
         </div>
       </footer>
+
+      <FreePlayCornerBadge placement="starter" testId="free-play-badge-starter" />
     </div>
   );
 };

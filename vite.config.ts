@@ -35,6 +35,7 @@ const ALLOWED_MANIFEST_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|w
 const islandMedia = new Set([...islandFiles(), ...islandChartFiles(), 'audio/bgm_route.mp3', 'audio/bgm_town.mp3']);
 const onDemandMedia = new Set([
   ...islandMedia,
+  'maps/map_shanbei_harbor.4f621bc7.jpg',
   'npcs/emily.png', 'npcs/jiggs.png', 'npcs/celia.png', 'npcs/drj.png',
   'sprites/wushitanglang.png', 'sprites/wushitanglang_shiny.png',
 ]);

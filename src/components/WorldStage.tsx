@@ -3119,7 +3119,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const tagPrefix =
           portal.kind === 'gym' ? '道馆 · ' : portal.kind === 'vs' ? 'VS · ' : '';
         const label = tagPrefix + portal.label;
-        // The harbor lane below this exit is occupied by tall roaming sprites.
+        // The street lane below this exit is occupied by tall roaming sprites.
         const labelOffset = ry + 13 * s;
         const labelY = ptHd.y + (portal.id === 'p_sb_to_bc' ? -labelOffset : labelOffset);
         const font = '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif';
