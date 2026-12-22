@@ -12,6 +12,7 @@ import {
   SPLASH_PSD_START_WIDGET,
 } from '../data/splashPsdManifest.ts';
 import { SPECIES, getSpriteAssetPath } from '../data/sprites.ts';
+import { getNpcAssetPath } from '../utils/npcAssetPath.ts';
 import { predecodeImage } from './assetCache.ts';
 import {
   notifySwAssetVersion,
@@ -1190,7 +1191,7 @@ export function getMapAssetPaths(mapDef: {
   for (const npc of mapDef.npcs) {
     const key = npc.npcKey?.trim();
     if (!key || key === 'narrator' || key === 'player' || !SAFE_NPC_KEY_RE.test(key)) continue;
-    push(`./assets/npcs/${key}.png`);
+    push(getNpcAssetPath(key));
   }
 
   for (const spawn of mapDef.wildSpawns) {

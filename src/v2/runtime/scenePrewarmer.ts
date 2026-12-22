@@ -14,8 +14,9 @@
 
 import { getSpriteAssetPath } from '../../data/sprites.ts';
 import { ISLAND_IDS } from '../../data/exp1Assets.ts';
-import type { MapId, NpcKey } from '../../data/types.ts';
+import type { MapId } from '../../data/types.ts';
 import { MAPS } from '../../data/world.ts';
+import { getNpcAssetPath } from '../../utils/npcAssetPath.ts';
 import { prewarmWorldMapTextures } from '../screens/worldMapStage.ts';
 import { loadV2Texture } from './pixiApp.ts';
 import { loadRig2DManifest } from './rig2d.ts';
@@ -61,15 +62,7 @@ export function getHeroWalkPaths(gender: 'boy' | 'girl'): readonly string[] {
   ];
 }
 
-export function getNpcAssetPath(npcKey: NpcKey): string {
-  if (npcKey === 'xiaowu') {
-    return './assets/v2/overworld/npc_xiaowu_v2.png';
-  }
-  if (npcKey === 'jenny') {
-    return './assets/v2/overworld/npc_jenny_v2.png';
-  }
-  return `./assets/npcs/${npcKey}.png`;
-}
+export { getNpcAssetPath };
 
 /** Shared global interactive spot affordance & reward icons prewarmed once for all 15 maps */
 export const OVERWORLD_SHARED_BADGE_PATHS: readonly string[] = [

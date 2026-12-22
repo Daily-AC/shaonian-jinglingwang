@@ -62,6 +62,8 @@ const BOOT_V2_HERO_REL_PATHS = new Set([
   'overworld/hero_girl_v2_f_step2.png',
   'overworld/hero_girl_v2_b_idle.png',
   'overworld/hero_girl_v2_b_step1.png',
+  'overworld/npc_xiaowu_v2.png',
+  'overworld/npc_jenny_v2.png',
 ]);
 
 // Actual 3 starter lines (base + Mega) and Route 11 early wild spawns in public/assets/sprites
@@ -113,7 +115,13 @@ export function classifyAsset(
       return { pack: 'boot', group: 'items' };
     case 'npcs': {
       const lowerRel = relInCategory.toLowerCase();
-      if (lowerRel === 'hero_boy.png' || lowerRel === 'hero_girl.png' || lowerRel.startsWith('walk/')) {
+      if (
+        lowerRel === 'hero_boy.png' ||
+        lowerRel === 'hero_girl.png' ||
+        lowerRel === 'xiaowu.png' ||
+        lowerRel === 'jenny.png' ||
+        lowerRel.startsWith('walk/')
+      ) {
         return { pack: 'ondemand', group: 'npcs' };
       }
       const isCostume = lowerRel.startsWith('costumes/');

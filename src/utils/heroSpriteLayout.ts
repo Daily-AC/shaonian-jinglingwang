@@ -34,12 +34,13 @@ export function computeHeroDrawRect(
   naturalWidth: number,
   naturalHeight: number,
   drawH: number,
+  defaultFeetAnchorY = 305 / 320,
 ): HeroDrawRect {
   const key = normalizeAnchorKey(canonicalSrc);
   const anchor = ANCHOR_KEY_SET.has(key) ? getSpriteAnchor(key) : null;
   const fallbackFeet = FALLBACK_FEET_ANCHORS[key];
   const feetAnchorX = anchor?.feetAnchor.x ?? fallbackFeet?.x ?? 0.5;
-  const feetAnchorY = anchor?.feetAnchor.y ?? fallbackFeet?.y ?? 305 / 320;
+  const feetAnchorY = anchor?.feetAnchor.y ?? fallbackFeet?.y ?? defaultFeetAnchorY;
   const aspect =
     naturalWidth > 0 && naturalHeight > 0
       ? naturalWidth / naturalHeight
@@ -55,4 +56,19 @@ export function computeHeroDrawRect(
     feetAnchorX,
     feetAnchorY,
   };
+}
+
+/**
+ * Compute aspect-ratio-preserving draw rect for an Overworld NPC sprite anchored
+ * at `(0, 0)` foot contact point. Preserves tight-cropped vertical V2 NPC sprites
+ * (`npc_xiaowu_v2` 163x340, `npc_jenny_v2` 289x420) without stretching while
+ * keeping legacy square NPCs (`320x320` / `512x512`) grounded via `spriteAnchors.json`.
+ */
+export function computeNpcDrawRect(
+  canonicalSrc: string,
+  naturalWidth: number,
+  naturalHeight: number,
+  drawH: number,
+): HeroDrawRect {
+  return computeHeroDrawRect(canonicalSrc, naturalWidth, naturalHeight, drawH, 0.94);
 }

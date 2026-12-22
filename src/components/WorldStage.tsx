@@ -54,7 +54,8 @@ import {
   resolveHeroWalkFrame,
   shouldMirrorHeroWalkFrame,
 } from './FlashChrome.tsx';
-import { computeHeroDrawRect } from '../utils/heroSpriteLayout.ts';
+import { computeHeroDrawRect, computeNpcDrawRect } from '../utils/heroSpriteLayout.ts';
+import { getNpcAssetPath, isV2OverworldNpcSprite } from '../utils/npcAssetPath.ts';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 import { roundedRectPath } from '../utils/canvasHelpers.ts';
 import {
@@ -1697,7 +1698,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     const genderKey = save.gender === 'F' ? 'girl' : 'boy';
     getCachedImage(resolveHeroCostumeSprite(genderKey, save.equippedCostumeId));
     getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
-    for (const npc of map.npcs) getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
+    for (const npc of map.npcs) getCachedImage(getNpcAssetPath(npc.npcKey));
     const lead = save.party.find((s) => s.uid === save.followUid) ?? save.party[0];
     if (lead) {
       const leadDisp = getDisplaySpeciesId(lead);
@@ -3510,15 +3511,31 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
             drawContactShadow(ctx, nHd.x, nHd.y, 23 * s, 8.5 * s, 0.34);
 
-            const nImg = getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
+            const npcSrc = getNpcAssetPath(npc.npcKey);
+            const nImg = getCachedImage(npcSrc);
             const h = 96 * s;
             const breathe = 1 + 0.018 * Math.sin(st.time * 2.5 + idx * 1.9);
+            const isTightV2Npc = isV2OverworldNpcSprite(npcSrc);
+            const naturallyFacesRight = npc.npcKey === 'xiaowu';
+            const npcFlipX = naturallyFacesRight
+              ? faceDir === 'left'
+                ? -1
+                : 1
+              : faceDir === 'right'
+                ? -1
+                : 1;
             if (nImg.status === 'loaded') {
+              const rect = computeNpcDrawRect(
+                npcSrc,
+                nImg.img.naturalWidth,
+                nImg.img.naturalHeight,
+                h,
+              );
               ctx.save();
               ctx.translate(nHd.x, nHd.y);
-              ctx.scale(faceDir === 'right' ? -1 : 1, breathe);
+              ctx.scale(npcFlipX, breathe);
               if (isHover) ctx.filter = 'drop-shadow(0 0 8px #FFE85E)';
-              ctx.drawImage(nImg.img, -h / 2, -h * 0.94, h, h);
+              ctx.drawImage(nImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
               ctx.restore();
             }
 
@@ -3527,11 +3544,12 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const badgeEarned = gymDef ? p.save.badges.includes(gymDef.badgeId) : false;
 
             const showNpcTitle = Boolean(npc.title && p.hideMode < 2);
+            const npcLabelBaseY = nHd.y - h - (isTightV2Npc ? 11 : 2) * s;
             drawOutlinedText(
               ctx,
               npc.name,
               nHd.x,
-              nHd.y - h - 2 * s,
+              npcLabelBaseY,
               isHover ? '#FFE85E' : '#FFFDF5',
               '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
               4,
@@ -3541,7 +3559,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 ctx,
                 npc.title,
                 nHd.x,
-                nHd.y - h - 18 * s,
+                npcLabelBaseY - 16 * s,
                 '#FFE066',
                 '800 13.5px "PingFang SC","Microsoft YaHei",sans-serif',
                 3.6,
@@ -3550,7 +3568,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
             if (isQuestTarget || (npc.action === 'gym' && !badgeEarned)) {
               const qBob = Math.sin(st.time * 4.2) * 3.5 * s;
-              const qy = nHd.y - h - (showNpcTitle ? 38 : 23) * s + qBob;
+              const qy = npcLabelBaseY - (showNpcTitle ? 36 : 21) * s + qBob;
               ctx.save();
               ctx.beginPath();
               ctx.arc(nHd.x, qy, 11.5 * s, 0, Math.PI * 2);

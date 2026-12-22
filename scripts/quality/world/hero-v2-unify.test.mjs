@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { all, mount, one } from '../dom.mjs';
 import { callbacks } from '../ui/social-bridge.mjs';
 import { createFreshSave } from '../../../src/engine/save.ts';
+import { getMapAssetPaths } from '../../../src/engine/assetPreloader.ts';
 import { MAPS } from '../../../src/data/world.ts';
 import {
   resolveHeroCostumeSprite,
@@ -12,7 +14,8 @@ import {
 } from '../../../src/components/FlashChrome.tsx';
 import { OnlineTrainerCardModal } from '../../../src/components/SocialModals.tsx';
 import { WorldMapModal } from '../../../src/components/WorldMapModal.tsx';
-import { computeHeroDrawRect } from '../../../src/utils/heroSpriteLayout.ts';
+import { computeHeroDrawRect, computeNpcDrawRect } from '../../../src/utils/heroSpriteLayout.ts';
+import { getNpcAssetPath, isV2OverworldNpcSprite } from '../../../src/utils/npcAssetPath.ts';
 import { getSpriteAnchor } from '../../../src/v2/runtime/spriteAnchors.ts';
 import { classifyAsset } from '../../../vite.config.ts';
 import { world } from './scene.mjs';
@@ -28,6 +31,11 @@ const WALK_DIMENSIONS = {
   './assets/v2/overworld/hero_girl_v2_f_step2.png': [178, 340],
   './assets/v2/overworld/hero_girl_v2_b_idle.png': [159, 340],
   './assets/v2/overworld/hero_girl_v2_b_step1.png': [169, 340],
+};
+
+const NPC_V2_DIMENSIONS = {
+  './assets/v2/overworld/npc_xiaowu_v2.png': [163, 340],
+  './assets/v2/overworld/npc_jenny_v2.png': [289, 420],
 };
 
 test('resolveHeroWalkFrame maps b_step2 onto existing b_step1 with mirror flag and zero 404 risk', () => {
@@ -87,7 +95,7 @@ test('WorldStage draws V2 hero walk frames at true vertical aspect ratio without
   const b = world(t, { map: MAPS.shanbei });
   // Assign real dimensions to loaded hero images so drawImage receives real aspect ratios.
   for (const [src, img] of b.requests.entries()) {
-    const dims = WALK_DIMENSIONS[src];
+    const dims = WALK_DIMENSIONS[src] ?? NPC_V2_DIMENSIONS[src];
     if (dims) {
       img.naturalWidth = dims[0];
       img.naturalHeight = dims[1];
@@ -170,6 +178,8 @@ test('vite asset classifier places all 12 core V2 hero portraits and walk frames
     'overworld/hero_girl_v2_f_step2.png',
     'overworld/hero_girl_v2_b_idle.png',
     'overworld/hero_girl_v2_b_step1.png',
+    'overworld/npc_xiaowu_v2.png',
+    'overworld/npc_jenny_v2.png',
   ];
   for (const rel of coreRelPaths) {
     const filename = rel.split('/').pop();
@@ -179,11 +189,95 @@ test('vite asset classifier places all 12 core V2 hero portraits and walk frames
     classifyAsset('v2', 'postbattle/sunny_settlement_board.png', 'sunny_settlement_board.png'),
     { pack: 'ondemand', group: 'v2' },
   );
-  // Retired legacy default hero art stays out of the boot preload pack.
-  assert.deepEqual(classifyAsset('npcs', 'hero_boy.png', 'hero_boy.png'), { pack: 'ondemand', group: 'npcs' });
-  assert.deepEqual(classifyAsset('npcs', 'hero_girl.png', 'hero_girl.png'), { pack: 'ondemand', group: 'npcs' });
-  assert.deepEqual(
-    classifyAsset('npcs', 'walk/hero_boy_f_idle.png', 'hero_boy_f_idle.png'),
-    { pack: 'ondemand', group: 'npcs' },
-  );
+  // Retired legacy default hero & V2-upgraded NPC art stay out of the boot preload pack.
+  for (const legacyRel of ['hero_boy.png', 'hero_girl.png', 'xiaowu.png', 'jenny.png', 'walk/hero_boy_f_idle.png']) {
+    const filename = legacyRel.split('/').pop();
+    assert.deepEqual(classifyAsset('npcs', legacyRel, filename), { pack: 'ondemand', group: 'npcs' }, legacyRel);
+  }
+  assert.deepEqual(classifyAsset('npcs', 'mo.png', 'mo.png'), { pack: 'boot', group: 'npcs' });
+});
+
+test('getNpcAssetPath and computeNpcDrawRect unify V2 Xiaowu and Jenny without distorting aspect ratios', () => {
+  const xiaowuPath = getNpcAssetPath('xiaowu');
+  const jennyPath = getNpcAssetPath('jenny');
+  assert.equal(xiaowuPath, './assets/v2/overworld/npc_xiaowu_v2.png');
+  assert.equal(jennyPath, './assets/v2/overworld/npc_jenny_v2.png');
+  assert.equal(getNpcAssetPath('mo'), './assets/npcs/mo.png');
+  assert.equal(isV2OverworldNpcSprite(xiaowuPath), true);
+  assert.equal(isV2OverworldNpcSprite(jennyPath), true);
+  assert.equal(isV2OverworldNpcSprite('./assets/npcs/mo.png'), false);
+  assert.ok(existsSync('public/' + xiaowuPath));
+  assert.ok(existsSync('public/' + jennyPath));
+
+  const drawH = 123;
+  for (const [src, w, h] of [
+    [xiaowuPath, 163, 340],
+    [jennyPath, 289, 420],
+    ['./assets/npcs/mo.png', 320, 320],
+    ['./assets/npcs/emily.png', 512, 512],
+  ]) {
+    const anchor = getSpriteAnchor(src);
+    const rect = computeNpcDrawRect(src, w, h, drawH);
+    assert.ok(Math.abs(rect.drawW - drawH * (w / h)) < 1e-9);
+    assert.equal(rect.drawH, drawH);
+    assert.equal(rect.feetAnchorX, anchor.feetAnchor.x);
+    assert.equal(rect.feetAnchorY, anchor.feetAnchor.y);
+    assert.ok(Math.abs(rect.dx + rect.drawW * anchor.feetAnchor.x) < 1e-9);
+    assert.ok(Math.abs(rect.dy + drawH * anchor.feetAnchor.y) < 1e-9);
+  }
+
+  // getMapAssetPaths preloads V2 Xiaowu & Jenny for maps where they appear.
+  const homeAssets = getMapAssetPaths(MAPS.home);
+  assert.ok(homeAssets.includes(xiaowuPath));
+  assert.equal(homeAssets.includes('./assets/npcs/xiaowu.png'), false);
+
+  const gymAssets = getMapAssetPaths(MAPS.gym_victory);
+  assert.ok(gymAssets.includes(jennyPath));
+  assert.equal(gymAssets.includes('./assets/npcs/jenny.png'), false);
+});
+
+test('WorldStage renders V2 Xiaowu in home and V2 Jenny in battle_center at true vertical proportions', (t) => {
+  const b = world(t, { map: MAPS.home });
+  const xwPath = './assets/v2/overworld/npc_xiaowu_v2.png';
+  const jnPath = './assets/v2/overworld/npc_jenny_v2.png';
+  const patchDims = () => {
+    for (const [src, img] of b.requests.entries()) {
+      if (src === xwPath) { img.naturalWidth = 163; img.naturalHeight = 340; }
+      else if (src === jnPath) { img.naturalWidth = 289; img.naturalHeight = 420; }
+      else if (src.startsWith('./assets/npcs/')) { img.naturalWidth = 320; img.naturalHeight = 320; }
+    }
+  };
+  patchDims();
+  b.tick();
+  const xwCalls = b.art(xwPath);
+  assert.equal(xwCalls.length, 1);
+  assert.ok(Math.abs(xwCalls[0][3] - xwCalls[0][4] * (163 / 340)) < 1e-6);
+  assert.equal(b.requests.has('./assets/npcs/xiaowu.png'), false);
+
+  b.change({ map: MAPS.battle_center });
+  patchDims();
+  b.tick();
+  const jnCalls = b.art(jnPath);
+  assert.equal(jnCalls.length, 1);
+  assert.ok(Math.abs(jnCalls[0][3] - jnCalls[0][4] * (289 / 420)) < 1e-6);
+  assert.equal(b.requests.has('./assets/npcs/jenny.png'), false);
+});
+
+test('active src/ contains zero hardcoded legacy hero, xiaowu or jenny default sprite paths', () => {
+  const hits = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      const full = path.join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+      } else if (/\.(ts|tsx)$/.test(entry)) {
+        const text = readFileSync(full, 'utf8');
+        if (/assets\/npcs\/(?:hero_|walk\/hero_|xiaowu\.png|jenny\.png)/.test(text)) {
+          hits.push(full);
+        }
+      }
+    }
+  };
+  walk('src');
+  assert.deepEqual(hits, []);
 });
