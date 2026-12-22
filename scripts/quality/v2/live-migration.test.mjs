@@ -395,6 +395,35 @@ test('PartyV2 gates mega-evolution button at Lv.40 matching server MEGA_MIN_LEVE
   );
 });
 
+test('PartyV2 shows charm board shortcut only when unlocked and forwards the selected sprite uid to HomeWorkshopV2', async (t) => {
+  const { PartyV2 } = await import('../../../src/v2/party/PartyV2.tsx');
+  const { HomeWorkshopV2 } = await import('../../../src/v2/workshop/HomeWorkshopV2.tsx');
+  const p = preview(t, (s) => {
+    s.party[1].charms = ['charm_atk_1', 'charm_spd_2', null, null, null, null];
+  });
+  p.draw(PartyV2);
+  assert.equal(all('button[aria-label="打开护符盘"]').length, 0, 'locked charm_board must keep static charm count');
+
+  const opened = [];
+  p.draw(PartyV2, { onOpenCharmBoard: (uid) => opened.push(uid) });
+  click(one('[data-v2-party-slot="1"]'));
+  const btn = one('button[aria-label="打开护符盘"]');
+  assert.match(btn.textContent || '', /护符盘 2\/6/);
+  click(btn);
+  assert.deepEqual(opened, [p.read().party[1].uid]);
+
+  p.draw(HomeWorkshopV2, {
+    initialTab: 'charm',
+    initialSpriteUid: p.read().party[1].uid,
+    charmUnlocked: true,
+  });
+  click([...all('button')].find((b) => (b.textContent || '').includes('给精灵装备护符')));
+  assert.match(
+    one('.v2-wk-submodal').textContent || '',
+    new RegExp(`六芒星护符盘（2/6）`),
+  );
+});
+
 test('MegaEvoV2 keeps ritual mounted across parent re-renders, formats pre->post title, and honors non-shiny liveData', async (t) => {
   prepare(t);
   let mountCount = 0;

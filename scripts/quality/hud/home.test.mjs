@@ -387,3 +387,54 @@ test('the manor uses its gate and an unavailable picture triggers the real local
   assert.equal(src(img), art('spot_summon'));
   assert.equal(img.dataset.cdnFallbackApplied, '1');
 });
+
+test('non-home world menu gates charm board during FTUE steps 0-4 and opens it once unlocked on routes and towns', async t => {
+  const b = home(t, { mapId: 'route11', mapName: '11 号公路', mapSubtitle: '微风步道', ...stage(0) });
+  for (const step of [0, 1]) {
+    b.change(stage(step));
+    assert.equal(all('button[aria-label="冒险菜单"]').length, 0);
+  }
+  for (const step of [2, 3, 4]) {
+    b.change(stage(step));
+    await click(label('冒险菜单'));
+    const menu = one('#world-menu.v2-ow-live-menu[role=region]');
+    assert.equal(all('button[aria-label="护符盘"]', menu).length, 0);
+    await click(label('冒险菜单'));
+  }
+
+  // Step 5 unlocks charm_board even before step 6 finishes FTUE.
+  b.fresh.add('charm_board');
+  b.change({ ...stage(5), mapId: 'chunlei', mapName: '春雷市' });
+  const menuBtn = label('冒险菜单');
+  assert.equal(badge(menuBtn), '1');
+  await click(menuBtn);
+  const step5Menu = one('#world-menu');
+  const step5Charm = label('护符盘', step5Menu);
+  assert.equal(badge(step5Charm), '新');
+  assert.deepEqual(images(step5Charm), [art('sunny_drawer_tile'), ui('hud_blessing_star')]);
+  await click(step5Charm);
+  assert.equal(all('#world-menu').length, 0);
+  assert.equal(b.gates.pop(), 'charm_board');
+  assert.deepEqual(b.calls.pop(), { kind: 'home', tab: 'charm' });
+
+  // Step 6 on route11 and shanbei exposes charm board and respects gate blocking.
+  b.fresh.clear();
+  for (const [mapId, mapName] of [['route11', '11 号公路'], ['shanbei', '扇贝镇']]) {
+    b.change({ ...stage(6), mapId, mapName });
+    await click(label('冒险菜单'));
+    const menu = one('#world-menu');
+    checkArt();
+    const charmBtn = label('护符盘', menu);
+    b.block.add('charm_board');
+    await click(charmBtn);
+    assert.equal(all('#world-menu').length, 0);
+    assert.equal(b.gates.pop(), 'charm_board');
+    assert.equal(b.calls.length, 0);
+    b.block.clear();
+    await click(label('冒险菜单'));
+    await click(label('护符盘', one('#world-menu')));
+    assert.equal(all('#world-menu').length, 0);
+    assert.equal(b.gates.pop(), 'charm_board');
+    assert.deepEqual(b.calls.pop(), { kind: 'home', tab: 'charm' });
+  }
+});
