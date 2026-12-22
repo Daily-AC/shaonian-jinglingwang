@@ -68,7 +68,6 @@ const RosterMiniPortrait: React.FC<{ pet: PvpSelfPetSnapshot; isAce: boolean }> 
   return (
     <div
       className={`pvp-stl-roster-slot${isAce ? ' pvp-stl-roster-slot--ace' : ''}${fainted ? ' is-fainted' : ''}`}
-      title={`${name} Lv.${pet.level}${fainted ? '（已倒下）' : ''}`}
     >
       <img
         src={assetUrl(path)}

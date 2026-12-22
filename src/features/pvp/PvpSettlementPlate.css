@@ -866,8 +866,8 @@
   }
 
   .pvp-stl-spotlight {
-    width: 180px;
-    height: 132px;
+    width: 236px;
+    height: 134px;
     transform: scale(0.72);
     transform-origin: center bottom;
     margin-top: 0;
@@ -883,7 +883,8 @@
   .pvp-stl-victory-medal {
     width: 44px;
     height: 44px;
-    right: 0;
+    top: -6px;
+    right: -2px;
   }
 
   .pvp-stl-ace-name {
@@ -964,8 +965,19 @@
   }
 
   .pvp-stl-rating-sub {
-    font-size: 11.5px;
-    padding-left: 4px;
+    font-size: 11px;
+    line-height: 1.4;
+    padding: 2px 26px 4px;
+    justify-content: center;
+    align-items: flex-start;
+    text-align: center;
+    gap: 4px;
+  }
+
+  .pvp-stl-rating-sub-star {
+    width: 13px;
+    height: 13px;
+    margin-top: 1.5px;
   }
 
   .pvp-stl-pearl-icon {

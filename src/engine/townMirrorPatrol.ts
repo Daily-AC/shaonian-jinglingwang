@@ -8,7 +8,6 @@ import {
   type TownMirrorSnapshot,
 } from '../../shared/protocol.ts';
 import {
-  buildStaticWildObstacles,
   clampToWalkBounds,
   isWalkableWildPoint,
   minClearanceRatio,
@@ -126,38 +125,51 @@ export function buildMirrorClearanceZones(
   otherPositions: readonly Point2D[] = [],
   wildPositions: readonly Point2D[] = [],
 ): ClearanceZone[] {
-  const zones = buildStaticWildObstacles(map);
-  // Moderate extra breathing room around NPCs, portal captions, and wild anchors
-  // without swallowing the open cobblestone pockets of narrow town plazas.
+  const zones: ClearanceZone[] = [];
   for (const npc of map.npcs) {
-    zones.push({ x: npc.x, y: npc.y - 36, rx: 102, ry: 94 });
+    zones.push({ x: npc.x, y: npc.y - 36, rx: 106, ry: 96 });
+  }
+  for (const ds of map.displaySprites ?? []) {
+    zones.push({ x: ds.x, y: ds.y, rx: 96, ry: 68 });
+  }
+  for (const egg of map.easterEggs ?? []) {
+    zones.push({
+      x: egg.x + egg.w / 2,
+      y: egg.y + egg.h / 2 + 10,
+      rx: Math.max(88, egg.w / 2 + 52),
+      ry: Math.max(72, egg.h / 2 + 34),
+    });
   }
   for (const portal of map.portals) {
     zones.push({
       x: portal.x,
-      y: portal.y + 6,
-      rx: Math.max(98, portal.radius + 60),
-      ry: Math.max(68, portal.radius + 32),
+      y: portal.y + (portal.kind === 'vs' ? 16 : 6),
+      rx: Math.max(100, portal.radius + 64),
+      ry: Math.max(72, portal.radius + (portal.kind === 'vs' ? 48 : 34)),
     });
   }
+  // Keep direct arrival spot clear without swallowing the open left plaza beside it
+  zones.push({ x: map.spawnPoint.x, y: map.spawnPoint.y - 24, rx: 88, ry: 74 });
+  // Keep bottom-right quest HUD region clear
+  zones.push({ x: 868, y: 442, rx: 112, ry: 58 });
 
-  // Avoid wild sprite anchors & live wild encounters (shift zone slightly lower so upright mirrors never overlap wild Lv.X tags)
+  // Avoid wild sprite anchors & live wild encounters (shifted slightly down so upright mirrors stay clear of wild Lv.X tags)
   const seenWildAnchor = new Set<string>();
   const addWildZone = (x: number, y: number, rx: number, ry: number) => {
     const key = `${Math.round(x / 8)},${Math.round(y / 8)}`;
     if (seenWildAnchor.has(key)) return;
     seenWildAnchor.add(key);
-    zones.push({ x, y: y + 14, rx, ry });
+    zones.push({ x, y: y + 20, rx, ry });
   };
   for (const w of wildPositions) {
     addWildZone(w.x, w.y, MIRROR_WILD_CLEARANCE_RX, MIRROR_WILD_CLEARANCE_RY);
   }
   for (const anchor of map.wildAnchors ?? []) {
-    addWildZone(anchor.x, anchor.y, 102, 74);
+    addWildZone(anchor.x, anchor.y, 114, 86);
   }
   for (const spawn of map.wildSpawns ?? []) {
     if (spawn.anchor) {
-      addWildZone(spawn.anchor.x, spawn.anchor.y, 102, 74);
+      addWildZone(spawn.anchor.x, spawn.anchor.y, 114, 86);
     }
   }
 
