@@ -37,7 +37,6 @@ import { V3_BONUS_SHINY_PATCH } from '../../data/spritesV3Imported.ts';
 import { ALL_TYPES, getTypeEffectiveness, TYPE_META } from '../../data/typeChart.ts';
 import { COMBO_BONUSES, ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
-import { isSpriteShiny } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import {
@@ -51,6 +50,17 @@ import {
   resolveV2SkillPlateFamily,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
+import {
+  buildDexCollectionSets,
+  filterDexEntries,
+  getHeldLocation,
+  getMissingShinyHoldCopy,
+  getMissingShinyHoldState,
+  summarizeMissingShinyCounts,
+  type DexOwnershipFilter,
+  type DexScopeMode,
+  type DexTierFilter,
+} from './pokedexFilters.ts';
 import './PokedexV2.css';
 
 export type PokedexV2Tab = 'wiki' | 'archive' | 'helper' | 'milestones' | 'combos';
@@ -121,9 +131,6 @@ export interface PokedexV2Props {
   onClose: () => void;
 }
 
-type DexScopeMode = 'playable' | 'archive';
-type DexOwnershipFilter = 'all' | 'unowned' | 'shiny';
-type DexTierFilter = 'all' | 'gold' | 'silver' | 'bronze';
 type DexAuxOverlay = null | 'helper' | 'milestones' | 'combos';
 
 interface UnifiedDexEntry {
@@ -207,6 +214,12 @@ const UNIFIED_BY_KEY: Readonly<Record<string, UnifiedDexEntry>> = Object.fromEnt
 
 const PLAYABLE_DEX_CATALOG: readonly UnifiedDexEntry[] = UNIFIED_DEX_CATALOG.filter(
   (e) => e.species !== undefined,
+);
+
+const VALID_SPECIES_ID_SET: ReadonlySet<string> = new Set(Object.keys(SPECIES));
+
+const PLAYABLE_SPECIES_IDS: readonly string[] = PLAYABLE_DEX_CATALOG.map(
+  (e) => e.species!.id,
 );
 
 function buildEvoChain(sp: SpeciesDef): SpeciesDef[] {
@@ -522,39 +535,17 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     82,
   );
 
-  // Accurately deduplicated owned species across caughtSpecies + party + storage
-  const ownedSpeciesSet = useMemo(() => {
-    const out = new Set<string>();
-    for (const id of save.caughtSpecies) {
-      if (SPECIES[id]) out.add(id);
-    }
-    for (const inst of save.party) {
-      if (SPECIES[inst.speciesId]) out.add(inst.speciesId);
-    }
-    for (const inst of save.storage) {
-      if (SPECIES[inst.speciesId]) out.add(inst.speciesId);
-    }
-    return out;
-  }, [save.caughtSpecies, save.party, save.storage]);
+  // Accurately deduplicated owned, held (party/storage), and 5-crown shiny sets (#68, #116)
+  const dexCollections = useMemo(
+    () => buildDexCollectionSets(save, VALID_SPECIES_ID_SET),
+    [save],
+  );
+  const { ownedSpeciesSet, ownedShinySpeciesSet } = dexCollections;
 
-  // Accurately deduplicated 5-crown shiny collection across party + storage + flags (#68)
-  const ownedShinySpeciesSet = useMemo(() => {
-    const out = new Set<string>();
-    for (const inst of save.party) {
-      if (isSpriteShiny(inst) && SPECIES[inst.speciesId]) out.add(inst.speciesId);
-    }
-    for (const inst of save.storage) {
-      if (isSpriteShiny(inst) && SPECIES[inst.speciesId]) out.add(inst.speciesId);
-    }
-    for (const [flagKey, flagVal] of Object.entries(save.flags)) {
-      if (!flagVal) continue;
-      if (flagKey.startsWith('shiny_caught_') || flagKey.startsWith('dex_shiny_')) {
-        const spId = flagKey.replace(/^(?:shiny_caught_|dex_shiny_)/, '');
-        if (SPECIES[spId]) out.add(spId);
-      }
-    }
-    return out;
-  }, [save.party, save.storage, save.flags]);
+  const missingShinySummary = useMemo(
+    () => summarizeMissingShinyCounts(PLAYABLE_SPECIES_IDS, dexCollections),
+    [dexCollections],
+  );
 
   const ownedCount = ownedSpeciesSet.size;
   const shinyOwnedCount = ownedShinySpeciesSet.size;
@@ -612,34 +603,14 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
   // Filtered carousel entries (search spans all 462+ entries automatically so any creature is found)
   const filteredEntries = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const basePool = q || scopeMode === 'archive' ? UNIFIED_DEX_CATALOG : PLAYABLE_DEX_CATALOG;
-
-    return basePool.filter((entry) => {
-      if (typeFilter !== 'ALL' && !entry.types.includes(typeFilter)) return false;
-      if (tierFilter !== 'all' && entry.metal !== tierFilter) return false;
-      if (ownershipFilter === 'unowned') {
-        const isOwned = entry.species ? ownedSpeciesSet.has(entry.species.id) : false;
-        if (isOwned) return false;
-      } else if (ownershipFilter === 'shiny') {
-        const isShinyOwned = entry.species ? ownedShinySpeciesSet.has(entry.species.id) : false;
-        if (!isShinyOwned) return false;
-      }
-      if (q) {
-        const numStr = String(entry.dexId);
-        const padStr = numStr.padStart(3, '0');
-        if (
-          !entry.name.toLowerCase().includes(q) &&
-          !numStr.includes(q) &&
-          !padStr.includes(q) &&
-          !entry.archiveNote.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [query, scopeMode, typeFilter, tierFilter, ownershipFilter, ownedSpeciesSet, ownedShinySpeciesSet]);
+    return filterDexEntries(
+      basePool,
+      { ownershipFilter, tierFilter, typeFilter, query },
+      dexCollections,
+    );
+  }, [query, scopeMode, typeFilter, tierFilter, ownershipFilter, dexCollections]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEntries.length / CAROUSEL_PAGE_SIZE));
   const clampedPage = Math.min(Math.max(1, carouselPage), totalPages);
@@ -662,6 +633,16 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
   const activeSpecies = activeEntry.species;
   const isActiveOwned = activeSpecies ? ownedSpeciesSet.has(activeSpecies.id) : false;
   const isActiveShinyOwned = activeSpecies ? ownedShinySpeciesSet.has(activeSpecies.id) : false;
+  const isUnshinyView = ownershipFilter === 'unshiny';
+  const activeMissingShinyState = activeSpecies
+    ? getMissingShinyHoldState(activeSpecies.id, dexCollections)
+    : null;
+  const activeHeldLocation = activeSpecies
+    ? getHeldLocation(activeSpecies.id, dexCollections)
+    : null;
+  const activeMissingShinyCopy = activeMissingShinyState
+    ? getMissingShinyHoldCopy(activeMissingShinyState, activeHeldLocation)
+    : null;
 
   const evoChain = useMemo(
     () => (activeSpecies ? buildEvoChain(activeSpecies) : []),
@@ -988,6 +969,29 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   {shinyOwnedCount} 种
                 </strong>
               </div>
+
+              {isUnshinyView && (
+                <div
+                  className="v2-dx-counter-chip v2-dx-counter-chip--gap"
+                  data-v2-dex-missing-shiny-summary="true"
+                  aria-label={`缺五品异色分布：在库 ${missingShinySummary.heldNonShiny}，未在库 ${missingShinySummary.caughtNotHeld}，未收服 ${missingShinySummary.uncaught}`}
+                >
+                  <span className="v2-dx-gap-item v2-dx-gap-item--held">
+                    <i className="v2-dx-gap-dot" aria-hidden="true" />
+                    在库 <strong>{missingShinySummary.heldNonShiny}</strong>
+                  </span>
+                  <span className="v2-dx-gap-sep" aria-hidden="true">·</span>
+                  <span className="v2-dx-gap-item v2-dx-gap-item--logged">
+                    <i className="v2-dx-gap-dot" aria-hidden="true" />
+                    未在库 <strong>{missingShinySummary.caughtNotHeld}</strong>
+                  </span>
+                  <span className="v2-dx-gap-sep" aria-hidden="true">·</span>
+                  <span className="v2-dx-gap-item v2-dx-gap-item--uncaught">
+                    <i className="v2-dx-gap-dot" aria-hidden="true" />
+                    未收服 <strong>{missingShinySummary.uncaught}</strong>
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="v2-dx-aux-triggers">
@@ -1109,6 +1113,13 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   <h3 className="v2-dx-name-main">{activeEntry.name}</h3>
                   {isActiveShinyOwned ? (
                     <span className="v2-dx-status-tag v2-dx-status-tag--shiny">5品异色</span>
+                  ) : isUnshinyView && activeMissingShinyState && activeMissingShinyCopy ? (
+                    <span
+                      className={`v2-dx-status-tag v2-dx-status-tag--${activeMissingShinyState}`}
+                      data-v2-dex-status-hold={activeMissingShinyState}
+                    >
+                      {activeMissingShinyCopy.statusTag}
+                    </span>
                   ) : isActiveOwned ? (
                     <span className="v2-dx-status-tag v2-dx-status-tag--owned">已拥有</span>
                   ) : null}
@@ -1214,7 +1225,16 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
               <div className="v2-dx-rsec v2-dx-rsec--obtain" style={getSunnyTile9SliceStyle(10, 6)}>
                 <div className="v2-dx-rsec-rail v2-dx-rsec-rail--sky">获得途径</div>
-                <div className="v2-dx-rsec-body">
+                <div className="v2-dx-rsec-body v2-dx-rsec-body--obtain">
+                  {isUnshinyView && activeSpecies && activeMissingShinyState && activeMissingShinyCopy && (
+                    <div
+                      className={`v2-dx-hold-banner v2-dx-hold-banner--${activeMissingShinyState}`}
+                      data-v2-dex-detail-hold-state={activeMissingShinyState}
+                    >
+                      <span className="v2-dx-hold-pill">{activeMissingShinyCopy.statusTag}</span>
+                      <span className="v2-dx-hold-hint">{activeMissingShinyCopy.detailHint}</span>
+                    </div>
+                  )}
                   <p className="v2-dx-rsec-text v2-dx-rsec-text--obtain">
                     {activeSpecies
                       ? activeSpecies.obtainTip
@@ -1286,6 +1306,11 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   const shinyOwned = entry.species
                     ? ownedShinySpeciesSet.has(entry.species.id)
                     : false;
+                  const holdState =
+                    isUnshinyView && entry.species
+                      ? getMissingShinyHoldState(entry.species.id, dexCollections)
+                      : null;
+                  const holdCopy = holdState ? getMissingShinyHoldCopy(holdState) : null;
                   return (
                     <button
                       key={entry.key}
@@ -1293,7 +1318,8 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                       role="option"
                       aria-selected={isSel}
                       data-v2-dex-species={entry.key}
-                      className={`v2-dx-slot${isSel ? ' v2-dx-slot--active' : ''}${owned ? ' v2-dx-slot--owned' : ''}`}
+                      data-v2-dex-hold-state={holdState ?? undefined}
+                      className={`v2-dx-slot${isSel ? ' v2-dx-slot--active' : ''}${owned ? ' v2-dx-slot--owned' : ''}${holdState ? ` v2-dx-slot--${holdState}` : ''}`}
                       style={getSunnyTile9SliceStyle(9, 6)}
                       onClick={() => {
                         audio.playSfx('click');
@@ -1305,7 +1331,11 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                         <span className="v2-dx-slot-no">
                           #{entry.dexId ? String(entry.dexId).padStart(3, '0') : '待考'}
                         </span>
-                        {shinyOwned ? (
+                        {holdState && holdCopy ? (
+                          <span className={`v2-dx-slot-hold v2-dx-slot-hold--${holdState}`}>
+                            {holdCopy.slotBadge}
+                          </span>
+                        ) : shinyOwned ? (
                           <img
                             src={assetUrl('./assets/v2/battle/hud_star_rainbow.png')}
                             alt="异色已藏"
@@ -1322,7 +1352,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                         <img
                           src={assetUrl(getSpriteAssetPath(entry.species.id, false))}
                           alt={entry.name}
-                          className={`v2-dx-slot-img${!owned ? ' v2-dx-slot-img--unowned' : ''}`}
+                          className={`v2-dx-slot-img${!owned ? ' v2-dx-slot-img--unowned' : holdState === 'caught_not_held' ? ' v2-dx-slot-img--logged' : ''}`}
                           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
                         />
                       ) : (
@@ -1360,12 +1390,14 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             <div className="v2-dx-filter-btns" role="group" aria-label="图鉴筛选">
               <DexPill
                 label="全部"
+                compact
                 active={ownershipFilter === 'all' && tierFilter === 'all' && typeFilter === 'ALL' && !query}
                 onClick={resetFilters}
                 dataAttr={{ 'data-v2-dex-filter': 'all' }}
               />
               <DexPill
                 label="未拥有"
+                compact
                 active={ownershipFilter === 'unowned'}
                 onClick={() => {
                   audio.playSfx('click');
@@ -1376,6 +1408,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
               />
               <DexPill
                 label={`五品异色 (${shinyOwnedCount})`}
+                compact
                 active={ownershipFilter === 'shiny'}
                 onClick={() => {
                   audio.playSfx('click');
@@ -1385,7 +1418,19 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                 dataAttr={{ 'data-v2-dex-filter': 'shiny' }}
               />
               <DexPill
+                label={`缺五品异色 (${missingShinySummary.totalMissing})`}
+                compact
+                active={ownershipFilter === 'unshiny'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setOwnershipFilter((cur) => (cur === 'unshiny' ? 'all' : 'unshiny'));
+                  setCarouselPage(1);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'unshiny' }}
+              />
+              <DexPill
                 label="黄金级别"
+                compact
                 active={tierFilter === 'gold'}
                 onClick={() => {
                   audio.playSfx('click');
@@ -1396,6 +1441,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
               />
               <DexPill
                 label="白银级别"
+                compact
                 active={tierFilter === 'silver'}
                 onClick={() => {
                   audio.playSfx('click');
@@ -1406,6 +1452,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
               />
               <DexPill
                 label="青铜级别"
+                compact
                 active={tierFilter === 'bronze'}
                 onClick={() => {
                   audio.playSfx('click');
@@ -1417,6 +1464,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
               <DexPill
                 label={typeFilter === 'ALL' ? '按系别筛选 ▾' : `系别: ${typeFilter} ▾`}
                 tone="sky"
+                compact
                 active={typeFilter !== 'ALL' || typePopoverOpen}
                 onClick={() => {
                   audio.playSfx('click');
