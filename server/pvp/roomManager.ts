@@ -1734,13 +1734,18 @@ export class PvpRoomManager {
       state.p2.rating = p2After;
     }
 
-    // Light encouragement reward for completed town-mirror spars (never on instant forfeit or cancel)
+    // Light encouragement reward ONLY for genuinely completed town-mirror spars
+    // (ko / draw with >= 1 turn while the challenger is still connected — never on
+    // forfeit, cancel, disconnect_timeout, or background auto-timeout after disconnect).
+    const isCompletedTownMirrorMatch =
+      (reason === 'ko' || reason === 'draw') &&
+      state.turn >= 1 &&
+      state.p1.connected;
     if (
       isTownMirror &&
       room.mirrorTargetUserId !== undefined &&
       this.claimTownMirrorReward &&
-      reason !== 'cancelled' &&
-      reason !== 'forfeit'
+      isCompletedTownMirrorMatch
     ) {
       try {
         const rewardDate = getBeijingDayRangeIso(nowMs).dayKey;

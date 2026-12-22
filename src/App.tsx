@@ -193,6 +193,7 @@ import type {
   StoryEpisode,
   StoryProgressState,
   TownMirrorSnapshot,
+  TownMirrorSparRewardInfo,
   TownMirrorSparRule,
 } from '../shared/protocol.ts';
 import { isTownMirrorAllowedMap } from '../shared/protocol.ts';
@@ -1000,7 +1001,7 @@ export default function App() {
   const [allowTownMirror, setAllowTownMirror] = useState<boolean>(true);
   const [allowTownMirrorBusy, setAllowTownMirrorBusy] = useState<boolean>(false);
   const [townMirrors, setTownMirrors] = useState<TownMirrorSnapshot[]>([]);
-  const appliedMirrorRewardRoomRef = useRef<string | null>(null);
+  const appliedMirrorRewardRoomsRef = useRef<Set<string>>(new Set());
   const autoHealAfterBattleRef = useRef<boolean>(autoHealAfterBattle);
   autoHealAfterBattleRef.current = autoHealAfterBattle;
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -1719,8 +1720,17 @@ export default function App() {
   ]);
 
   // Silent 10s playtime persistence (side-effect free outside setSave updater!)
+  // Paused while PVP modal is open so background lazy saves cannot race server-authored town-mirror reward credits.
   useEffect(() => {
-    if (screen !== 'world' || sessionLock || connectionLost || !saveRef.current) return;
+    if (
+      screen !== 'world' ||
+      sessionLock ||
+      connectionLost ||
+      activeModal?.kind === 'pvp' ||
+      !saveRef.current
+    ) {
+      return;
+    }
     const id = window.setInterval(() => {
       if (
         sessionLockRef.current ||
@@ -1747,7 +1757,7 @@ export default function App() {
       }
     }, 10000);
     return () => window.clearInterval(id);
-  }, [screen, activeSlotIdx, sessionLock, connectionLost, saveSync, putMemorySlot]);
+  }, [screen, activeSlotIdx, sessionLock, connectionLost, activeModal?.kind, saveSync, putMemorySlot]);
 
   const enqueueRewardCelebration = useCallback((payload: RewardCelebrationPayload) => {
     if (!payload.entries.length) return;
@@ -2587,6 +2597,62 @@ export default function App() {
     [saveSync, putMemorySlot],
   );
 
+  const handleTownMirrorReward = useCallback(
+    (roomId: string, reward: TownMirrorSparRewardInfo) => {
+      if (
+        sessionLockRef.current ||
+        reward.pearlsGranted <= 0 ||
+        !reward.updatedSlot ||
+        appliedMirrorRewardRoomsRef.current.has(roomId)
+      ) {
+        return;
+      }
+      const seen = appliedMirrorRewardRoomsRef.current;
+      seen.add(roomId);
+      if (seen.size > 32) {
+        const oldest = seen.values().next().value;
+        if (oldest !== undefined) seen.delete(oldest);
+      }
+      const receipt = reward.updatedSlot;
+      const award: SlotCredit = { pearls: reward.pearlsGranted, stamps: 0 };
+      const epoch = slotEntryEpochRef.current;
+      void saveSync
+        .applyExternalSlotCredit(
+          receipt,
+          award,
+          () => {
+            if (sessionLockRef.current || epoch !== slotEntryEpochRef.current) return null;
+            return saveRef.current;
+          },
+          (next) => {
+            if (sessionLockRef.current || epoch !== slotEntryEpochRef.current) return;
+            saveRef.current = next;
+            setSave(next);
+            putMemorySlot(next);
+          },
+        )
+        .then((outcome) => {
+          if (outcome !== 'stale_or_mismatch') return;
+          const current = saveRef.current;
+          if (
+            !current ||
+            sessionLockRef.current ||
+            epoch !== slotEntryEpochRef.current ||
+            current.slotIndex !== receipt.slotIndex
+          ) {
+            return;
+          }
+          const known = saveSync.getSnapshot().versions[current.slotIndex];
+          if (known !== undefined && receipt.version > known) {
+            // A version was missed (e.g. concurrent write on another device): flush through
+            // the standard version-checked path so conflict reconciliation handles it safely.
+            void saveSync.flushSave({ ...current });
+          }
+        });
+    },
+    [saveSync, putMemorySlot],
+  );
+
   // Sync server-credited pearls & save version immediately when a town-mirror spar awards daily pearls
   useEffect(() => {
     return pvpController.subscribe((snap) => {
@@ -2596,15 +2662,13 @@ export default function App() {
         !end?.isTownMirror ||
         !reward ||
         reward.pearlsGranted <= 0 ||
-        !reward.updatedSlot ||
-        appliedMirrorRewardRoomRef.current === end.roomId
+        !reward.updatedSlot
       ) {
         return;
       }
-      appliedMirrorRewardRoomRef.current = end.roomId;
-      handleSlotPearlsCredited(reward.updatedSlot, { pearls: reward.pearlsGranted, stamps: 0 });
+      handleTownMirrorReward(end.roomId, reward);
     });
-  }, [pvpController, handleSlotPearlsCredited]);
+  }, [pvpController, handleTownMirrorReward]);
 
   const runCredit = useCallback(
     async <T extends ClaimServerMailResponse | BlessFriendHomeResponse>(
@@ -8661,6 +8725,7 @@ export default function App() {
                       await saveSync.flushSave(saveRef.current).catch(() => false);
                     }
                   }}
+                  onTownMirrorReward={handleTownMirrorReward}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />

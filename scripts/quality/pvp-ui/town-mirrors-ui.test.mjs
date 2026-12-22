@@ -12,8 +12,9 @@ import { isWalkableWildPoint, minClearanceRatio } from '../../../src/engine/wild
 import { OnlineTrainerCardModal } from '../../../src/components/SocialModals.tsx';
 import { SettingsModal } from '../../../src/components/QuizAndMuseumModals.tsx';
 import { PvpBattleView } from '../../../src/features/pvp/PvpBattleView.tsx';
-import { one } from '../dom.mjs';
+import { act, one } from '../dom.mjs';
 import { button, choose, fresh, game, text, tick } from '../menus/kit.mjs';
+import { rig } from './bench.mjs';
 
 function makeMirror(idx, mapId = 'shanbei') {
   return {
@@ -360,4 +361,206 @@ test('PvpBattleView renders 【城镇留影】 badge, zero-rating note, and dail
   assert.match(result.textContent, /星夜训练师 的镜像 · 公平 100 级同步/);
   assert.match(result.textContent, /零排位分影响/);
   assert.match(result.textContent, /\+120 珍珠 · 今日留影奖励 1\/3/);
+});
+
+test('PvpArenaModal forwards townMirrorReward via onTownMirrorReward even when using a standalone PvpClientController', async (t) => {
+  const sockets = [];
+  class FakeWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    constructor(url) {
+      this.url = url;
+      this.readyState = FakeWebSocket.OPEN;
+      this.sent = [];
+      this.onopen = null;
+      this.onmessage = null;
+      this.onclose = null;
+      this.onerror = null;
+      sockets.push(this);
+    }
+    send(payload) {
+      this.sent.push(JSON.parse(payload));
+    }
+    close() {
+      this.readyState = FakeWebSocket.CLOSED;
+    }
+  }
+  const prevWs = globalThis.WebSocket;
+  globalThis.WebSocket = FakeWebSocket;
+  t.after(() => {
+    globalThis.WebSocket = prevWs;
+  });
+
+  const ui = rig(t);
+  const rewards = [];
+  ui.show({
+    controller: undefined,
+    autoConnectStandalone: true,
+    onTownMirrorReward: (roomId, reward) => rewards.push({ roomId, reward }),
+  });
+  await tick();
+
+  assert.equal(sockets.length, 1, 'standalone mode should open its own WebSocket');
+  const sock = sockets[0];
+  act(() => {
+    sock.onopen?.();
+  });
+
+  const matchEndMsg = {
+    type: 'pvp_match_end',
+    roomId: 'standalone_mirror_room_42',
+    mode: 'ranked_fair',
+    season: 'S0',
+    winnerUserId: 1,
+    reason: 'ko',
+    turns: 2,
+    durationMs: 9000,
+    ratingBefore: 1000,
+    ratingAfter: 1000,
+    ratingDelta: 0,
+    ratingNote: 'town_mirror',
+    isBotMatch: true,
+    isTownMirror: true,
+    mirrorTargetQuwanId: '30000088',
+    mirrorRule: 'fair_100',
+    botSourceNickname: '星夜训练师',
+    townMirrorReward: {
+      pearlsGranted: 120,
+      dailyRewardedCount: 1,
+      dailyRewardLimit: 3,
+      targetAlreadyRewarded: false,
+      dailyCapReached: false,
+      updatedSlot: {
+        slotIndex: 0,
+        version: 9,
+        pearls: 620,
+        stamps: 10,
+      },
+    },
+    snapshot: {
+      roomId: 'standalone_mirror_room_42',
+      roomCode: null,
+      mode: 'ranked_fair',
+      season: 'S0',
+      phase: 'ended',
+      turn: 2,
+      weather: 'clear',
+      tieToggle: false,
+      turnDeadlineAt: Date.now() + 20_000,
+      serverTime: Date.now(),
+      yourSide: 'p1',
+      p1: {
+        userId: 1,
+        quwanId: '10000001',
+        nickname: '小明',
+        rating: 1000,
+        connected: true,
+        submittedAction: false,
+        active: {
+          activeIndex: 0,
+          stages: { atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 },
+          shield: null,
+          statusTurns: 0,
+          lastTakenDamage: 0,
+          lastTakenCategory: null,
+        },
+        party: [
+          {
+            uid: 'p1_0',
+            speciesId: 'huoxintu',
+            level: 100,
+            gender: 'M',
+            isShiny: false,
+            crownGrade: 5,
+            hp: 260,
+            maxHp: 300,
+            fainted: false,
+            status: 'none',
+            types: ['火'],
+          },
+        ],
+      },
+      p2: {
+        userId: -1,
+        quwanId: '30000088',
+        nickname: '【城镇留影】星夜训练师 的镜像',
+        rating: 1000,
+        connected: true,
+        submittedAction: false,
+        isBot: true,
+        isTownMirror: true,
+        botSourceNickname: '星夜训练师',
+        botDifficulty: 'standard',
+        active: {
+          activeIndex: 0,
+          stages: { atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 },
+          shield: null,
+          statusTurns: 0,
+          lastTakenDamage: 0,
+          lastTakenCategory: null,
+        },
+        party: [
+          {
+            uid: 'p2_0',
+            speciesId: 'youyalu',
+            level: 100,
+            gender: 'F',
+            isShiny: false,
+            crownGrade: 5,
+            hp: 0,
+            maxHp: 300,
+            fainted: true,
+            status: 'none',
+            types: ['草'],
+          },
+        ],
+      },
+      yourParty: [
+        {
+          uid: 'p1_0',
+          speciesId: 'huoxintu',
+          level: 100,
+          gender: 'M',
+          isShiny: false,
+          crownGrade: 5,
+          hp: 260,
+          maxHp: 300,
+          fainted: false,
+          status: 'none',
+          types: ['火'],
+          stats: { hp: 300, atk: 240, def: 180, spatk: 200, spdef: 180, spd: 260 },
+          nature: '固执',
+          skills: [
+            { id: 'tackle', name: '撞击', type: '普', category: '物理', power: 40, pp: 35, maxPp: 35, priority: 0 },
+          ],
+        },
+      ],
+      mustSwitch: false,
+      isBotMatch: true,
+      isTownMirror: true,
+      mirrorTargetQuwanId: '30000088',
+      mirrorRule: 'fair_100',
+      botSourceNickname: '星夜训练师',
+      botDifficulty: 'standard',
+      winnerUserId: 1,
+      endReason: 'ko',
+    },
+  };
+
+  act(() => {
+    sock.onmessage?.({ data: JSON.stringify(matchEndMsg) });
+  });
+  await tick();
+
+  assert.equal(rewards.length, 1);
+  assert.equal(rewards[0].roomId, 'standalone_mirror_room_42');
+  assert.equal(rewards[0].reward.pearlsGranted, 120);
+  assert.deepEqual(rewards[0].reward.updatedSlot, {
+    slotIndex: 0,
+    version: 9,
+    pearls: 620,
+    stamps: 10,
+  });
 });

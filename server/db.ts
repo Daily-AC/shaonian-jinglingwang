@@ -6293,6 +6293,19 @@ export class AppDatabase {
         }
       }
 
+      if (rewardPearls > 0 && !updatedSlot) {
+        // Must never record a reward ledger row or consume a daily quota slot when no save slot could be credited.
+        this.db.exec('ROLLBACK');
+        return {
+          pearlsGranted: 0,
+          dailyRewardedCount: usedCount,
+          dailyRewardLimit: limit,
+          targetAlreadyRewarded: false,
+          dailyCapReached: usedCount >= limit,
+          updatedSlot: null,
+        };
+      }
+
       this.db.exec('COMMIT');
       return {
         pearlsGranted: rewardPearls,

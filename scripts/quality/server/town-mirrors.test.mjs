@@ -481,3 +481,224 @@ test('town-mirrors: pvp_mirror_spar plays full original & fair_100 battles via a
   assert.equal(nextDayEnd.townMirrorReward?.dailyRewardedCount, 1);
   assert.equal(store.getDailyBotRatedCount(users[0].id, scheduler.now()), 0);
 });
+
+test('town-mirrors adversarial: turn-1 disconnect (30s disconnect_timeout & 20s auto-KO while disconnected) grants 0 pearls and never bumps saves.version', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-mirror-dc-'));
+  const dbPath = path.join(dir, 'dc.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const scheduler = createVirtualScheduler(Date.parse('2026-12-22T02:00:00.000Z'));
+  const clock = () => scheduler.now();
+  const db = new AppDatabase(dbPath, clock);
+  t.after(() => db.close());
+  const store = new PvpStore(db.getRawDb(), { now: clock });
+
+  const regChallenger = db.createUser({
+    username: 'dc_challenger',
+    password: 'password123',
+    preferredQuwanId: '21000001',
+  });
+  const regTarget = db.createUser({
+    username: 'dc_target',
+    password: 'password123',
+    preferredQuwanId: '21000002',
+  });
+  assert.equal(regChallenger.ok, true);
+  assert.equal(regTarget.ok, true);
+
+  // Give both sides 3 pets so a single 20s turn-timeout won't KO -> hits 30s disconnect_timeout
+  const challengerSave = createFreshSave(0, '断线挑战者', 'M', '0001 源深镇', 'huoxintu', regChallenger.user.quwanId);
+  challengerSave.pearls = 1000;
+  challengerSave.party = [
+    makeReadyPet('yanjingtu', 50),
+    makeReadyPet('huoxintu', 50),
+    makeReadyPet('boboxiong', 50),
+  ];
+  const targetSave = createFreshSave(0, '离线靶子', 'F', '0001 源深镇', 'youyalu', regTarget.user.quwanId);
+  targetSave.party = [
+    makeReadyPet('youyalu', 50),
+    makeReadyPet('boboxiong', 50),
+    makeReadyPet('huoxintu', 50),
+  ];
+  assert.equal(db.upsertSaveSlot(regChallenger.user.id, 0, challengerSave).ok, true);
+  assert.equal(db.upsertSaveSlot(regTarget.user.id, 0, targetSave).ok, true);
+
+  const mgr = new PvpRoomManager({
+    store,
+    scheduler,
+    botThinkDelayRangeMs: [500, 600],
+    resolveUserSave: (uid, slot) => db.getPreferredOrLatestSaveSlot(uid, slot)?.save ?? null,
+    resolveTownMirrorTarget: (qid) => db.getTownMirrorSparTarget(qid),
+    claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
+  });
+  t.after(() => mgr.dispose());
+
+  // Case 1: 3v3 fair_100 -> disconnect on turn 1 -> 30s reconnect grace expires -> disconnect_timeout
+  const inbox = [];
+  mgr.registerConnection(
+    'dc_c1',
+    { userId: regChallenger.user.id, quwanId: regChallenger.user.quwanId, displayName: '断线挑战者' },
+    { send: (m) => inbox.push(m) },
+  );
+  const beforeSlot = db.getPreferredOrLatestSaveSlot(regChallenger.user.id, 0);
+  assert.equal(beforeSlot.version, 1);
+  assert.equal(beforeSlot.save.pearls, 1000);
+
+  mgr.handleMessage('dc_c1', {
+    type: 'pvp_mirror_spar',
+    targetQuwanId: regTarget.user.quwanId,
+    rule: 'fair_100',
+    slotIndex: 0,
+  });
+  assert.ok(inbox.some((m) => m.type === 'pvp_match_found'));
+  mgr.handleDisconnect('dc_c1');
+  scheduler.advanceBy(35_000);
+
+  const afterDcTimeout = db.getPreferredOrLatestSaveSlot(regChallenger.user.id, 0);
+  assert.equal(afterDcTimeout.save.pearls, 1000, 'disconnect_timeout must grant 0 pearls');
+  assert.equal(afterDcTimeout.version, 1, 'disconnect_timeout must not bump saves.version in background');
+  const rewardRowsAfterDc = db.getRawDb().prepare('SELECT * FROM town_mirror_spar_rewards').all();
+  assert.equal(rewardRowsAfterDc.length, 0, 'disconnect_timeout must write 0 reward ledger rows');
+
+  // Case 2: 1v1 Lv60 vs Lv15 original -> disconnect on turn 1 -> 20s turn timeout auto-KOs while disconnected
+  challengerSave.party = [makeReadyPet('yanjingtu', 60)];
+  targetSave.party = [makeReadyPet('youyalu', 10)];
+  assert.equal(db.upsertSaveSlot(regChallenger.user.id, 0, challengerSave, 1).ok, true);
+  assert.equal(db.upsertSaveSlot(regTarget.user.id, 0, targetSave, 1).ok, true);
+  const beforeAutoKo = db.getPreferredOrLatestSaveSlot(regChallenger.user.id, 0);
+  assert.equal(beforeAutoKo.version, 2);
+
+  const inbox2 = [];
+  mgr.registerConnection(
+    'dc_c2',
+    { userId: regChallenger.user.id, quwanId: regChallenger.user.quwanId, displayName: '断线挑战者' },
+    { send: (m) => inbox2.push(m) },
+  );
+  mgr.handleMessage('dc_c2', {
+    type: 'pvp_mirror_spar',
+    targetQuwanId: regTarget.user.quwanId,
+    rule: 'original',
+    slotIndex: 0,
+  });
+  assert.ok(inbox2.some((m) => m.type === 'pvp_match_found'));
+  mgr.handleDisconnect('dc_c2');
+  scheduler.advanceBy(25_000);
+
+  const afterAutoKo = db.getPreferredOrLatestSaveSlot(regChallenger.user.id, 0);
+  assert.equal(afterAutoKo.save.pearls, 1000, 'background auto-KO while disconnected must grant 0 pearls');
+  assert.equal(afterAutoKo.version, 2, 'background auto-KO while disconnected must not bump saves.version');
+  const rewardRowsAfterAutoKo = db.getRawDb().prepare('SELECT * FROM town_mirror_spar_rewards').all();
+  assert.equal(rewardRowsAfterAutoKo.length, 0);
+});
+
+test('town-mirrors adversarial: claimTownMirrorSparReward rolls back ledger & preserves daily quota when updatedSlot is null (no save row)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-mirror-nosave-'));
+  const dbPath = path.join(dir, 'nosave.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const scheduler = createVirtualScheduler(Date.parse('2026-12-22T02:00:00.000Z'));
+  const clock = () => scheduler.now();
+  const db = new AppDatabase(dbPath, clock);
+  t.after(() => db.close());
+  const store = new PvpStore(db.getRawDb(), { now: clock });
+
+  // Challenger has NO save slot in `saves` yet
+  const regNoSave = db.createUser({
+    username: 'nosave_challenger',
+    password: 'password123',
+    preferredQuwanId: '22000001',
+  });
+  const regTarget = db.createUser({
+    username: 'nosave_target',
+    password: 'password123',
+    preferredQuwanId: '22000002',
+  });
+  assert.equal(regNoSave.ok, true);
+  assert.equal(regTarget.ok, true);
+
+  const targetSave = createFreshSave(0, '留影对手', 'F', '0001 源深镇', 'youyalu', regTarget.user.quwanId);
+  targetSave.party = [makeReadyPet('youyalu', 15)];
+  assert.equal(db.upsertSaveSlot(regTarget.user.id, 0, targetSave).ok, true);
+
+  // Direct DB transaction rollback verification
+  const direct = db.claimTownMirrorSparReward({
+    challengerUserId: regNoSave.user.id,
+    targetUserId: regTarget.user.id,
+    matchId: 'match_nosave_direct',
+    rewardDate: '2026-12-22',
+    slotIndex: 0,
+  });
+  assert.equal(direct.pearlsGranted, 0);
+  assert.equal(direct.dailyRewardedCount, 0);
+  assert.equal(direct.dailyCapReached, false);
+  assert.equal(direct.targetAlreadyRewarded, false);
+  assert.equal(direct.updatedSlot, null);
+  assert.equal(
+    db.getRawDb().prepare('SELECT COUNT(*) AS cnt FROM town_mirror_spar_rewards').get().cnt,
+    0,
+    'failed credit with no save slot must ROLLBACK town_mirror_spar_rewards insert',
+  );
+
+  // Full PvpRoomManager fair_100 spar without any save row -> still 0 reward & 0 ledger rows
+  const mgr = new PvpRoomManager({
+    store,
+    scheduler,
+    botThinkDelayRangeMs: [500, 600],
+    resolveUserSave: (uid, slot) => db.getPreferredOrLatestSaveSlot(uid, slot)?.save ?? null,
+    resolveTownMirrorTarget: (qid) => db.getTownMirrorSparTarget(qid),
+    claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
+  });
+  t.after(() => mgr.dispose());
+
+  const inbox = [];
+  mgr.registerConnection(
+    'ns_c1',
+    { userId: regNoSave.user.id, quwanId: regNoSave.user.quwanId, displayName: '无档挑战者' },
+    { send: (m) => inbox.push(m) },
+  );
+  mgr.handleMessage('ns_c1', {
+    type: 'pvp_mirror_spar',
+    targetQuwanId: regTarget.user.quwanId,
+    rule: 'fair_100',
+    party: [makeReadyPet('yanjingtu', 60)],
+    nickname: '无档挑战者',
+    slotIndex: 0,
+  });
+  const found = inbox.find((m) => m.type === 'pvp_match_found');
+  assert.ok(found);
+  let endMsg = null;
+  for (let step = 0; step < 80 && !endMsg; step++) {
+    const snap = [...inbox].reverse().find((m) => m.type === 'pvp_turn_resolved' || m.type === 'pvp_match_found')?.snapshot;
+    mgr.handleMessage('ns_c1', {
+      type: 'pvp_action',
+      roomId: found.roomId,
+      turn: snap.turn,
+      action: snap.mustSwitch ? 'switch' : 'skill',
+      index: 0,
+    });
+    scheduler.advanceBy(1000);
+    endMsg = inbox.find((m) => m.type === 'pvp_match_end') ?? null;
+  }
+  assert.ok(endMsg);
+  assert.equal(endMsg.townMirrorReward?.pearlsGranted, 0);
+  assert.equal(endMsg.townMirrorReward?.dailyRewardedCount, 0);
+  assert.equal(endMsg.townMirrorReward?.updatedSlot, null);
+  assert.equal(db.getRawDb().prepare('SELECT COUNT(*) AS cnt FROM town_mirror_spar_rewards').get().cnt, 0);
+
+  // Once the user creates a save slot, the daily quota for the same target is still intact (1/3 -> +120 pearls)
+  const freshChallengerSave = createFreshSave(0, '新建角色', 'M', '0001 源深镇', 'huoxintu', regNoSave.user.quwanId);
+  freshChallengerSave.pearls = 500;
+  assert.equal(db.upsertSaveSlot(regNoSave.user.id, 0, freshChallengerSave).ok, true);
+
+  const afterSaveCreated = db.claimTownMirrorSparReward({
+    challengerUserId: regNoSave.user.id,
+    targetUserId: regTarget.user.id,
+    matchId: 'match_after_save',
+    rewardDate: '2026-12-22',
+    slotIndex: 0,
+  });
+  assert.equal(afterSaveCreated.pearlsGranted, TOWN_MIRROR_REWARD_PEARLS);
+  assert.equal(afterSaveCreated.dailyRewardedCount, 1);
+  assert.equal(afterSaveCreated.updatedSlot?.version, 2);
+  assert.equal(afterSaveCreated.updatedSlot?.pearls, 500 + TOWN_MIRROR_REWARD_PEARLS);
+});

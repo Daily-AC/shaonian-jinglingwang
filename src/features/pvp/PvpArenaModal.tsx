@@ -8,7 +8,12 @@ import type { SaveSlot } from '../../data/types.ts';
 import { sendDuelInviteApi } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { pageAccountHeaders } from '../../engine/pageAccount.ts';
-import type { PvpFairBuildEntry, PvpMode, TownMirrorSparRule } from '../../../shared/protocol.ts';
+import type {
+  PvpFairBuildEntry,
+  PvpMode,
+  TownMirrorSparRewardInfo,
+  TownMirrorSparRule,
+} from '../../../shared/protocol.ts';
 import { PvpBattleV2 } from './PvpBattleV2.tsx';
 import { PvpBattleView } from './PvpBattleView.tsx';
 import { PvpFairTeamBuilder } from './PvpFairTeamBuilder.tsx';
@@ -58,6 +63,8 @@ export interface PvpArenaModalProps {
   onFallbackClassic?: () => void;
   /** Flush pending local save to cloud before starting casual_free PVP so server reads latest EVs/party. */
   onFlushSaveBeforePvp?: () => Promise<void>;
+  /** Synchronize server-credited town-mirror spar rewards (works for both shared and standalone controllers). */
+  onTownMirrorReward?: (roomId: string, reward: TownMirrorSparRewardInfo) => void;
   onToast?: (msg: string) => void;
   onClose: () => void;
 }
@@ -95,6 +102,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   screenShakeEnabled = true,
   onFallbackClassic,
   onFlushSaveBeforePvp,
+  onTownMirrorReward,
   onToast,
   onClose,
 }) => {
@@ -143,6 +151,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   saveRef.current = save;
   const onFlushSaveBeforePvpRef = useRef(onFlushSaveBeforePvp);
   onFlushSaveBeforePvpRef.current = onFlushSaveBeforePvp;
+  const onTownMirrorRewardRef = useRef(onTownMirrorReward);
+  onTownMirrorRewardRef.current = onTownMirrorReward;
   const onToastRef = useRef(onToast);
   onToastRef.current = onToast;
 
@@ -179,7 +189,21 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
 
-  useEffect(() => controller.subscribe(setState), [controller]);
+  useEffect(() => {
+    return controller.subscribe((next) => {
+      setState(next);
+      const end = next.lastMatchEnd;
+      const reward = end?.townMirrorReward;
+      if (
+        end?.isTownMirror &&
+        reward &&
+        reward.pearlsGranted > 0 &&
+        reward.updatedSlot
+      ) {
+        onTownMirrorRewardRef.current?.(end.roomId, reward);
+      }
+    });
+  }, [controller]);
 
   // Wait only for this visit's initial read. Starting a game never grants
   // permission to overwrite a preset with a default or cached lineup.

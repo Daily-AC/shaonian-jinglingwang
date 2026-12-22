@@ -1723,54 +1723,6 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     };
   }, [props.remoteFeed, props.selfPlayerId, props.map.id]);
 
-  // 同步离线留影快照并预加载外观与随行精灵（切图/开关变化时即时更新）
-  useEffect(() => {
-    const liveQuwans = new Set<string>();
-    for (const interp of remoteInterpRef.current.values()) {
-      if (interp.player.mapId === props.map.id) {
-        liveQuwans.add(interp.player.quwanId);
-      }
-    }
-    const filtered = filterTownMirrors(props.offlineMirrors ?? [], {
-      mapId: props.map.id,
-      selfQuwanId: props.selfQuwanId ?? props.save.quwanId,
-      liveRemoteQuwanIds: liveQuwans,
-      hideOfflineMirrors: Boolean(props.hideOfflineMirrors || props.hideMode !== 0),
-    });
-
-    for (const m of filtered) {
-      const genderKey: 'boy' | 'girl' = m.avatar.gender === 'F' ? 'girl' : 'boy';
-      const costumeId = m.avatar.costumeId || 'starter_cap';
-      if (costumeId === 'starter_cap') {
-        for (const dir of ['f', 'b'] as const) {
-          for (const frame of ['idle', 'step1', 'step2'] as const) {
-            getCachedImage(resolveHeroWalkFrame(genderKey, dir, frame));
-          }
-        }
-      } else {
-        getCachedImage(resolveHeroCostumeSprite(genderKey, costumeId));
-      }
-      if (m.avatar.followerSpeciesId) {
-        getCachedImage(getSpriteAssetPath(m.avatar.followerSpeciesId, Boolean(m.avatar.followerShiny)));
-        if (m.avatar.followerShiny) {
-          getCachedImage(getSpriteAssetPath(m.avatar.followerSpeciesId, false));
-        }
-      }
-    }
-
-    const immediateRemove = Boolean(
-      props.hideOfflineMirrors || props.hideMode !== 0 || !isTownMirrorAllowedMap(props.map.id),
-    );
-    syncTownMirrorActors(mirrorActorsRef.current, filtered, props.map, { immediateRemove });
-  }, [
-    props.offlineMirrors,
-    props.hideOfflineMirrors,
-    props.hideMode,
-    props.map,
-    props.selfQuwanId,
-    props.save.quwanId,
-  ]);
-
   // 地图或服装变更时预加载资源 & 初始化位置/明雷/氛围粒子
   useEffect(() => {
     const { map, save } = props;
@@ -1929,6 +1881,54 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       else st.particles[i].active = false;
     }
   }, [props.map.id]);
+
+  // 同步离线留影快照并预加载外观与随行精灵（必须在切图重置 effect 之后声明，防止首次挂载带非空快照被 clear 清空）
+  useEffect(() => {
+    const liveQuwans = new Set<string>();
+    for (const interp of remoteInterpRef.current.values()) {
+      if (interp.player.mapId === props.map.id) {
+        liveQuwans.add(interp.player.quwanId);
+      }
+    }
+    const filtered = filterTownMirrors(props.offlineMirrors ?? [], {
+      mapId: props.map.id,
+      selfQuwanId: props.selfQuwanId ?? props.save.quwanId,
+      liveRemoteQuwanIds: liveQuwans,
+      hideOfflineMirrors: Boolean(props.hideOfflineMirrors || props.hideMode !== 0),
+    });
+
+    for (const m of filtered) {
+      const genderKey: 'boy' | 'girl' = m.avatar.gender === 'F' ? 'girl' : 'boy';
+      const costumeId = m.avatar.costumeId || 'starter_cap';
+      if (costumeId === 'starter_cap') {
+        for (const dir of ['f', 'b'] as const) {
+          for (const frame of ['idle', 'step1', 'step2'] as const) {
+            getCachedImage(resolveHeroWalkFrame(genderKey, dir, frame));
+          }
+        }
+      } else {
+        getCachedImage(resolveHeroCostumeSprite(genderKey, costumeId));
+      }
+      if (m.avatar.followerSpeciesId) {
+        getCachedImage(getSpriteAssetPath(m.avatar.followerSpeciesId, Boolean(m.avatar.followerShiny)));
+        if (m.avatar.followerShiny) {
+          getCachedImage(getSpriteAssetPath(m.avatar.followerSpeciesId, false));
+        }
+      }
+    }
+
+    const immediateRemove = Boolean(
+      props.hideOfflineMirrors || props.hideMode !== 0 || !isTownMirrorAllowedMap(props.map.id),
+    );
+    syncTownMirrorActors(mirrorActorsRef.current, filtered, props.map, { immediateRemove });
+  }, [
+    props.offlineMirrors,
+    props.hideOfflineMirrors,
+    props.hideMode,
+    props.map,
+    props.selfQuwanId,
+    props.save.quwanId,
+  ]);
 
   // 野外战斗结束返回地图后，按权重重抽被击败/收服槽位（优先刷新当前地图上未露面的精灵，保证全物种轮换）
   useEffect(() => {

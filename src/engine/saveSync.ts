@@ -123,6 +123,9 @@ export class SaveSyncManager {
   private inFlightExpectedVersion: number | undefined = undefined;
   private inFlightBackupDispatched = false;
   private needsImmediateFollowUp = false;
+  private pendingExternalCreditCount = 0;
+  private externalCreditTail: Promise<void> = Promise.resolve();
+  private readonly expectedExternalCredits = new Map<symbol, { slotIndex: 0 | 1 | 2; version: number }>();
   /** 每个槽位服务器最后确认收下的那份存档；判断「还有没有没上传的进度」以它为准，不只看脏标记 */
   private readonly lastAckedBySlot = new Map<0 | 1 | 2, SaveSlot>();
   /** 快照产生时所在的槽位载入代次和云端版本：槽位重新载入后，旧快照仍按它原来的版本上传（冲突交给玩家） */
@@ -182,6 +185,7 @@ export class SaveSyncManager {
     this.inFlightExpectedVersion = undefined;
     this.inFlightBackupDispatched = false;
     this.needsImmediateFollowUp = false;
+    this.expectedExternalCredits.clear();
   }
 
   private captureWriteBinding(): WriteSessionBinding {
@@ -874,6 +878,7 @@ export class SaveSyncManager {
 
   /** 一次上传结束后，还有更新的进度没传上去又没有计时，就接着安排 */
   private scheduleFollowUp(): void {
+    if (this.pendingExternalCreditCount > 0) return;
     const immediate = this.needsImmediateFollowUp;
     this.needsImmediateFollowUp = false;
     const pending = this.dirtySlot;
@@ -975,6 +980,7 @@ export class SaveSyncManager {
     this.inFlightExpectedVersion = undefined;
     this.inFlightBackupDispatched = false;
     this.needsImmediateFollowUp = false;
+    this.expectedExternalCredits.clear();
     this.conflict = null;
     this.retryAttempt = 0;
     this.timerDueAt = 0;
@@ -1266,6 +1272,139 @@ export class SaveSyncManager {
     }
   }
 
+  private hasExpectedExternalCredit(slotIndex: 0 | 1 | 2, serverVersion: number): boolean {
+    for (const entry of this.expectedExternalCredits.values()) {
+      if (entry.slotIndex === slotIndex && entry.version === serverVersion) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 串行对齐服务端异步入账（如 WS 城镇留影切磋结算发放珍珠）与本地 saveSync 版本号：
+   * - 若当前有在途 HTTP 保存（inFlight），暂停后续自动刷盘并等待在途请求完成；
+   * - 若在途保存恰好因本次入账（V -> V+1）触发 409 VERSION_CONFLICT（localBaseVersion === receipt.version - 1 且 serverVersion === receipt.version），
+   *   在确认两者之间不存在任何第三方写入后，自动清除该假冲突、将奖励合入当前本地快照并用新版本补传；
+   * - 常规路径下（known + 1 === receipt.version）原子采用版本号并合入奖励，保留未落库的本地进度。
+   */
+  async applyExternalSlotCredit(
+    receipt: { slotIndex: 0 | 1 | 2; version: number; pearls: number; stamps: number },
+    award: { pearls: number; stamps: number },
+    getCurrentSave: () => SaveSlot | null,
+    onApplied: (nextSave: SaveSlot) => void,
+  ): Promise<'applied' | 'already_applied' | 'stale_or_mismatch'> {
+    if (this.frozen) return 'stale_or_mismatch';
+    const token = Symbol();
+    this.expectedExternalCredits.set(token, {
+      slotIndex: receipt.slotIndex,
+      version: receipt.version,
+    });
+    this.pendingExternalCreditCount += 1;
+    this.clearTimers();
+
+    const binding = this.captureWriteBinding();
+    const gen = this.slotGen.get(receipt.slotIndex) ?? 0;
+
+    const runWork = async (): Promise<'applied' | 'already_applied' | 'stale_or_mismatch'> => {
+      try {
+        while (this.inFlight) {
+          await this.inFlight.catch(() => false);
+          if (
+            !this.isWriteBindingValid(binding) ||
+            (this.slotGen.get(receipt.slotIndex) ?? 0) !== gen
+          ) {
+            return 'stale_or_mismatch';
+          }
+        }
+        if (
+          !this.isWriteBindingValid(binding) ||
+          (this.slotGen.get(receipt.slotIndex) ?? 0) !== gen
+        ) {
+          return 'stale_or_mismatch';
+        }
+
+        const cur = getCurrentSave();
+        if (!cur || cur.slotIndex !== receipt.slotIndex) return 'stale_or_mismatch';
+
+        // If an in-flight save returned 409 immediately before this WS credit arrived,
+        // strict monotonic version (+1) proves no other write occurred between V and V+1.
+        const activeConflict = this.conflict;
+        if (activeConflict) {
+          if (
+            activeConflict.slotIndex === receipt.slotIndex &&
+            activeConflict.serverVersion === receipt.version &&
+            activeConflict.localBaseVersion === receipt.version - 1 &&
+            activeConflict.serverSave.pearls === receipt.pearls &&
+            activeConflict.serverSave.stamps === receipt.stamps
+          ) {
+            const next: SaveSlot = {
+              ...cur,
+              pearls: cur.pearls + award.pearls,
+              stamps: cur.stamps + award.stamps,
+              updatedAt: new Date().toISOString(),
+            };
+            this.conflict = null;
+            this.versions.set(receipt.slotIndex, receipt.version);
+            this.baselines.delete(receipt.slotIndex);
+            this.seqOf(next);
+            this.dirtySlot = next;
+            this.syncPendingStore(receipt.slotIndex);
+            this.lastError = null;
+            this.status = this.lastSyncedAt ? 'synced' : 'idle';
+            this.needsImmediateFollowUp = true;
+            this.emit();
+            onApplied(next);
+            return 'applied';
+          }
+          return 'stale_or_mismatch';
+        }
+
+        const known = this.versions.get(receipt.slotIndex);
+        if (known === undefined) return 'stale_or_mismatch';
+        if (receipt.version <= known) return 'already_applied';
+        if (receipt.version !== known + 1) return 'stale_or_mismatch';
+
+        const hadDirty = Boolean(
+          this.dirtySlot &&
+          this.dirtySlot.slotIndex === receipt.slotIndex &&
+          !this.isAcked(this.dirtySlot),
+        );
+        const next: SaveSlot = {
+          ...cur,
+          pearls: cur.pearls + award.pearls,
+          stamps: cur.stamps + award.stamps,
+          updatedAt: new Date().toISOString(),
+        };
+        if (!this.adoptServerVersion(receipt.slotIndex, receipt.version, next)) {
+          return 'stale_or_mismatch';
+        }
+        if (hadDirty) {
+          this.needsImmediateFollowUp = true;
+        }
+        onApplied(next);
+        return 'applied';
+      } finally {
+        this.expectedExternalCredits.delete(token);
+        this.pendingExternalCreditCount = Math.max(0, this.pendingExternalCreditCount - 1);
+        if (this.pendingExternalCreditCount === 0 && !this.inFlight) {
+          this.scheduleFollowUp();
+        }
+      }
+    };
+
+    const prevTail = this.externalCreditTail;
+    const runPromise =
+      this.pendingExternalCreditCount === 1 && !this.inFlight
+        ? runWork()
+        : prevTail.catch(() => {}).then(() => runWork());
+    this.externalCreditTail = runPromise.then(
+      () => {},
+      () => {},
+    );
+    return runPromise;
+  }
+
   async flushSave(
     explicitSlot?: SaveSlot | null,
     opts?: { keepalive?: boolean },
@@ -1351,6 +1490,16 @@ export class SaveSyncManager {
               (this.slotGen.get(target.slotIndex) ?? 0) === sentGen
             ) {
               const serverSave = ensureV3State(err.conflict.save);
+              if (
+                err.conflict.error === 'VERSION_CONFLICT' &&
+                expectedVersion !== undefined &&
+                expectedVersion > 0 &&
+                err.conflict.serverVersion === expectedVersion + 1 &&
+                this.hasExpectedExternalCredit(target.slotIndex, err.conflict.serverVersion)
+              ) {
+                // Defer to the queued applyExternalSlotCredit reconciliation without flashing a false 409 conflict
+                return false;
+              }
               if (this.isSelfAuthoredConflict(target.slotIndex, expectedVersion, err.conflict)) {
                 this.versions.set(target.slotIndex, err.conflict.serverVersion);
                 this.baselines.delete(target.slotIndex);
@@ -1401,12 +1550,16 @@ export class SaveSyncManager {
       return ok;
     }
 
-    if (this.inFlight) {
-      // 等在途的请求结束，再看自己这份有没有被（更新的一份）带上去；没有就把最新的一份传上去
+    if (this.inFlight || this.pendingExternalCreditCount > 0) {
+      // 等在途的请求与服务端入账对账结束，再看自己这份有没有被（更新的一份）带上去；没有就把最新的一份传上去
       const binding = this.captureWriteBinding();
       const generation = this.slotGen.get(target.slotIndex);
-      while (this.inFlight) {
-        await this.inFlight.catch(() => false);
+      while (this.inFlight || this.pendingExternalCreditCount > 0) {
+        if (this.inFlight) {
+          await this.inFlight.catch(() => false);
+        } else {
+          await this.externalCreditTail.catch(() => {});
+        }
         if (!this.isWriteBindingValid(binding) || generation !== this.slotGen.get(target.slotIndex)) return false;
       }
       if (!this.enabled || this.frozen || this.conflict) return false;
@@ -1460,6 +1613,16 @@ export class SaveSyncManager {
               return false;
             }
             const serverSave = ensureV3State(err.conflict.save);
+            if (
+              err.conflict.error === 'VERSION_CONFLICT' &&
+              expectedVersion !== undefined &&
+              expectedVersion > 0 &&
+              err.conflict.serverVersion === expectedVersion + 1 &&
+              this.hasExpectedExternalCredit(target.slotIndex, err.conflict.serverVersion)
+            ) {
+              // Defer to the queued applyExternalSlotCredit reconciliation without flashing a false 409 conflict
+              return false;
+            }
             // 仅当服务端返回的 (serverWriteId, serverWriteHash/serverHash) 与本标签页发出的写入完全匹配，
             // 且冲突类型为 VERSION_CONFLICT（绝非 BASE_HASH_MISMATCH / IDEMPOTENCY_CONFLICT / 建角）时才认领重试一次。
             if (
@@ -1803,14 +1966,14 @@ export class SaveSyncManager {
       this.dirtySlot = latest;
     }
     this.syncPendingStore(latest.slotIndex);
-    if (this.inFlight) {
-      if (this.inFlightKeepalive) {
+    if (this.inFlight || this.pendingExternalCreditCount > 0) {
+      if (this.inFlightKeepalive && this.pendingExternalCreditCount === 0) {
         return this.inFlightTarget === latest;
       }
-      // 一笔非 keepalive 的前台请求仍在途：同快照且二进制帧 <= 48 KiB 时以同 writeId 补发幂等 keepalive 备份；
+      // 一笔非 keepalive 的前台请求或服务端入账对账仍在途：同快照且二进制帧 <= 48 KiB 时以同 writeId 补发幂等 keepalive 备份；
       // 否则返回 false 触发 beforeunload 提示并让前台结束后立即续传。
       this.needsImmediateFollowUp = true;
-      if (this.inFlightTarget === latest) {
+      if (this.inFlight && this.pendingExternalCreditCount === 0 && this.inFlightTarget === latest) {
         return this.tryDispatchIdempotentKeepaliveBackup(latest);
       }
       return false;
