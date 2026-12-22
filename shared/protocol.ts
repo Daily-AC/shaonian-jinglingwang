@@ -193,13 +193,14 @@ export interface ApiErrorResponse {
 
 // ==================== Feedback & Telemetry REST DTOs ====================
 
-export type FeedbackCategory = 'ui' | 'bug' | 'suggestion' | 'praise';
+export type FeedbackCategory = 'ui' | 'bug' | 'suggestion' | 'praise' | 'archaeology';
 
 export const VALID_FEEDBACK_CATEGORIES: ReadonlySet<FeedbackCategory> = new Set<FeedbackCategory>([
   'ui',
   'bug',
   'suggestion',
   'praise',
+  'archaeology',
 ]);
 
 export interface FeedbackAttachmentInput {

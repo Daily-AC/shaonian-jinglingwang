@@ -18,6 +18,22 @@ export interface FeedbackDraftSnapshot {
   category: FeedbackCategory;
   message: string;
   images: AttachedImage[];
+  contactAccount?: string;
+}
+
+export function parseArchaeologyAccount(raw: string): { quwanId: string | null; nickname: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { quwanId: null, nickname: null };
+  const idMatch = /(?:^|[^\d])(\d{6,10})(?:$|[^\d])/.exec(trimmed);
+  const quwanId = idMatch?.[1] ?? null;
+  let rest = quwanId ? trimmed.replace(quwanId, ' ') : trimmed;
+  rest = rest
+    .replace(/趣丸号|通行证|账号|昵称/g, ' ')
+    .replace(/[()（）【】[\]：:·/|,，]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const nickname = rest.length > 0 ? rest.slice(0, 24) : null;
+  return { quwanId, nickname };
 }
 
 const MAX_IMAGE_EDGE_PX = 1280;
@@ -157,7 +173,14 @@ const CATEGORY_OPTIONS: readonly CategoryOption[] = [
   { id: 'bug', label: '遇到问题' },
   { id: 'suggestion', label: '玩法建议' },
   { id: 'praise', label: '夸夸岛主' },
+  { id: 'archaeology', label: '考古素材投稿' },
 ];
+
+const ARCHAEOLOGY_SCOPE_NOTE =
+  '仅收原版《少年精灵王》考据资料（原版截图、立绘、技能表、地图/贴吧考据链接等），暂不收原创魔改精灵。';
+const ARCHAEOLOGY_PLACEHOLDER =
+  '例如：原版精灵/馆主名称（如木目子、邦加拉帝）+ 截图说明或贴吧/资料来源链接…';
+const DEFAULT_PLACEHOLDER = '写下你遇到的问题，或最想玩的新内容…';
 
 const SOFT_CHAR_LIMIT = 500;
 const MAX_CHAR_LIMIT = 1000;
@@ -176,8 +199,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [category, setCategory] = useState<FeedbackCategory>(() => savedFeedbackDraft?.category ?? 'suggestion');
   const [message, setMessage] = useState<string>(() => savedFeedbackDraft?.message ?? '');
   const [images, setImages] = useState<AttachedImage[]>(() => savedFeedbackDraft?.images ?? []);
+  const [contactAccount, setContactAccount] = useState<string>(() => savedFeedbackDraft?.contactAccount ?? '');
   const [restoredDraft] = useState<boolean>(() =>
-    Boolean(savedFeedbackDraft && (savedFeedbackDraft.message.trim() || savedFeedbackDraft.images.length > 0)),
+    Boolean(
+      savedFeedbackDraft &&
+        (savedFeedbackDraft.message.trim() ||
+          savedFeedbackDraft.images.length > 0 ||
+          savedFeedbackDraft.contactAccount?.trim()),
+    ),
   );
   const [processingImg, setProcessingImg] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -195,12 +224,12 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   // Keep draft snapshot synced while editing; cleared immediately on submit or explicit discard (FB-1)
   useEffect(() => {
     if (submitted) return;
-    if (message.trim().length > 0 || images.length > 0) {
-      draft.current = { category, message, images };
+    if (message.trim().length > 0 || images.length > 0 || contactAccount.trim().length > 0) {
+      draft.current = { category, message, images, contactAccount };
     } else {
       draft.current = null;
     }
-  }, [category, message, images, submitted, draft]);
+  }, [category, message, images, contactAccount, submitted, draft]);
 
   // Live 429 rate-limit countdown (FB-8)
   useEffect(() => {
@@ -214,7 +243,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const trimmedLength = message.trim().length;
   const charCount = message.length;
   const displayLimit = charCount > SOFT_CHAR_LIMIT ? MAX_CHAR_LIMIT : SOFT_CHAR_LIMIT;
-  const hasDraft = !submitted && (trimmedLength > 0 || images.length > 0);
+  const isArchaeology = category === 'archaeology';
+  const hasDraft = !submitted && (trimmedLength > 0 || images.length > 0 || contactAccount.trim().length > 0);
   const canSubmit =
     !submitting && !processingImg && cooldownSec <= 0 && (trimmedLength >= 2 || images.length > 0);
 
@@ -379,16 +409,20 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     setNotice(null);
 
     const screenSize = typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : undefined;
+    const guestAccount = !quwanId && isArchaeology ? parseArchaeologyAccount(contactAccount) : null;
+    const effectiveQuwanId = quwanId ?? guestAccount?.quwanId ?? null;
+    const effectiveNickname = nickname ?? guestAccount?.nickname ?? null;
+    const fallbackImageMessage = isArchaeology ? '（附图考古投稿）' : '（附图反馈）';
 
     try {
       await submitFeedbackApi({
         category,
-        message: trimmed || '（附图反馈）',
+        message: trimmed || fallbackImageMessage,
         mapId: currentMapId ?? null,
         tutorialStep: typeof tutorialStep === 'number' ? tutorialStep : null,
         viewport: screenSize ?? null,
-        nickname: nickname ?? null,
-        quwanId: quwanId ?? null,
+        nickname: effectiveNickname,
+        quwanId: effectiveQuwanId,
         recentErrors: getRecentClientErrors(),
         images: images.map((im) => ({ dataUrl: im.dataUrl, name: im.name })),
       });
@@ -422,6 +456,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     draft.current = null;
     setMessage('');
     setImages([]);
+    setContactAccount('');
     imagesRef.current = [];
     setNotice(null);
   };
@@ -453,6 +488,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         ) : (
           <form
             className="isle-stack isle-postcard"
+            data-category={category}
             aria-busy={submitting}
             onPaste={handlePasteImages}
             onDragEnter={handleDragEnter}
@@ -483,6 +519,41 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   {nickname || quwanId} {mapName}
                 </small>
               </div>
+              {isArchaeology && (
+                <div className="isle-arch-guide" data-archaeology-guide="true">
+                  <p className="isle-arch-rule">{ARCHAEOLOGY_SCOPE_NOTE}</p>
+                  {quwanId ? (
+                    <p className="isle-arch-account" data-account-state="signed-in">
+                      发奖账号已自动带入：
+                      <strong>{nickname ? `${nickname}（趣丸号 ${quwanId}）` : `趣丸号 ${quwanId}`}</strong>
+                      ，方便核对发放考据奖励。
+                    </p>
+                  ) : (
+                    <label className="isle-arch-account-field" data-account-state="guest">
+                      <span>发奖账号（选填）</span>
+                      <input
+                        type="text"
+                        className="isle-field"
+                        value={contactAccount}
+                        maxLength={40}
+                        disabled={submitting}
+                        aria-label="发奖趣丸号或昵称"
+                        placeholder="未登录可填趣丸号或昵称，方便发放考据奖励（留空也可投递）"
+                        onChange={(e) => {
+                          setContactAccount(e.target.value);
+                          if (notice) setNotice(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape' || e.key === 'Tab') {
+                            return;
+                          }
+                          e.stopPropagation();
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
               <div className="isle-writing">
                 <img
                   src={assetUrl('./assets/v2/overworld/mini_feedback.png')}
@@ -494,7 +565,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   value={message}
                   maxLength={MAX_CHAR_LIMIT}
                   disabled={submitting}
-                  placeholder="写下你遇到的问题，或最想玩的新内容…"
+                  placeholder={isArchaeology ? ARCHAEOLOGY_PLACEHOLDER : DEFAULT_PLACEHOLDER}
                   aria-label="信件内容"
                   onChange={(e) => {
                     setMessage(e.target.value);

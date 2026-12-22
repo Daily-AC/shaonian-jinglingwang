@@ -967,11 +967,18 @@ function buildFeedbackSnippet(raw: string, maxChars = 60): string {
   return `${chars.slice(0, maxChars).join('')}…`;
 }
 
-function buildFeedbackThanksBody(message: string, note: string | null): string {
+function buildFeedbackThanksBody(
+  message: string,
+  note: string | null,
+  category?: FeedbackCategory,
+): string {
   const snippet = buildFeedbackSnippet(message);
   const noteSentence = note
     ? `我们的处理说明：${note}。`
     : '我们已认真核实并完成处理！';
+  if (category === 'archaeology') {
+    return `亲爱的训练师，感谢你通过「意见信箱 · 考古素材投稿」分享的考据资料：「${snippet}」。${noteSentence}为了感谢你帮助趣丸岛还原珍贵回忆，冒险协会特别奉上一点小小谢礼，祝你冒险愉快！`;
+  }
   return `亲爱的训练师，感谢你此前通过「意见信箱」反馈：「${snippet}」。${noteSentence}为了感谢你帮助趣丸岛变得更好，冒险协会特别奉上一点小小谢礼，祝你冒险愉快！`;
 }
 
@@ -1349,7 +1356,7 @@ export class AppDatabase {
         user_id INTEGER,
         quwan_id TEXT,
         nickname TEXT,
-        category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise')),
+        category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise', 'archaeology')),
         message TEXT NOT NULL,
         map_id TEXT,
         tutorial_step INTEGER,
@@ -1454,6 +1461,97 @@ export class AppDatabase {
     }
     if (!fbCols.some((c) => c.name === 'resolution_note')) {
       this.db.exec('ALTER TABLE feedback_items ADD COLUMN resolution_note TEXT');
+    }
+
+    // Idempotent online migration: widen feedback_items.category CHECK to allow 'archaeology'
+    const fbSchemaRow = this.db
+      .prepare("SELECT sql FROM main.sqlite_master WHERE type = 'table' AND name = 'feedback_items'")
+      .get() as { sql?: string } | undefined;
+    const fbSchemaSql = fbSchemaRow?.sql ?? '';
+    if (fbSchemaSql && /CHECK\s*\(/i.test(fbSchemaSql) && !fbSchemaSql.includes("'archaeology'")) {
+      const fkRow = this.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys?: number } | undefined;
+      const restoreForeignKeys = Number(fkRow?.foreign_keys ?? 1) !== 0;
+      if (restoreForeignKeys) {
+        this.db.exec('PRAGMA foreign_keys = OFF');
+      }
+      try {
+        this.db.exec('BEGIN IMMEDIATE');
+        try {
+          let prevSeq = 0;
+          const hasSeqTable = this.db
+            .prepare("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'")
+            .get();
+          if (hasSeqTable) {
+            const seqRow = this.db
+              .prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'")
+              .get() as { seq?: number } | undefined;
+            prevSeq = Number(seqRow?.seq ?? 0);
+          }
+          this.db.exec(`
+            DROP TABLE IF EXISTS main.feedback_items_migrated;
+            CREATE TABLE main.feedback_items_migrated (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              created_at TEXT NOT NULL,
+              user_id INTEGER,
+              quwan_id TEXT,
+              nickname TEXT,
+              category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise', 'archaeology')),
+              message TEXT NOT NULL,
+              map_id TEXT,
+              tutorial_step INTEGER,
+              viewport TEXT,
+              user_agent TEXT,
+              recent_errors TEXT,
+              attachments_json TEXT NOT NULL DEFAULT '[]',
+              status TEXT NOT NULL DEFAULT 'open',
+              closed_at TEXT,
+              resolution_note TEXT
+            );
+            INSERT INTO main.feedback_items_migrated (
+              id, created_at, user_id, quwan_id, nickname, category, message,
+              map_id, tutorial_step, viewport, user_agent, recent_errors,
+              attachments_json, status, closed_at, resolution_note
+            )
+            SELECT
+              id, COALESCE(created_at, ''), user_id, quwan_id, nickname, category, message,
+              map_id, tutorial_step, viewport, user_agent, recent_errors,
+              COALESCE(attachments_json, '[]'), COALESCE(status, 'open'), closed_at, resolution_note
+            FROM main.feedback_items;
+            DROP TABLE main.feedback_items;
+            ALTER TABLE main.feedback_items_migrated RENAME TO feedback_items;
+            CREATE INDEX IF NOT EXISTS main.idx_feedback_created_at ON feedback_items(created_at DESC);
+            CREATE INDEX IF NOT EXISTS main.idx_feedback_status ON feedback_items(status, created_at DESC);
+          `);
+          if (prevSeq > 0) {
+            const seqAfter = this.db
+              .prepare("SELECT seq FROM main.sqlite_sequence WHERE name = 'feedback_items'")
+              .get() as { seq?: number } | undefined;
+            if (!seqAfter) {
+              this.db.prepare("INSERT INTO main.sqlite_sequence (name, seq) VALUES ('feedback_items', ?)").run(prevSeq);
+            } else if (Number(seqAfter.seq ?? 0) < prevSeq) {
+              this.db.prepare("UPDATE main.sqlite_sequence SET seq = ? WHERE name = 'feedback_items'").run(prevSeq);
+            }
+          }
+          const fkViolations = this.db.prepare('PRAGMA main.foreign_key_check').all();
+          if (fkViolations.length > 0) {
+            throw new Error(
+              `feedback_items migration foreign_key_check failed: ${JSON.stringify(fkViolations.slice(0, 5))}`,
+            );
+          }
+          this.db.exec('COMMIT');
+        } catch (err) {
+          try {
+            this.db.exec('ROLLBACK');
+          } catch {
+            // ignore rollback error if transaction already aborted
+          }
+          throw err;
+        }
+      } finally {
+        if (restoreForeignKeys) {
+          this.db.exec('PRAGMA foreign_keys = ON');
+        }
+      }
     }
 
     // Idempotent online migration for single-active-session tracking
@@ -3624,7 +3722,7 @@ export class AppDatabase {
           : null;
 
       if (status === 'closed' && sendThankYouMail && (existing.userId !== null || cleanQuwanId !== null)) {
-        const body = buildFeedbackThanksBody(existing.message, nextNote);
+        const body = buildFeedbackThanksBody(existing.message, nextNote, existing.category);
         const mailInfo = this.db
           .prepare(
             `

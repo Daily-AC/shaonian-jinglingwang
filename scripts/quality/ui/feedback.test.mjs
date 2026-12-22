@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, all, click, clock, key, mount, one, unmount } from '../dom.mjs';
 import { choose, text } from '../menus/kit.mjs';
-import { FeedbackModal } from '../../../src/components/FeedbackModal.tsx';
+import { FeedbackModal, parseArchaeologyAccount } from '../../../src/components/FeedbackModal.tsx';
 import { audio } from '../../../src/engine/audio.ts';
 
 const note = () => one('textarea[aria-label="信件内容"]');
@@ -96,7 +96,7 @@ test('drafts survive closing, categories and whitespace are preserved until a co
   assert.equal(note().maxLength, 1000);
   assert.equal(send().disabled, true);
   assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '玩法建议');
-  assert.deepEqual(all('.v2-kit-tabs button').map(r => r.textContent.trim()), ['画面遮挡', '遇到问题', '玩法建议', '夸夸岛主']);
+  assert.deepEqual(all('.v2-kit-tabs button').map(r => r.textContent.trim()), ['画面遮挡', '遇到问题', '玩法建议', '夸夸岛主', '考古素材投稿']);
   type(' 字 ');
   assert.equal(send().disabled, true);
   dispatch('submit');
@@ -273,4 +273,79 @@ test('draft attachment, message and topic are never transferred to a second owne
   assert.equal(send().disabled, true);
   assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '玩法建议');
   assert.equal(ui.requests.length, 0);
+});
+
+test('archaeology category shows original-edition guidance, auto-filled signed-in reward account, and preserves links/images', async t => {
+  const info = { nickname: '十里', quwanId: '70000083', currentMapId: 'home', mapName: '小屋', tutorialStep: 6 };
+  const ui = composer(t, info);
+  images(t);
+  assert.equal(document.querySelector('[data-archaeology-guide]'), null);
+
+  choose('考古素材投稿');
+  assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '考古素材投稿');
+  const guide = one('[data-archaeology-guide="true"]');
+  assert.ok(guide.textContent.includes('仅收原版《少年精灵王》考据资料'));
+  assert.ok(guide.textContent.includes('暂不收原创魔改精灵'));
+  assert.ok(guide.textContent.includes('发奖账号已自动带入'));
+  assert.ok(guide.textContent.includes('十里'));
+  assert.ok(guide.textContent.includes('70000083'));
+  assert.ok(note().placeholder.includes('贴吧'));
+
+  type('木目子原版技能表 https://tieba.baidu.com/p/12345');
+  paste(picture('mumu.png'));
+  await flush();
+  assert.equal(screenshots().length, 1);
+
+  click(send());
+  await flush();
+  assert.equal(ui.requests.length, 1);
+  const sent = ui.requests[0];
+  assert.equal(sent.category, 'archaeology');
+  assert.equal(sent.message, '木目子原版技能表 https://tieba.baidu.com/p/12345');
+  assert.equal(sent.quwanId, '70000083');
+  assert.equal(sent.nickname, '十里');
+  assert.equal(sent.images.length, 1);
+});
+
+test('guest archaeology submissions do not block when optional reward account is left blank', async t => {
+  assert.deepEqual(parseArchaeologyAccount(''), { quwanId: null, nickname: null });
+  assert.deepEqual(parseArchaeologyAccount('70001234'), { quwanId: '70001234', nickname: null });
+  assert.deepEqual(parseArchaeologyAccount('老零（70001234）'), { quwanId: '70001234', nickname: '老零' });
+  assert.deepEqual(parseArchaeologyAccount('趣丸号: 70001234 / 小奇点'), { quwanId: '70001234', nickname: '小奇点' });
+  assert.deepEqual(parseArchaeologyAccount('奇点'), { quwanId: null, nickname: '奇点' });
+
+  const uiEmpty = composer(t, { currentMapId: 'login', mapName: '账号登录 / 选择角色' });
+  choose('考古素材投稿');
+  const accountInput = one('input[aria-label="发奖趣丸号或昵称"]');
+  assert.equal(accountInput.value, '');
+  type('原版邦加拉帝立绘来源 https://tieba.baidu.com/p/8888');
+  click(send());
+  await flush();
+  assert.equal(uiEmpty.requests.length, 1);
+  assert.equal(uiEmpty.requests[0].category, 'archaeology');
+  assert.equal(uiEmpty.requests[0].quwanId, null);
+  assert.equal(uiEmpty.requests[0].nickname, null);
+});
+
+test('guest archaeology optional reward account preserves draft and submits parsed quwanId and nickname', async t => {
+  const sharedDraft = { current: null };
+  const uiFilled = composer(t, { draft: sharedDraft, currentMapId: 'login', mapName: '账号登录 / 选择角色' });
+  choose('考古素材投稿');
+  const field = one('input[aria-label="发奖趣丸号或昵称"]');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '老零 70009999');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  type('极英团凯原版截图说明');
+  choose('先存草稿');
+  unmount();
+  uiFilled.open();
+  assert.equal(one('input[aria-label="发奖趣丸号或昵称"]').value, '老零 70009999');
+  assert.equal(note().value, '极英团凯原版截图说明');
+  click(send());
+  await flush();
+  assert.equal(uiFilled.requests.length, 1);
+  assert.equal(uiFilled.requests[0].category, 'archaeology');
+  assert.equal(uiFilled.requests[0].quwanId, '70009999');
+  assert.equal(uiFilled.requests[0].nickname, '老零');
 });
