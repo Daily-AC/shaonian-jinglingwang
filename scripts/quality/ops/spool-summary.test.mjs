@@ -388,16 +388,24 @@ process.stdout.write(JSON.stringify({ meta: { filesRead: 0 }, pulse: {}, errors:
     assert.equal(fs.existsSync(captureFile), true);
 
     const captured = JSON.parse(fs.readFileSync(captureFile, 'utf8'));
-    assert.deepEqual(captured.argv, [
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'ConnectTimeout=10',
-      '--',
-      'prod.example',
-      'bash',
-      '-s',
-    ]);
+    assert.equal(captured.argv[0], '-o');
+    assert.equal(captured.argv[1], 'BatchMode=yes');
+    assert.equal(captured.argv[2], '-o');
+    assert.equal(captured.argv[3], 'ConnectTimeout=10');
+    assert.equal(captured.argv[4], '-o');
+    assert.equal(captured.argv[5], 'ServerAliveInterval=10');
+    assert.equal(captured.argv[6], '-o');
+    assert.equal(captured.argv[7], 'ServerAliveCountMax=2');
+    assert.equal(captured.argv[8], '-o');
+    assert.equal(captured.argv[9], 'ControlMaster=auto');
+    assert.equal(captured.argv[10], '-o');
+    assert.match(captured.argv[11], /^ControlPath=.+r0\.sock$/);
+    assert.equal(captured.argv[12], '-o');
+    assert.equal(captured.argv[13], 'ControlPersist=30');
+    assert.deepEqual(captured.argv.slice(14), ['--', 'prod.example', 'bash', '-s']);
+    // Temporary ControlMaster directory must be cleaned up after summarize-spool exits.
+    const controlPath = captured.argv[11].slice('ControlPath='.length);
+    assert.equal(fs.existsSync(path.dirname(controlPath)), false);
     assert.ok(captured.stdin.includes("<<'__SNJLW_REMOTE_DIR_B64__'"));
     assert.ok(captured.stdin.includes("<<'__SNJLW_CONTAINER_B64__'"));
     assert.ok(captured.stdin.includes("<<'__SNJLW_SPOOL_B64__'"));

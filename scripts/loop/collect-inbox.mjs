@@ -38,6 +38,12 @@ import {
   validateRemotePath,
   validateSshHost,
 } from './summarize-spool.mjs';
+import {
+  computeBackoffDelayMs,
+  createSshSession,
+  isTransientSshError,
+  sleepSyncMs,
+} from './ssh-resilience.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -88,6 +94,9 @@ const opts = {
   remoteSpoolDir: process.env.SNJLW_REMOTE_SPOOL_DIR || localCfg.remoteSpoolDir || '',
   containerSpoolDir: process.env.SNJLW_CONTAINER_SPOOL_DIR || localCfg.containerSpoolDir || '',
   containerOverride: process.env.SNJLW_CONTAINER || localCfg.container || '',
+  sshFallbackHost: undefined,
+  sshProxyJump: undefined,
+  sshMaxRetries: undefined,
   cursorPath: path.resolve(commonRoot, process.env.LOOP_CURSOR_PATH || localCfg.cursorPath || '.shots/loop-cursor.json'),
   imageDir: path.resolve(commonRoot, localCfg.imageDir || '.shots/player_feedback_imgs'),
   botUserIds: new Set(
@@ -160,6 +169,12 @@ for (let i = 0; i < argv.length; i++) {
     opts.cursorPath = path.resolve(argv[++i] || '');
   } else if (a === '--out') {
     opts.outFile = path.resolve(argv[++i] || '');
+  } else if (a === '--ssh-fallback-host') {
+    opts.sshFallbackHost = String(argv[++i] || '');
+  } else if (a === '--ssh-proxy-jump') {
+    opts.sshProxyJump = String(argv[++i] || '');
+  } else if (a === '--ssh-retries') {
+    opts.sshMaxRetries = Number(argv[++i]);
   } else {
     console.error(`Unknown option: ${a} (try --help)`);
     process.exit(1);
@@ -357,6 +372,20 @@ db.close();
 console.log(JSON.stringify({ maxFeedbackId, maxErrorId, pulse, feedback, errors }));
 `;
 
+let dbSshSession = null;
+
+function getDbSshSession() {
+  if (dbSshSession) return dbSshSession;
+  dbSshSession = createSshSession({
+    host: opts.dbSshHost,
+    sshFallbackHost: opts.sshFallbackHost,
+    sshProxyJump: opts.sshProxyJump,
+    maxRetries: opts.sshMaxRetries,
+    localCfg,
+  });
+  return dbSshSession;
+}
+
 function fetchDbSnapshot() {
   if (opts.dbPath) {
     if (!fs.existsSync(opts.dbPath)) {
@@ -379,7 +408,7 @@ function fetchDbSnapshot() {
     return JSON.parse(stdout);
   }
 
-  const sshHost = validateSshHost(opts.dbSshHost);
+  validateSshHost(opts.dbSshHost);
   const remoteHostDb = validateRemotePath(opts.remoteHostDb, 'remoteHostDb');
   const containerDb = validateRemotePath(opts.containerDb, 'containerDb');
   const containerOverride = validateContainerName(opts.containerOverride || '__AUTO__');
@@ -440,20 +469,13 @@ if [[ ! "$CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
 fi
 docker exec -i "$CONTAINER" node --no-warnings - "$CONTAINER_DB" "${daysNum}" "${fbLimitNum}" "${errLimitNum}" "${openOnlyFlag}" <<<"$JS_CODE"
 `;
-  const stdout = execFileSync(
-    'ssh',
-    [
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'ConnectTimeout=10',
-      '--',
-      sshHost,
-      'bash',
-      '-s',
-    ],
-    { input: remoteScript, encoding: 'utf8', timeout: 25000, maxBuffer: 8 * 1024 * 1024 },
-  );
+  const session = getDbSshSession();
+  const { stdout } = session.exec(['bash', '-s'], {
+    input: remoteScript,
+    encoding: 'utf8',
+    timeout: 25000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
   return JSON.parse(stdout);
 }
 
@@ -461,7 +483,7 @@ function syncFeedbackImages() {
   if (opts.dbPath) {
     return { synced: false, note: 'local DB mode (skipped remote rsync)' };
   }
-  const sshHost = validateSshHost(opts.dbSshHost);
+  validateSshHost(opts.dbSshHost);
   const remoteHostDb = validateRemotePath(opts.remoteHostDb, 'remoteHostDb');
   const remoteUploads = validateRemotePath(
     `${path.posix.dirname(remoteHostDb)}/feedback_uploads`,
@@ -475,20 +497,42 @@ REMOTE_UPLOADS="$(base64 -d <<'__SNJLW_UPLOADS_B64__'
 ${uploadsB64}
 __SNJLW_UPLOADS_B64__
 )"
-test -d "$REMOTE_UPLOADS"
+if [[ -d "$REMOTE_UPLOADS" ]]; then
+  echo "EXISTS"
+else
+  echo "MISSING"
+fi
 `;
-  try {
-    execFileSync(
-      'ssh',
-      ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', sshHost, 'bash', '-s'],
-      { input: checkScript, timeout: 12000 },
-    );
-  } catch {
+  const session = getDbSshSession();
+  const { stdout: checkOut } = session.exec(['bash', '-s'], {
+    input: checkScript,
+    encoding: 'utf8',
+    timeout: 12000,
+  });
+  if (checkOut.trim() !== 'EXISTS') {
     return { synced: false, note: 'no remote feedback_uploads directory yet' };
   }
-  execFileSync('rsync', ['-a', '--', `${sshHost}:${remoteUploads}/`, `${opts.imageDir}/`], {
-    timeout: 45000,
-  });
+  const { host, rsh } = session.buildRsyncTransport();
+  const maxAttempts = 1 + session.config.maxRetries;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      execFileSync('rsync', ['-a', '-e', rsh, '--', `${host}:${remoteUploads}/`, `${opts.imageDir}/`], {
+        timeout: 45000,
+      });
+      break;
+    } catch (err) {
+      if (!isTransientSshError(err) || attempt >= maxAttempts) {
+        throw err;
+      }
+      sleepSyncMs(
+        computeBackoffDelayMs(attempt, {
+          backoffMs: session.config.backoffMs,
+          backoffMaxMs: session.config.backoffMaxMs,
+          jitterMs: session.config.jitterMs,
+        }),
+      );
+    }
+  }
   const count = fs.readdirSync(opts.imageDir).filter((f) => !f.startsWith('.')).length;
   return { synced: true, dir: opts.imageDir, totalFiles: count };
 }
@@ -547,74 +591,88 @@ let feedbackNew = [];
 let sqliteErrorsNew = [];
 let imageSync = null;
 
-if (!opts.skipDb) {
-  try {
-    const snap = fetchDbSnapshot();
-    dbOk = true;
-    sqlitePulse = snap.pulse;
-    if (snap.maxFeedbackId > nextCursor.lastFeedbackId) {
-      nextCursor.lastFeedbackId = snap.maxFeedbackId;
-    }
-    if (snap.maxErrorId > nextCursor.lastErrorId) {
-      nextCursor.lastErrorId = snap.maxErrorId;
-    }
-    feedbackNew = opts.all
-      ? snap.feedback
-      : snap.feedback.filter((r) => r.id > prevCursor.lastFeedbackId);
-    if (opts.openOnly) {
-      feedbackNew = feedbackNew.filter((r) => r.status === 'open');
-    }
-    sqliteErrorsNew = opts.all
-      ? snap.errors
-      : snap.errors.filter((r) => r.id > prevCursor.lastErrorId);
-
-    if (opts.pullImages) {
-      const hasAnyNewAttach = feedbackNew.some((r) => r.attachments.length > 0);
-      if (hasAnyNewAttach || opts.all) {
-        try {
-          imageSync = syncFeedbackImages();
-        } catch (err) {
-          sourceErrors.push({ source: 'feedback_images', message: String(err.message || err).trim() });
-        }
-      } else {
-        imageSync = { synced: false, note: 'no new screenshot attachments' };
-      }
-    }
-  } catch (err) {
-    sourceErrors.push({ source: 'sqlite_db', message: String(err.message || err).trim() });
-  }
-}
-
 let spoolOk = false;
 let spoolSummary = null;
 const shouldCollectSpool =
   !opts.skipSpool && (Boolean(opts.spoolDir) || (!opts.dbPath && Boolean(opts.dbSshHost)));
 let spoolAttempted = false;
 let spoolFallbackReason = '';
+let sshStats = null;
 
-if (opts.skipSpool) {
-  spoolFallbackReason = 'skipped via --skip-spool';
-} else if (!shouldCollectSpool) {
-  spoolFallbackReason = 'local DB mode without --spool-dir';
-} else {
-  spoolAttempted = true;
-  try {
-    spoolSummary = collectSpoolSummary({
-      spoolDir: opts.spoolDir || '',
-      dbSshHost: opts.dbSshHost,
-      remoteHostDb: opts.remoteHostDb,
-      containerDb: opts.containerDb,
-      remoteSpoolDir: opts.remoteSpoolDir,
-      containerSpoolDir: opts.containerSpoolDir,
-      containerOverride: opts.containerOverride,
-      hours: opts.hours,
-      days: opts.days,
-      errorLimit: opts.errorLimit,
-    });
-    spoolOk = true;
-  } catch (err) {
-    spoolFallbackReason = 'obs-spool collection failed';
-    sourceErrors.push({ source: 'obs_spool', message: String(err.message || err).trim() });
+try {
+  if (!opts.skipDb) {
+    try {
+      const snap = fetchDbSnapshot();
+      dbOk = true;
+      sqlitePulse = snap.pulse;
+      if (snap.maxFeedbackId > nextCursor.lastFeedbackId) {
+        nextCursor.lastFeedbackId = snap.maxFeedbackId;
+      }
+      if (snap.maxErrorId > nextCursor.lastErrorId) {
+        nextCursor.lastErrorId = snap.maxErrorId;
+      }
+      feedbackNew = opts.all
+        ? snap.feedback
+        : snap.feedback.filter((r) => r.id > prevCursor.lastFeedbackId);
+      if (opts.openOnly) {
+        feedbackNew = feedbackNew.filter((r) => r.status === 'open');
+      }
+      sqliteErrorsNew = opts.all
+        ? snap.errors
+        : snap.errors.filter((r) => r.id > prevCursor.lastErrorId);
+
+      if (opts.pullImages) {
+        const hasAnyNewAttach = feedbackNew.some((r) => r.attachments.length > 0);
+        if (hasAnyNewAttach || opts.all) {
+          try {
+            imageSync = syncFeedbackImages();
+          } catch (err) {
+            sourceErrors.push({ source: 'feedback_images', message: String(err.message || err).trim() });
+          }
+        } else {
+          imageSync = { synced: false, note: 'no new screenshot attachments' };
+        }
+      }
+    } catch (err) {
+      sourceErrors.push({ source: 'sqlite_db', message: String(err.message || err).trim() });
+    }
+  }
+
+  if (opts.skipSpool) {
+    spoolFallbackReason = 'skipped via --skip-spool';
+  } else if (!shouldCollectSpool) {
+    spoolFallbackReason = 'local DB mode without --spool-dir';
+  } else {
+    spoolAttempted = true;
+    try {
+      const useRemoteSpool = !opts.spoolDir;
+      spoolSummary = collectSpoolSummary({
+        spoolDir: opts.spoolDir || '',
+        dbSshHost: opts.dbSshHost,
+        remoteHostDb: opts.remoteHostDb,
+        containerDb: opts.containerDb,
+        remoteSpoolDir: opts.remoteSpoolDir,
+        containerSpoolDir: opts.containerSpoolDir,
+        containerOverride: opts.containerOverride,
+        sshFallbackHost: opts.sshFallbackHost,
+        sshProxyJump: opts.sshProxyJump,
+        sshMaxRetries: opts.sshMaxRetries,
+        localCfg,
+        ...(useRemoteSpool ? { sshSession: getDbSshSession() } : {}),
+        hours: opts.hours,
+        days: opts.days,
+        errorLimit: opts.errorLimit,
+      });
+      spoolOk = true;
+    } catch (err) {
+      spoolFallbackReason = 'obs-spool collection failed';
+      sourceErrors.push({ source: 'obs_spool', message: String(err.message || err).trim() });
+    }
+  }
+} finally {
+  if (dbSshSession) {
+    sshStats = dbSshSession.getStats();
+    dbSshSession.close();
   }
 }
 
@@ -653,8 +711,9 @@ if (spoolOk && spoolSummary) {
   };
 }
 
+const hasCoreSourceFailure = sourceErrors.some((e) => e.source !== 'feedback_images');
 let cursorCommitted = false;
-if (opts.commitCursor) {
+if (opts.commitCursor && !hasCoreSourceFailure) {
   const payload = {
     lastQqTime: qqOk ? nextCursor.lastQqTime : prevCursor.lastQqTime,
     seenQqMessageIds: qqOk ? nextCursor.seenQqMessageIds : prevCursor.seenQqMessageIds,
@@ -739,6 +798,7 @@ const result = {
   },
   pulse,
   spoolSummary,
+  ssh: sshStats,
   imageSync,
   sourceErrors,
   feedback: feedbackNew,
@@ -781,7 +841,13 @@ function renderMarkdown(r) {
     `- 采集时间（UTC）：\`${r.collectedAt}\` | 模式：\`${r.mode}\` | 遥测数据源：\`${r.telemetrySource}\`${r.spoolFallbackReason ? `（${r.spoolFallbackReason}）` : ''}`,
   );
   lines.push(
-    `- 游标：\`${r.cursorPath}\`（${r.cursorCommitted ? '已推进保存' : '只读未推进；评审落盘后传 --commit-cursor 推进'}）`,
+    `- 游标：\`${r.cursorPath}\`（${
+      r.cursorCommitted
+        ? '已推进保存'
+        : opts.commitCursor && hasCoreSourceFailure
+          ? '冻结未推进（存在采集失败源）'
+          : '只读未推进；评审落盘后传 --commit-cursor 推进'
+    }）`,
   );
   lines.push(
     `  - QQ \`lastQqTime\`：\`${r.prevCursor.lastQqTime ?? 'none'}\`（已见 ${r.prevCursor.seenQqMessageIds.length} 条）→ \`${r.nextCursor.lastQqTime ?? 'none'}\`（已见 ${r.nextCursor.seenQqMessageIds.length} 条）`,
@@ -809,6 +875,14 @@ function renderMarkdown(r) {
         `- 线上脉搏（数据源 \`sqlite_fallback\` · ${r.pulse.fallbackReason} · 近 ${opts.days} 天）：注册角色 **${r.pulse.registeredUsers}** · 独立会话 **${r.pulse.uniqueSessions}** · 总埋点 **${r.pulse.totalEvents}**（24h: **${r.pulse.events24h}**）`,
       );
     }
+  }
+  if (r.ssh) {
+    const routeText = r.ssh.routeLabel || r.ssh.primaryHost;
+    const extra = [];
+    if (r.ssh.usedFallback) extra.push('已切换备选路径');
+    if (r.ssh.totalRetries > 0) extra.push(`重试 ${r.ssh.totalRetries} 次`);
+    if (r.ssh.controlMaster) extra.push(`连接复用 ${r.ssh.reusedCalls}/${r.ssh.calls}`);
+    lines.push(`- SSH 通道：\`${routeText}\`${extra.length ? `（${extra.join(' · ')}）` : ''}`);
   }
   if (r.imageSync) {
     lines.push(
