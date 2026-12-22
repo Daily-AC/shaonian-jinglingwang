@@ -23,6 +23,7 @@ import {
 } from '../data/sprites.ts';
 import { LockKeyhole } from 'lucide-react';
 import { ManorHud } from '../v2/overworld/ManorHud.tsx';
+import { getManorActorMetrics } from '../v2/overworld/manorLayout.ts';
 import { PLAYABLE_GYMS as ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { getDecodedImage, hasDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
@@ -306,20 +307,23 @@ function isGroundPortalHidden(
 
 // Keep the pair clear of each other at the fire and turn the follower back
 // towards the lawn when the player crosses to the kitchen side.
-function manorCompanion(x: number, y: number) {
-  return { x: x + (x < 485 ? 218 : -218), y: y + 7 };
+function manorCompanion(x: number, y: number, upright: boolean) {
+  const { companionOffsetX, companionOffsetY } = getManorActorMetrics(upright);
+  return { x: x + (x < 485 ? companionOffsetX : -companionOffsetX), y: y + companionOffsetY };
 }
 
-function drawManorShadow(ctx: CanvasRenderingContext2D, x: number, y: number) {
+function drawManorShadow(ctx: CanvasRenderingContext2D, x: number, y: number, scale = 1) {
+  const innerR = 12 * scale;
+  const outerR = 98 * scale;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(1, .23);
-  const shade = ctx.createRadialGradient(0, 0, 12, 0, 0, 98);
+  const shade = ctx.createRadialGradient(0, 0, innerR, 0, 0, outerR);
   shade.addColorStop(0, '#361910bc');
   shade.addColorStop(.48, '#42211d97');
   shade.addColorStop(1, '#36181300');
   ctx.fillStyle = shade;
-  ctx.fillRect(-98, -98, 196, 196);
+  ctx.fillRect(-outerR, -outerR, outerR * 2, outerR * 2);
   ctx.restore();
 }
 
@@ -1805,16 +1809,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     // Only adjust a fresh arrival, never a player's saved walking position.
     const courtyard = map.id === 'manor';
+    const uprightArrival = Boolean(propsRef.current.portraitManor);
+    const arrivalMetrics = getManorActorMetrics(uprightArrival);
     const byFire = courtyard && prevMapId && prevMapId !== 'manor'
       && safe.x === map.spawnPoint.x && safe.y === map.spawnPoint.y;
-    st.px = byFire ? 365 : safe.x;
-    st.py = byFire ? 348 : safe.y;
+    st.px = byFire ? arrivalMetrics.arrivalX : safe.x;
+    st.py = byFire ? arrivalMetrics.arrivalY : safe.y;
     if (byFire) {
       st.facing = 'right';
       st.dirY = 'f';
     }
     const party = map.id === 'route11' ? roadParty(map, st) : undefined;
-    const follower = courtyard ? manorCompanion(st.px, st.py) : party?.follower;
+    const follower = courtyard ? manorCompanion(st.px, st.py, uprightArrival) : party?.follower;
     st.fx = follower?.x ?? safe.x - 44;
     st.fy = follower?.y ?? safe.y;
     st.targetX = null;
@@ -2739,8 +2745,10 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       // 4. 跟随精灵弹性阻尼追踪（泡汤时乖乖在木梯平台边守护！）
       const courtyard = p.map.id === 'manor';
+      const upright = Boolean(p.portraitManor && !p.disabled);
+      const manorMetrics = getManorActorMetrics(upright);
       const road = p.map.id === 'route11' ? roadParty(p.map, st) : undefined;
-      const companion = courtyard ? manorCompanion(st.px, st.py) : road?.follower;
+      const companion = courtyard ? manorCompanion(st.px, st.py, upright) : road?.follower;
       const desiredFx = isSoakingActive
         ? HOT_SPRING_FOLLOWER_DECK_POS.x
         : companion?.x ?? st.px + (st.facing === 'right' ? -44 : 44);
@@ -2837,7 +2845,6 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       // ==================== 绘制阶段 (Native 1280x720 logical, DPR >= 2 backing buffer) ====================
-      const upright = p.portraitManor && !p.disabled;
       const project = upright ? courtyardPoint : worldToHd;
       const width = upright ? PORTRAIT_WIDTH : HD_WIDTH;
       const height = upright ? PORTRAIT_HEIGHT : HD_HEIGHT;
@@ -3667,14 +3674,19 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               drawRoyalRainbowHalo(ctx, fHd.x, fHd.y, 35 * s, 13 * s, st.time);
               ctx.restore();
             }
-            if (courtyard) drawManorShadow(ctx, fHd.x + (st.followerFacing === 'left' ? -15 : 15), fHd.y);
+            if (courtyard) drawManorShadow(
+              ctx,
+              fHd.x + (st.followerFacing === 'left' ? -manorMetrics.followerShadowOffsetX : manorMetrics.followerShadowOffsetX),
+              fHd.y,
+              manorMetrics.shadowScale,
+            );
             else {
               drawClassicGreenFootRing(ctx, fHd.x, fHd.y, 28 * s, 10.5 * s);
               drawContactShadow(ctx, fHd.x, fHd.y, 25 * s, 8.8 * s, 0.30);
             }
 
             const { img, filter } = resolveSpriteImage(dispId, leadShiny);
-            const sz = courtyard ? 256 : 104 * s;
+            const sz = courtyard ? manorMetrics.petSize : 104 * s;
             const runHop = (followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0) * s;
             const petK = st.petAnimTimer > 0 ? 1 - st.petAnimTimer / 0.65 : 0;
             const petHop = (st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0) * s;
@@ -3711,7 +3723,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const wadeDropY = (wadeClip ? 18 : 0) * s;
 
             if (courtyard) {
-              drawManorShadow(ctx, pHd.x, pHd.y);
+              drawManorShadow(ctx, pHd.x, pHd.y, manorMetrics.shadowScale);
             } else if (!wadeClip) {
               drawClassicGreenFootRing(ctx, pHd.x, pHd.y, 25 * s, 9.5 * s);
               drawContactShadow(ctx, pHd.x, pHd.y, 21 * s, 7.8 * s, 0.32);
@@ -3746,7 +3758,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 const fb = getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
                 if (fb.status === 'loaded') hImg = fb;
               }
-              const drawH = courtyard ? 256 : 98 * s;
+              const drawH = courtyard ? manorMetrics.heroWalkHeight : 98 * s;
               const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
               const breatheY = st.moving ? 1 : 1 + 0.018 * Math.sin(st.time * 2.8);
               const breatheX = st.moving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
@@ -3762,7 +3774,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             } else {
               const src = resolveHeroCostumeSprite(genderKey, costume);
               const cImg = getCachedImage(src);
-              const drawH = courtyard ? 265 : 104 * s;
+              const drawH = courtyard ? manorMetrics.heroIdleHeight : 104 * s;
               const flipX =
                 genderKey === 'boy'
                   ? st.facing === 'right'
@@ -3813,7 +3825,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               drawSpeechBubble(ctx, pHd.x, pHd.y - 108 * s + wadeDropY, '「爽死了，我想整天待这里！」');
             }
 
-            const headNameY = pHd.y - (courtyard ? 265 : (isDefaultCostume ? 99 : 106) * s) + wadeDropY;
+            const headNameY = pHd.y - (courtyard ? manorMetrics.headNameOffset : (isDefaultCostume ? 99 : 106) * s) + wadeDropY;
             if (!courtyard) drawOutlinedText(
               ctx,
               p.save.playerName,
@@ -3991,8 +4003,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     const insideRing = portal &&
       Math.hypot(x - portal.x, (y - portal.y) / PORTAL_ASPECT) <= portal.radius * PORTAL_INNER_RING;
     const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
+    const manorHitMetrics = getManorActorMetrics(Boolean(p.portraitManor && !p.disabled));
     const petHit = p.map.id === 'manor'
-      ? Math.hypot((x - st.fx) / 59, (y - st.fy + 84) / 87) <= 1
+      ? Math.hypot((x - st.fx) / manorHitMetrics.petHitRx, (y - st.fy + manorHitMetrics.petHitOffsetY) / manorHitMetrics.petHitRy) <= 1
       : Math.hypot(x - st.fx, y - (st.fy - 34)) <= 38;
     if (!insideRing && lead && petHit) {
       return { kind: 'follower' };
@@ -4163,11 +4176,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       st.petAnimTimer = 0.65;
       audio.playSfx('heartPop');
       const heartCount = 4 + Math.floor(Math.random() * 2);
+      const heartOffsetY = p.map.id === 'manor'
+        ? getManorActorMetrics(Boolean(p.portraitManor && !p.disabled)).heartOffsetY
+        : 54;
       for (let i = 0; i < heartCount; i += 1) {
         spawnParticle({
           kind: 'heart',
           x: st.fx + (i - (heartCount - 1) / 2) * 12 + (Math.random() - 0.5) * 6,
-          y: st.fy - (p.map.id === 'manor' ? 160 : 54) - Math.random() * 10,
+          y: st.fy - heartOffsetY - Math.random() * 10,
           vx: (Math.random() - 0.5) * 34,
           vy: -42 - Math.random() * 24,
           life: 0.95 + Math.random() * 0.25,

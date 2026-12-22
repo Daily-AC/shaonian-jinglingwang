@@ -213,6 +213,96 @@
   fill: #fffce5;
   filter: drop-shadow(0 0 4px #ffb700) drop-shadow(0 0 5px #ffec67);
 }
+/* PC / landscape refinement: harmonize the ribbon, gear, free-summon tag,
+   wooden signs and 5-button wooden dock with My Home & Overworld proportions
+   without touching portrait phones ([data-scene="manor"]) or portrait tablets. */
+@media (orientation: landscape) {
+  .courtyard-title {
+    left: 14px;
+    top: 12px;
+    width: 198px;
+    height: 53px;
+    padding-bottom: 7px;
+    font-size: 22px;
+    -webkit-text-stroke-width: 2px;
+    letter-spacing: 1.5px;
+  }
+  .courtyard-sign {
+    padding-top: 11px;
+    padding-left: 2px;
+    font-size: 17px;
+    letter-spacing: 0.8px;
+    -webkit-text-stroke-width: 2.6px;
+  }
+  .courtyard .courtyard-free {
+    width: 118px;
+    padding-right: 36px;
+    height: 34px;
+    font-size: 19px;
+    -webkit-text-stroke-width: 3.6px;
+  }
+  .courtyard-free img {
+    right: 108%;
+    width: 46px;
+  }
+  .courtyard-free svg {
+    scale: 0.78;
+  }
+  .courtyard-dock {
+    left: 377px;
+    top: 626px;
+    width: 526px;
+    height: 86px;
+  }
+  .courtyard-dock button, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) {
+    height: 82px;
+    width: 76px;
+    gap: 4px;
+  }
+  .courtyard-dock button {
+    left: 49px;
+    top: -8px;
+  }
+  .courtyard-dock button:last-child {
+    left: 401px;
+  }
+  .courtyard-dock button img, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) img {
+    height: 54px;
+  }
+  .courtyard-dock button::before, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child)::before {
+    inset: -10px -10px 3px;
+  }
+  .courtyard-dock span, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) [class~="flash-icon-label"] {
+    font-size: 16px;
+    -webkit-text-stroke-width: 3px;
+    text-shadow: 0 2px var(--manor-ink), 0 3px 4px #2b0b0866;
+  }
+  [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) {
+    top: 618px;
+  }
+  [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(2) {
+    left: 514px;
+  }
+  [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(3) {
+    left: 602px;
+  }
+  [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(4) {
+    left: 690px;
+  }
+  [class~="v2-ow-live-manor"] button[aria-label="游戏设置"] {
+    top: 14px;
+    right: 18px;
+    width: 50px;
+    height: 50px;
+    background-size: 46px;
+  }
+  [class~="v2-ow-live-manor"] [class~="hud-sync-warn-btn"] {
+    top: 20px;
+    left: 222px;
+    width: 36px;
+    height: 36px;
+  }
+}
 /* Leave the playable map at its native ratio and use the space beneath
    it for larger touch targets on an upright phone. */
 @media (orientation: portrait) {
