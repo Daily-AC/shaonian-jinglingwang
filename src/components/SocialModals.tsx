@@ -32,6 +32,7 @@ import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { CrownStrip, resolveHeroCostumeSprite } from './FlashChrome.tsx';
 import { V2EmptyState, V2GameButton, V2ModalFrame, V2PaperCard, V2TabsBar } from '../v2/kit/V2SurfaceKit.tsx';
+import { FreePlayCornerBadge } from '../v2/kit/AntiScalpNotice.tsx';
 import '../styles/adventure-panels.css';
 
 // ==================== Shared Helpers ====================
@@ -549,6 +550,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
           </div>
         </>
       )}
+      <FreePlayCornerBadge placement="trainer-card" testId="free-play-badge-trainer-card" />
     </V2ModalFrame>
   );
 };

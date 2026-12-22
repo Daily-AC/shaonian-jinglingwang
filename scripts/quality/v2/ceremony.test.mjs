@@ -79,7 +79,7 @@ test('all twelve forms preview their own artwork, changing family clears the pre
   const p=setup(t);
   mount(StarterSelectV2,p.props);await flush();
   assert.equal(choice(),'huoxintu');assert.ok(copy().includes('火芯兔') || copy().includes('挑选初始伙伴'));
-  expectRender(one('#root'), '0df5010aa27d74c609940bd34b5566d6d1b16ce36b95a2119a2aa322bcc3c916', 'starter-begin');
+  expectRender(one('#root'), '3e14ab6099ff6374c9cc820fb2cad83cfc1e5c80140e4c52c2984681bdc64fe5', 'starter-begin');
   assert.deepEqual(p.calls('stage'),[[{backend:'webgl'}]]);
   for(const [id,family] of Object.entries(families)){
     pick(id);assert.equal(choice(),id);assert.equal(stage(),0);
@@ -90,9 +90,9 @@ test('all twelve forms preview their own artwork, changing family clears the pre
       assert.equal(element('v2-starter-evo-'+i).ariaSelected,'true');
       assert.ok(element('v2-starter-pick-'+id).querySelector('img[src*="'+species+'"]'));
     }
-    if(id==='huoxintu')expectRender(one('#root'), 'e974aad1707a29e7cac47be652aaa0f874c50fbaf6e4be624ec386b8142d8c15', 'fire-mega');
-    if(id==='boboxiong')expectRender(one('#root'), '13d3151b0b0cd8b6d3ef5c0d1f627b143be5156ea9c5f1364483b5f3fb5439c1', 'water-mega');
-    if(id==='youyalu')expectRender(one('#root'), '3b559670276019886f2a549b20eda3a1f392536f421f290befc027e65fdc1608', 'grass-mega');
+    if(id==='huoxintu')expectRender(one('#root'), '50ad8cd630aa86e2531417cd62fa5d52eee7a6f5cb9eae0b81645f51c70f4a0e', 'fire-mega');
+    if(id==='boboxiong')expectRender(one('#root'), '12e27948021697a3c2cc44158be42d613324cab7d58b6a4379e2318bd51c9f76', 'water-mega');
+    if(id==='youyalu')expectRender(one('#root'), '0dcb2534fffee0c3fa2b49ad3f247b9cee522731f4e20424ea643275b51152e2', 'grass-mega');
     pick(id);assert.equal(stage(),0);
   }
   assert.equal(p.calls('confirm').length,0);
@@ -120,7 +120,7 @@ test('a pending pact handles double clicks and rejects family, form or back chan
   const target=element('v2-starter-pick-boboxiong');
   await act(async()=>{target.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));element('v2-starter-confirm').click();});
   assert.deepEqual(state.requests,['boboxiong']);
-  expectRender(one('#root'), 'da4d34de4ff8caeedef12782e573c04277d0ddabb4dd79e504f626011ef5a65c', 'starter-confirm');
+  expectRender(one('#root'), '25b2d6993ab9be7a3e77ea0f9ebe8f28bd44e3cd96b8d9c137a4fd3a375b99a4', 'starter-confirm');
   assert.equal(stage(),0);
   pick('youyalu');preview(2);tap('v2-starter-back');key('Escape');
   assert.equal(choice(),'boboxiong');assert.equal(stage(),0);
