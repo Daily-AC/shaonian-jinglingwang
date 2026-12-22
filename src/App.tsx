@@ -4489,7 +4489,7 @@ export default function App() {
       const toDef = getSpecies(sp.megaTo);
       const before = calcStats(inst, activeCostumeBonus);
       const preview = { ...inst };
-      evolveSprite(preview, sp.megaTo);
+      evolveSprite(preview, sp.megaTo, activeCostumeBonus);
       const after = calcStats(preview, activeCostumeBonus);
       const delta: Stats = {
         hp: after.hp - before.hp,
@@ -4504,8 +4504,9 @@ export default function App() {
         const party = prev.party.map((p) => {
           if (p.uid !== inst.uid) return p;
           const copy = { ...p };
-          evolveSprite(copy, sp.megaTo!);
-          copy.hp = calcStats(copy, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus).hp;
+          const prevCostumeBonus = COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus;
+          evolveSprite(copy, sp.megaTo!, prevCostumeBonus);
+          copy.hp = calcStats(copy, prevCostumeBonus).hp;
           return copy;
         });
         return {
@@ -6214,7 +6215,7 @@ export default function App() {
             if (sp.megaTo) {
               const before = calcStats(target, activeCostumeBonus);
               const preview = { ...target };
-              evolveSprite(preview, sp.megaTo);
+              evolveSprite(preview, sp.megaTo, activeCostumeBonus);
               const after = calcStats(preview, activeCostumeBonus);
               setMegaCinema({
                 uid: target.uid,
@@ -8239,6 +8240,7 @@ export default function App() {
                       ? save.party.findIndex((p) => p.uid === activeModal.initialSpriteUid)
                       : 0,
                   )}
+                  costumeBonus={activeCostumeBonus}
                   authoritativeAction={authoritativeAction}
                   onToast={showToast}
                   onCommit={(updatedParty, remainingPool) => {
@@ -8891,6 +8893,7 @@ export default function App() {
                   isShiny={megaCinema.isShiny}
                   level={megaCinema.level}
                   statDelta={megaCinema.statDelta}
+                  costumeBonus={activeCostumeBonus}
                   muted={muted}
                   onClose={() => {
                     setMegaCinema(null);

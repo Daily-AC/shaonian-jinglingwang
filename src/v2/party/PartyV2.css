@@ -787,13 +787,37 @@
 
 .v2-pt-cp-badge {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(255, 224, 130, 0.68);
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.v2-pt-cp-badge--btn {
+  border: 1.4px solid rgba(196, 132, 34, 0.52);
+  padding: 2px 6px 2px 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 232, 0.8);
+  transition: transform 110ms ease, filter 110ms ease, box-shadow 110ms ease;
+}
+
+.v2-pt-cp-badge--btn:hover,
+.v2-pt-cp-badge--open {
+  filter: brightness(1.04);
+  box-shadow: 0 0 0 1.5px rgba(235, 152, 24, 0.72), inset 0 1px 0 rgba(255, 252, 232, 0.9);
+}
+
+.v2-pt-cp-badge--btn:active {
+  transform: scale(0.97);
+}
+
+.v2-pt-cp-badge--btn:focus-visible {
+  outline: 2.5px solid #ffba00;
+  outline-offset: 2px;
 }
 
 .v2-pt-cp-lbl {
@@ -807,6 +831,20 @@
   font-weight: 900;
   color: #b83308;
   font-variant-numeric: tabular-nums;
+}
+
+.v2-pt-cp-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #9a4408;
+  opacity: 0.85;
+  margin-left: 1px;
+}
+
+.v2-pt-cp-badge--open .v2-pt-cp-q {
+  color: #b83308;
+  opacity: 1;
 }
 
 .v2-pt-exp-row {
@@ -873,6 +911,140 @@
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
+}
+
+/* Single-Pet Combat Power Breakdown Folio (Feedback #114) */
+.v2-pt-cp-pop {
+  position: absolute;
+  inset: 4px;
+  z-index: 19;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-y: auto;
+  filter: drop-shadow(0 8px 18px rgba(48, 28, 8, 0.24));
+}
+
+.v2-pt-cp-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(196, 146, 62, 0.48);
+  flex-shrink: 0;
+}
+
+.v2-pt-cp-pop-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 15px;
+  color: #3e1f0d;
+}
+
+.v2-pt-cp-pop-total {
+  font-size: 17px;
+  font-weight: 900;
+  color: #b83308;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pt-cp-pop-list {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 6px;
+}
+
+.v2-pt-cp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 241, 200, 0.54);
+}
+
+.v2-pt-cp-row--accent {
+  background: rgba(254, 232, 166, 0.72);
+}
+
+.v2-pt-cp-row--costume {
+  background: rgba(224, 244, 255, 0.74);
+}
+
+.v2-pt-cp-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v2-pt-cp-row-lbl {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #3e1f0d;
+}
+
+.v2-pt-cp-row-sub {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #6b4423;
+}
+
+.v2-pt-cp-row-val {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: #9e3d06;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-pt-cp-row--costume .v2-pt-cp-row-val {
+  color: #0369a1;
+}
+
+.v2-pt-cp-pop-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(196, 146, 62, 0.48);
+  flex-shrink: 0;
+}
+
+.v2-pt-cp-gender-tag {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-pt-cp-gender-tag--m {
+  background: rgba(56, 189, 248, 0.22);
+  color: #0369a1;
+}
+
+.v2-pt-cp-gender-tag--f {
+  background: rgba(244, 114, 182, 0.2);
+  color: #be185d;
+}
+
+.v2-pt-cp-note-txt {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.42;
+  color: #5b3719;
 }
 
 /* Six-Star Checklist Overlay */
