@@ -212,6 +212,11 @@ import { useQuotaState } from './features/quota/useQuotaState.ts';
 import { getAuthoritativeIslandClock } from './features/quota/quotaMeta.ts';
 import { audio } from './engine/audio.ts';
 import {
+  clearTransientNoticeTimer,
+  dismissTransientNotice,
+  showTransientNotice,
+} from './utils/transientNoticeTimer.ts';
+import {
   BagPickupToast,
   resolveHeroCostumeSprite,
   resolveHeroWalkFrame,
@@ -1738,25 +1743,33 @@ export default function App() {
     }, ms);
   }, []);
 
+  const dismissPickupToast = useCallback(() => {
+    dismissTransientNotice(pickupTimerRef, setPickupToast);
+  }, []);
+
   const showPickupToast = useCallback((payload: V3PickupToastPayload, ms = 2600) => {
     const id = pickupSeqRef.current++;
-    setPickupToast({ ...payload, id });
-    audio.playSfx('pickupSweep');
-    if (pickupTimerRef.current) window.clearTimeout(pickupTimerRef.current);
-    pickupTimerRef.current = window.setTimeout(() => {
-      pickupTimerRef.current = null;
-      setPickupToast(null);
-    }, ms);
+    showTransientNotice({
+      timerRef: pickupTimerRef,
+      value: { ...payload, id },
+      durationMs: ms,
+      setValue: setPickupToast,
+      playSfx: () => audio.playSfx('pickupSweep'),
+    });
+  }, []);
+
+  const dismissUnlockBanner = useCallback(() => {
+    dismissTransientNotice(bannerTimerRef, setUnlockBanner);
   }, []);
 
   const showUnlockBanner = useCallback((text: string, ms = 2600) => {
-    setUnlockBanner(text);
-    audio.playSfx('questUnlock');
-    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
-    bannerTimerRef.current = window.setTimeout(() => {
-      bannerTimerRef.current = null;
-      setUnlockBanner(null);
-    }, ms);
+    showTransientNotice({
+      timerRef: bannerTimerRef,
+      value: text,
+      durationMs: ms,
+      setValue: setUnlockBanner,
+      playSfx: () => audio.playSfx('questUnlock'),
+    });
   }, []);
 
   useEffect(() => {
@@ -1769,14 +1782,8 @@ export default function App() {
         window.clearTimeout(lootTimerRef.current);
         lootTimerRef.current = null;
       }
-      if (pickupTimerRef.current !== null) {
-        window.clearTimeout(pickupTimerRef.current);
-        pickupTimerRef.current = null;
-      }
-      if (bannerTimerRef.current !== null) {
-        window.clearTimeout(bannerTimerRef.current);
-        bannerTimerRef.current = null;
-      }
+      clearTransientNoticeTimer(pickupTimerRef);
+      clearTransientNoticeTimer(bannerTimerRef);
     };
   }, []);
 
@@ -8905,7 +8912,16 @@ export default function App() {
           {/* CELEBRATORY GOLDEN UNLOCK RIBBON BANNER (2-layer unbroken ink outline) */}
           {unlockBanner && (
             <div className="sn-unlock-banner-wrap" role="status" aria-live="polite">
-              <div className="sn-unlock-banner stroke-text">{unlockBanner}</div>
+              <div
+                className="sn-unlock-banner sn-unlock-banner--dismissible stroke-text"
+                title="点击关闭"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissUnlockBanner();
+                }}
+              >
+                {unlockBanner}
+              </div>
             </div>
           )}
 
@@ -9316,6 +9332,7 @@ export default function App() {
               destination={pickupToast.destination}
               iconSrc={pickupToast.iconSrc}
               message={pickupToast.message}
+              onDismiss={dismissPickupToast}
               style={{
                 bottom: activeModal
                   ? 18
