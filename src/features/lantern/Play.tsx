@@ -253,7 +253,7 @@ export function WatchBoard({
             : partner !== null
               ? '搭档选了' + LAMP_NAMES[partner] + '。这回风吹' + gust + '，你来守住它！'
               : '这回风吹' + gust + '！分头点灯，没人守的灯会被风吹暗。';
-  const last = moves.at(-1);
+  const last = moves.length > 0 ? moves[moves.length - 1] : undefined;
   const before = last ? lanternWatch(seed, moves.slice(0, -1)) : null;
   const detail =
     before && before.blownOut < board.blownOut

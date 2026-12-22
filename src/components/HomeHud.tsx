@@ -210,7 +210,8 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     ? '点小武来一场热身对战，之后再出发去 11 号公路。'
     : currentTutDef.hint;
   const callout = tutorialCallout(tutorialStep, currentTutDef.upcomingLabel);
-  const target = activeQuest ? MAPS[activeQuest.targetMap].name.split(' · ').at(-1) : null;
+  const targetParts = activeQuest ? MAPS[activeQuest.targetMap].name.split(' · ') : null;
+  const target = targetParts ? targetParts[targetParts.length - 1] : null;
   const destination = tutorialStep === 0 ? '和小武热身' : target ? `去${target}` : '继续冒险';
 
   const closeToolbox = () => {

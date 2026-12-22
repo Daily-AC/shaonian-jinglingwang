@@ -95,7 +95,7 @@ export const SITES: Record<IslandId, Site> = {
   longdong: ['龙东市', 11, 2, 20, 75, 'qijie'],
 };
 export function isIsland(id: MapId): id is IslandId {
-  return Object.hasOwn(SITES, id);
+  return Object.prototype.hasOwnProperty.call(SITES, id);
 }
 export function canVisit(id: MapId, badges: readonly string[]) {
   return !isIsland(id) || tourRank(badges) >= SITES[id][1];

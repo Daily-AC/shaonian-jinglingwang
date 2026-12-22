@@ -336,6 +336,9 @@ export default defineConfig({
     },
   },
   build: {
+    // Pin Safari 14+ baseline explicitly so future Vite upgrades do not silently
+    // raise syntax output beyond older iOS Safari WebKit engines.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     outDir: 'dist',
     assetsInlineLimit: 4096,
     // Keep the public world exports for Node. Only load reference text

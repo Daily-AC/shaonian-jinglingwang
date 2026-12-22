@@ -628,8 +628,11 @@ export function sanitizeServerName(raw: unknown): string | null {
   return Array.from(trimmed).slice(0, 40).join('');
 }
 
+// Avoid RegExp negative lookbehind which throws SyntaxError on iOS Safari < 16.4
+// during top-level module evaluation and stalls `#boot` before React mounts.
+const CHAT_PROFANITY_SB_RE = /(^|[^a-z])sb(?![a-z])/gi;
 const CHAT_PROFANITY_RE =
-  /(?<![a-z])sb(?![a-z])|nmsl|fuck|shit|操你|傻逼|他妈|妈的|去死|废物|滚蛋/gi;
+  /nmsl|fuck|shit|操你|傻逼|他妈|妈的|去死|废物|滚蛋/gi;
 
 export function sanitizeChatText(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -645,7 +648,9 @@ export function sanitizeChatText(raw: unknown): string | null {
   const trimmed = cleaned.replace(/\s+/g, ' ').trim();
   if (!trimmed) return null;
   const capped = Array.from(trimmed).slice(0, 80).join('');
-  return capped.replace(CHAT_PROFANITY_RE, '***');
+  return capped
+    .replace(CHAT_PROFANITY_SB_RE, '$1***')
+    .replace(CHAT_PROFANITY_RE, '***');
 }
 
 export function sanitizeMapId(raw: unknown): MapId | null {
