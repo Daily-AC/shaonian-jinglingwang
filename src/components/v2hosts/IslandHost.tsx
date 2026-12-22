@@ -21,6 +21,7 @@ import {
 import { createSpriteInstance } from '../../engine/core.ts';
 import type { BattleConfig } from '../../components/battle/types.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { safeClone } from '../../utils/safeClone.ts';
 import { lazyComponent } from '../../utils/lazyComponent.tsx';
 import { ActionPlateButton, ElementOrbBadge, getSunnyTile9SliceStyle } from '../../v2/postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../../v2/runtime/interactionGuards.ts';
@@ -237,7 +238,7 @@ export function IslandHost(
       }
       let result: TourResult | null = null;
       update((prev) => {
-        const copy = structuredClone(prev);
+        const copy = safeClone(prev);
         result = applyTour(copy, cmd, submitNow);
         return result ? copy : prev;
       });

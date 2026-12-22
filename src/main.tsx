@@ -141,4 +141,25 @@ async function bootstrap(): Promise<void> {
   );
 }
 
-void bootstrap();
+declare global {
+  interface Window {
+    __SNJLW_BOOT_DONE__?: () => void;
+    __SNJLW_BOOT_FAIL__?: (kind: string, detail?: unknown) => void;
+  }
+}
+
+const SCRIPT_LOAD_ERR_RE =
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Load failed/i;
+
+function reportBootstrapFailure(err: unknown): void {
+  if (typeof window === 'undefined' || typeof window.__SNJLW_BOOT_FAIL__ !== 'function') {
+    return;
+  }
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const kind = SCRIPT_LOAD_ERR_RE.test(msg) ? 'script' : 'init';
+  window.__SNJLW_BOOT_FAIL__(kind, err);
+}
+
+bootstrap().catch((err) => {
+  reportBootstrapFailure(err);
+});

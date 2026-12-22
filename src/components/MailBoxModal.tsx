@@ -72,7 +72,7 @@ interface Reward {
 }
 
 function localItem(id?: string) {
-  return id && Object.hasOwn(ITEMS, id) ? ITEMS[id] : undefined;
+  return id && Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : undefined;
 }
 
 function rewardsFor(mail: MailMessage | ServerPlayerMail): Reward[] {

@@ -113,7 +113,7 @@ export function phrase(street: Street, round: number, variation: number): Lamp[]
   for (let i = 0; i < count; i++) {
     n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
     let pick = Math.floor((n / 0x100000000) * 3) as Lamp;
-    if (notes.at(-1) === pick) pick = ((pick + 1 + (n & 1)) % 3) as Lamp;
+    if (notes.length > 0 && notes[notes.length - 1] === pick) pick = ((pick + 1 + (n & 1)) % 3) as Lamp;
     notes.push(pick);
   }
   return notes;

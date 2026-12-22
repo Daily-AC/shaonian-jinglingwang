@@ -48,6 +48,7 @@ import type {
   WeatherType,
 } from './data/types.ts';
 import { assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
+import { safeClone } from './utils/safeClone.ts';
 import {
   createReviewDemoAuthUser,
   createReviewDemoSave,
@@ -4382,7 +4383,7 @@ export default function App() {
             const index = prev.party.findIndex(pet => pet.uid === petUid);
             if (index < 0) return prev;
             const party = [...prev.party];
-            const pet = structuredClone(party[index]);
+            const pet = safeClone(party[index]);
             change(pet);
             party[index] = pet;
             return {

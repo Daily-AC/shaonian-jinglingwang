@@ -29,9 +29,15 @@
       }
       .boot {
         position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         inset: 0;
         box-sizing: border-box;
+        height: 100%;
         height: 100dvh;
+        overflow-y: auto;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -59,38 +65,534 @@
         animation: boot-slide 1.1s ease-in-out infinite;
       }
       @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
-      .boot-retry {
-        display: none; padding: 8px 22px; border: 2px solid #E6931B; border-radius: 18px;
-        background: #511800; color: #FFE85E; font: inherit; cursor: pointer;
+      .boot-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        box-sizing: border-box;
+      }
+      .boot-desc,
+      .boot-actions,
+      .boot-tip,
+      .boot-code {
+        display: none;
+      }
+      .boot.is-failed {
+        justify-content: flex-start;
+        padding:
+          max(16px, env(safe-area-inset-top))
+          max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom))
+          max(16px, env(safe-area-inset-left));
       }
       .boot.is-failed .boot-bar { display: none; }
-      .boot.is-failed .boot-retry { display: block; }
+      .boot.is-failed .boot-card {
+        margin: auto 0;
+        width: 100%;
+        max-width: 368px;
+        padding: 22px 20px 18px;
+        border-radius: 16px;
+        background: rgba(63, 24, 6, 0.94);
+        border: 2px solid #C87B1A;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      }
+      .boot.is-failed .boot-title {
+        margin: 0 0 10px;
+        font-size: 18px;
+        font-weight: 700;
+        color: #FFE85E;
+        letter-spacing: 0.04em;
+      }
+      .boot.is-failed .boot-desc {
+        display: block;
+        margin: 0 0 16px;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.6;
+        color: #FFF6C8;
+        letter-spacing: 0.02em;
+      }
+      .boot.is-failed .boot-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        margin: 0 0 14px;
+      }
+      .boot-btn {
+        min-height: 44px;
+        min-width: 124px;
+        padding: 10px 18px;
+        border-radius: 22px;
+        font: 700 14px/1.2 "PingFang SC", "Microsoft YaHei", sans-serif;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        box-sizing: border-box;
+      }
+      .boot-btn-primary {
+        border: 2px solid #FFD34F;
+        background: linear-gradient(180deg, #FFD34F 0%, #E6931B 100%);
+        color: #2B1203;
+      }
+      .boot-btn-secondary {
+        border: 2px solid #E6931B;
+        background: #511800;
+        color: #FFE85E;
+      }
+      .boot-btn:disabled {
+        opacity: 0.65;
+        cursor: wait;
+      }
+      .boot.is-failed .boot-tip {
+        display: block;
+        margin: 0 0 12px;
+        font-size: 12.5px;
+        font-weight: 400;
+        line-height: 1.55;
+        color: #F5D59B;
+        letter-spacing: 0.01em;
+      }
+      .boot.is-failed .boot-code {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(30, 7, 2, 0.7);
+        border: 1px solid rgba(230, 147, 27, 0.35);
+        color: #D9B684;
+        font: 500 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        letter-spacing: 0;
+        word-break: break-word;
+      }
+      @media (max-height: 420px) {
+        .boot.is-failed .boot-card { padding: 14px 16px 12px; }
+        .boot.is-failed .boot-desc { margin-bottom: 12px; }
+        .boot.is-failed .boot-actions { margin-bottom: 10px; }
+      }
       @media (prefers-reduced-motion: reduce) { .boot-bar i { animation-duration: 3s; } }
     </style>
+    <script>
+      /* Pre-module ES5 error buffer: attached before Vite injects the module script */
+      (function () {
+        var w = window;
+        var early = null;
+        var NOISE_RE = /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-extension:\/\/|safari-web-extension:\/\/|webkit-masked-url/i;
+        var OPAQUE_SCRIPT_ERR_RE = /^(?:Uncaught\s+)?Script error\.?$/i;
+        var SCRIPT_MSG_RE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Load failed/i;
+        function isCriticalTag(t) {
+          if (!t || !t.tagName) return false;
+          var tag = String(t.tagName).toUpperCase();
+          if (tag === 'SCRIPT') return true;
+          if (tag === 'LINK') {
+            var rel = String(t.rel || '').toLowerCase();
+            return rel.indexOf('stylesheet') !== -1 || rel.indexOf('modulepreload') !== -1;
+          }
+          return false;
+        }
+        function pickDetail(err) {
+          if (!err) return '';
+          if (typeof err === 'string') return err;
+          var name = err.name ? String(err.name) : '';
+          var msg = err.message ? String(err.message) : '';
+          if (name && msg) return msg.indexOf(name) === 0 ? msg : (name + ': ' + msg);
+          return msg || name || String(err);
+        }
+        function record(kind, detail) {
+          if (early) return;
+          if (detail && NOISE_RE.test(detail)) return;
+          early = { kind: kind, detail: detail || '' };
+          if (typeof w.__SNJLW_BOOT_FAIL__ === 'function') {
+            w.__SNJLW_BOOT_FAIL__(early.kind, early.detail);
+          }
+        }
+        function onErr(e) {
+          try {
+            if (!e) return;
+            var t = e.target;
+            if (t && t !== w) {
+              if (!isCriticalTag(t)) return;
+              var src = t.src || t.href || '';
+              record('script', src || (String(t.tagName).toLowerCase() + ' load error'));
+              return;
+            }
+            var detail = pickDetail(e.error || e.message || '');
+            var file = e.filename ? String(e.filename) : '';
+            if (NOISE_RE.test(detail) || NOISE_RE.test(file)) return;
+            if (!e.error && !file && OPAQUE_SCRIPT_ERR_RE.test(detail)) return;
+            var kind = SCRIPT_MSG_RE.test(detail) ? 'script' : 'init';
+            record(kind, detail || file || 'runtime error');
+          } catch (_) {}
+        }
+        function onRej(e) {
+          try {
+            var r = e && typeof e === 'object' ? e.reason : e;
+            var detail = pickDetail(r);
+            if (NOISE_RE.test(detail)) return;
+            var kind = SCRIPT_MSG_RE.test(detail) ? 'script' : 'init';
+            record(kind, detail || 'unhandled rejection');
+          } catch (_) {}
+        }
+        w.addEventListener('error', onErr, true);
+        w.addEventListener('unhandledrejection', onRej);
+        w.__SNJLW_BOOT_EARLY__ = function () { return early; };
+        w.__SNJLW_BOOT_EARLY_OFF__ = function () {
+          try {
+            w.removeEventListener('error', onErr, true);
+            w.removeEventListener('unhandledrejection', onRej);
+          } catch (_) {}
+          try { delete w.__SNJLW_BOOT_EARLY__; } catch (_) { w.__SNJLW_BOOT_EARLY__ = undefined; }
+          try { delete w.__SNJLW_BOOT_EARLY_OFF__; } catch (_) { w.__SNJLW_BOOT_EARLY_OFF__ = undefined; }
+        };
+      })();
+    </script>
   </head>
   <body>
     <div id="root">
       <div class="boot" id="boot" role="status" aria-live="polite">
-        <div class="boot-bar"><i></i></div>
-        <div id="boot-text">正在加载…</div>
-        <button class="boot-retry" type="button" onclick="location.reload()">再试一次</button>
+        <div class="boot-bar" aria-hidden="true"><i></i></div>
+        <div class="boot-card">
+          <div class="boot-title" id="boot-text">正在加载…</div>
+          <p class="boot-desc" id="boot-desc"></p>
+          <div class="boot-actions">
+            <button class="boot-btn boot-btn-primary boot-retry" id="boot-reload" type="button">重新加载</button>
+            <button class="boot-btn boot-btn-secondary" id="boot-clear" type="button">清缓存重试</button>
+          </div>
+          <p class="boot-tip" id="boot-tip"></p>
+          <div class="boot-code" id="boot-code"></div>
+        </div>
       </div>
     </div>
     <script>
+      /* Pre-React ES5 boot watchdog & ELI5 diagnostics (safe on iOS Safari 14/15+) */
       (function () {
-        var text = document.getElementById('boot-text');
-        var slow = setTimeout(function () {
-          if (text && document.getElementById('boot')) text.textContent = '网络有点慢，马上就好…';
-        }, 8000);
-        window.addEventListener('error', function (e) {
-          var t = e.target;
-          if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
-          var boot = document.getElementById('boot');
-          if (!boot) return;
-          clearTimeout(slow);
-          boot.className = 'boot is-failed';
-          if (text) text.textContent = '没加载成功，检查一下网络';
-        }, true);
+        var w = window;
+        var d = document;
+        var cfg = w.__SNJLW_BOOT_CFG__ || {};
+        var SLOW_MS = cfg.slowMs > 0 ? cfg.slowMs : 8000;
+        var TIMEOUT_MS = cfg.timeoutMs > 0 ? cfg.timeoutMs : 22000;
+        var startedAt = Date.now ? Date.now() : (+new Date());
+        var done = false;
+        var failed = false;
+        var reported = false;
+        var clearing = false;
+        var observer = null;
+        var slowTimer = 0;
+        var timeoutTimer = 0;
+
+        var bootEl = d.getElementById('boot');
+        var rootEl = d.getElementById('root');
+        var textEl = d.getElementById('boot-text');
+        var descEl = d.getElementById('boot-desc');
+        var tipEl = d.getElementById('boot-tip');
+        var codeEl = d.getElementById('boot-code');
+        var reloadBtn = d.getElementById('boot-reload');
+        var clearBtn = d.getElementById('boot-clear');
+
+        var STATES = {
+          script: {
+            code: 'BOOT_SCRIPT_FAIL',
+            eventCode: 600,
+            kindNum: 1,
+            title: '游戏文件没下载完',
+            desc: '刚才网络抖动，部分游戏文件没拉下来。点下面「重新加载」通常就能进去。',
+            tip: '如果还是进不去：可以切换 Wi\u2011Fi / 4G·5G 流量，或换用 Chrome、Edge 浏览器打开。'
+          },
+          init: {
+            code: 'BOOT_INIT_ERR',
+            eventCode: 600,
+            kindNum: 2,
+            title: '游戏启动时卡住了',
+            desc: '当前浏览器启动游戏时遇到了问题，可以先点「清缓存重试」刷新一下。',
+            tip: '如果反复出现：请升级手机系统或浏览器，或换用 Chrome、Edge，并把下面这行代码截图发给我们。'
+          },
+          timeout: {
+            code: 'BOOT_TIMEOUT',
+            eventCode: 601,
+            kindNum: 4,
+            title: '等待时间太长了',
+            desc: '等待超过 20 秒还没打开，可能是当前网络不稳定，或旧缓存卡住了。',
+            tip: '可以先点「重新加载」或「清缓存重试」；也可以切换 Wi\u2011Fi / 手机流量，或换用 Chrome、Edge 打开。'
+          }
+        };
+
+        function nowMs() {
+          return Date.now ? Date.now() : (+new Date());
+        }
+
+        function isBootAlive() {
+          if (done || !bootEl) return false;
+          var cur = d.getElementById('boot');
+          return cur === bootEl;
+        }
+
+        function extractDetail(raw) {
+          if (!raw) return '';
+          if (typeof raw === 'string') return raw;
+          var name = raw.name ? String(raw.name) : '';
+          var msg = raw.message ? String(raw.message) : '';
+          if (name && msg) return msg.indexOf(name) === 0 ? msg : (name + ': ' + msg);
+          return msg || name || String(raw);
+        }
+
+        function scrubDetail(raw) {
+          var s = extractDetail(raw);
+          if (!s) return '';
+          s = s
+            .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
+            .replace(/https?:\/\/[^\s)'"]+/gi, function (url) {
+              var clean = url.split('?')[0].split('#')[0];
+              var parts = clean.split('/');
+              return parts[parts.length - 1] || 'resource';
+            })
+            .replace(/([?&_](?:token|auth|key|secret|pass\w*|pwd|sid|session|cookie|sig)=|\b(?:Bearer |(?:authorization|cookie|x-admin-token)[:=]\s*))[^&#\s)'"\r\n,;]+/gi, '$1[r]')
+            .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}\b/g, '[r]')
+            .replace(/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,16}\b/g, '[r]')
+            .replace(/\s+/g, ' ')
+            .replace(/^\s+|\s+$/g, '');
+          return s.slice(0, 100);
+        }
+
+        function readBuildId() {
+          try {
+            var scripts = d.getElementsByTagName('script');
+            for (var i = 0; i < scripts.length; i++) {
+              var src = scripts[i] && scripts[i].src ? String(scripts[i].src) : '';
+              var m = /(index-[A-Za-z0-9_-]+\.js)/.exec(src);
+              if (m && m[1]) return m[1];
+            }
+          } catch (_) {}
+          return 'boot';
+        }
+
+        function readSessionId() {
+          var key = 'snjlw_telemetry_sid';
+          try {
+            if (w.sessionStorage) {
+              var existing = w.sessionStorage.getItem(key);
+              if (existing && /^[a-zA-Z0-9_.:-]{6,64}$/.test(existing)) return existing;
+            }
+          } catch (_) {}
+          var ts = nowMs().toString(36);
+          var rand = Math.random().toString(36).slice(2, 10);
+          var sid = ('s_boot_' + ts + '_' + rand).slice(0, 32);
+          try {
+            if (w.sessionStorage) w.sessionStorage.setItem(key, sid);
+          } catch (_) {}
+          return sid;
+        }
+
+        function reportFailure(spec, detail) {
+          if (reported) return;
+          reported = true;
+          try {
+            if (!w.location || w.location.protocol === 'file:') return;
+            if (typeof JSON === 'undefined' || typeof JSON.stringify !== 'function') return;
+            var ts = nowMs();
+            var elapsedMs = Math.max(0, ts - startedAt);
+            var elapsedSec = Math.round(elapsedMs / 100) / 10;
+            var bid = readBuildId();
+            var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? String(navigator.userAgent) : '';
+            var mob = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger|QQ\//i.test(ua) ? 1 : 0;
+            var ext = JSON.stringify({
+              fp: 'boot_' + spec.code.toLowerCase(),
+              stage: 'pre_react_boot',
+              code: spec.code,
+              msg: detail || spec.code,
+              bid: bid
+            });
+            var body = JSON.stringify({
+              v: 2,
+              sid: readSessionId(),
+              bid: bid,
+              t0: ts,
+              seq: 1,
+              tier: 2,
+              mob: mob,
+              drop: 0,
+              ev: [[elapsedMs, spec.eventCode, 1, spec.kindNum, 0, elapsedSec, ext]]
+            });
+            var ep = '/api/t';
+            if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+              try {
+                if (navigator.sendBeacon(ep, body)) return;
+              } catch (_) {}
+            }
+            if (typeof w.fetch === 'function') {
+              var p = w.fetch(ep, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: body,
+                keepalive: true
+              });
+              if (p && typeof p.catch === 'function') {
+                p.catch(function () {});
+              }
+            }
+          } catch (_) {}
+        }
+
+        function buildCacheBustUrl() {
+          var path = (w.location && w.location.pathname) ? String(w.location.pathname) : '/';
+          var search = (w.location && w.location.search) ? String(w.location.search) : '';
+          var hash = (w.location && w.location.hash) ? String(w.location.hash) : '';
+          var kept = [];
+          if (search && search.charAt(0) === '?') {
+            var pairs = search.slice(1).split('&');
+            for (var i = 0; i < pairs.length; i++) {
+              if (!pairs[i]) continue;
+              var k = pairs[i].split('=')[0];
+              if (k !== '_r') kept.push(pairs[i]);
+            }
+          }
+          kept.push('_r=' + String(nowMs()));
+          return path + '?' + kept.join('&') + hash;
+        }
+
+        function clearCacheAndRetry() {
+          if (clearing) return;
+          clearing = true;
+          if (reloadBtn) reloadBtn.disabled = true;
+          if (clearBtn) {
+            clearBtn.disabled = true;
+            clearBtn.textContent = '正在清理缓存…';
+          }
+          var navigated = false;
+          function go() {
+            if (navigated) return;
+            navigated = true;
+            try {
+              w.location.replace(buildCacheBustUrl());
+            } catch (_) {
+              try { w.location.reload(); } catch (__) {}
+            }
+          }
+          setTimeout(go, 1500);
+          try {
+            if (typeof Promise !== 'function') {
+              go();
+              return;
+            }
+            var tasks = [];
+            if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  var jobs = [];
+                  for (var i = 0; i < regs.length; i++) {
+                    if (regs[i] && typeof regs[i].unregister === 'function') {
+                      jobs.push(regs[i].unregister().catch(function () {}));
+                    }
+                  }
+                  return Promise.all(jobs);
+                }).catch(function () {})
+              );
+            }
+            if (w.caches && typeof w.caches.keys === 'function') {
+              tasks.push(
+                w.caches.keys().then(function (keys) {
+                  var jobs = [];
+                  for (var i = 0; i < keys.length; i++) {
+                    jobs.push(w.caches.delete(keys[i]).catch(function () {}));
+                  }
+                  return Promise.all(jobs);
+                }).catch(function () {})
+              );
+            }
+            if (tasks.length > 0) {
+              Promise.all(tasks).then(go, go);
+            } else {
+              go();
+            }
+          } catch (_) {
+            go();
+          }
+        }
+
+        function stopEarlyListeners() {
+          if (typeof w.__SNJLW_BOOT_EARLY_OFF__ === 'function') {
+            w.__SNJLW_BOOT_EARLY_OFF__();
+          }
+        }
+
+        function cleanup() {
+          if (done) return;
+          done = true;
+          if (slowTimer) { clearTimeout(slowTimer); slowTimer = 0; }
+          if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = 0; }
+          if (observer) {
+            try { observer.disconnect(); } catch (_) {}
+            observer = null;
+          }
+          stopEarlyListeners();
+          try { delete w.__SNJLW_BOOT_DONE__; } catch (_) { w.__SNJLW_BOOT_DONE__ = undefined; }
+          try { delete w.__SNJLW_BOOT_FAIL__; } catch (_) { w.__SNJLW_BOOT_FAIL__ = undefined; }
+        }
+
+        function showFailure(kind, rawDetail) {
+          if (done || failed || !isBootAlive()) return;
+          failed = true;
+          if (slowTimer) { clearTimeout(slowTimer); slowTimer = 0; }
+          if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = 0; }
+          stopEarlyListeners();
+          var spec = STATES[kind] || STATES.init;
+          var clean = scrubDetail(rawDetail);
+          bootEl.className = 'boot is-failed';
+          bootEl.setAttribute('data-boot-state', spec.code);
+          if (textEl) textEl.textContent = spec.title;
+          if (descEl) descEl.textContent = spec.desc;
+          if (tipEl) tipEl.textContent = spec.tip;
+          if (codeEl) {
+            codeEl.textContent = clean ? ('故障码：' + spec.code + ' · ' + clean) : ('故障码：' + spec.code);
+          }
+          reportFailure(spec, clean);
+        }
+
+        if (reloadBtn) {
+          reloadBtn.addEventListener('click', function () {
+            try { w.location.reload(); } catch (_) {}
+          });
+        }
+        if (clearBtn) {
+          clearBtn.addEventListener('click', clearCacheAndRetry);
+        }
+
+        w.__SNJLW_BOOT_DONE__ = cleanup;
+        w.__SNJLW_BOOT_FAIL__ = showFailure;
+
+        if (rootEl && typeof w.MutationObserver === 'function') {
+          try {
+            observer = new w.MutationObserver(function () {
+              if (!isBootAlive()) cleanup();
+            });
+            observer.observe(rootEl, { childList: true });
+          } catch (_) {
+            observer = null;
+          }
+        }
+
+        slowTimer = setTimeout(function () {
+          slowTimer = 0;
+          if (!failed && isBootAlive() && textEl) {
+            textEl.textContent = '网络有点慢，正在继续加载…';
+          }
+        }, SLOW_MS);
+
+        timeoutTimer = setTimeout(function () {
+          timeoutTimer = 0;
+          if (!failed && isBootAlive()) {
+            var sec = Math.round(TIMEOUT_MS / 1000);
+            showFailure('timeout', 'wait ' + sec + 's');
+          }
+        }, TIMEOUT_MS);
+
+        if (typeof w.__SNJLW_BOOT_EARLY__ === 'function') {
+          var buffered = w.__SNJLW_BOOT_EARLY__();
+          if (buffered) {
+            showFailure(buffered.kind, buffered.detail);
+          }
+        }
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
