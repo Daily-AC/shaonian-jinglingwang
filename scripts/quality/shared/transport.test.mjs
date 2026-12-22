@@ -30,7 +30,7 @@ test('wire data includes every supported scene, game mode, quota activity and ev
     [VALID_TELEMETRY_EVENTS, isTelemetryEventName, 'splash_view register_ok login_ok starter_pick ftue_step battle_start battle_win battle_catch battle_defeat map_enter summon_use hotspring_start hotspring_done hunt_roll client_error feedback_open modal_open modal_close pvp_queue pvp_match_end pvp_disconnect quota_hit asset_cdn_pick asset_fallback perf_sample'],
     [VALID_SERVER_TIMER_KINDS, isServerTimerKind, 'farm_plot egg_hatch hotspring_soak'],
     [VALID_LEADERBOARD_KINDS, isLeaderboardKind, 'power pokedex tower honor'],
-    [VALID_FEEDBACK_CATEGORIES, isFeedbackCategory, 'ui bug suggestion praise'],
+    [VALID_FEEDBACK_CATEGORIES, isFeedbackCategory, 'ui bug suggestion praise archaeology'],
     [VALID_MILESTONE_MAIL_KEYS, isMilestoneMailRefKey, 'welcome_yuanshen legend_clear_meicaolu weather_wins_3 weather_wins_6 weather_wins_9'],
   ]) {
     assert.deepEqual([...items], words(expected));

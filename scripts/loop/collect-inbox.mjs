@@ -264,6 +264,7 @@ let feedback = [];
 let maxFeedbackId = 0;
 if (hasTable('feedback_items')) {
   const cols = db.prepare('PRAGMA table_info(feedback_items)').all();
+  const hasNickname = cols.some((c) => c.name === 'nickname');
   const hasAttach = cols.some((c) => c.name === 'attachments_json');
   const hasStatus = cols.some((c) => c.name === 'status');
   const hasClosedAt = cols.some((c) => c.name === 'closed_at');
@@ -275,6 +276,7 @@ if (hasTable('feedback_items')) {
     'created_at',
     'category',
     'quwan_id',
+    ...(hasNickname ? ['nickname'] : []),
     'map_id',
     'tutorial_step',
     'message',
@@ -301,6 +303,7 @@ if (hasTable('feedback_items')) {
       created_at: r.created_at,
       category: r.category,
       quwan_id: r.quwan_id,
+      nickname: hasNickname ? (r.nickname ?? null) : null,
       map_id: r.map_id,
       tutorial_step: r.tutorial_step,
       message: r.message,
@@ -703,6 +706,12 @@ const activeErrorGroups = spoolOk
     ? []
     : sqliteErrorGroups;
 
+const feedbackByCategory = {};
+for (const fb of feedbackNew) {
+  const cat = String(fb.category || 'unknown');
+  feedbackByCategory[cat] = (feedbackByCategory[cat] || 0) + 1;
+}
+
 const result = {
   collectedAt,
   mode: opts.all ? 'full-window' : 'incremental',
@@ -719,6 +728,7 @@ const result = {
     qqNewTotal: qqNew.length,
     qqSubstantive: qqSubstantive.length,
     feedbackNew: feedbackNew.length,
+    feedbackByCategory,
     errorsNew: activeErrorCount,
     errorUniqueGroups: activeErrorUniqueGroups,
     spoolErrors: spoolOk ? spoolSummary.errors.total : null,
@@ -737,6 +747,27 @@ const result = {
   errors: sqliteErrorsNew,
   qqMessages: qqAnnotated,
 };
+
+const FEEDBACK_CATEGORY_LABELS = {
+  ui: 'ui（画面遮挡）',
+  bug: 'bug（遇到问题）',
+  suggestion: 'suggestion（玩法建议）',
+  praise: 'praise（夸夸岛主）',
+  archaeology: 'archaeology（考古素材投稿）',
+};
+
+function formatFeedbackCategory(cat) {
+  const key = String(cat ?? '').trim();
+  if (!key) return '-';
+  return FEEDBACK_CATEGORY_LABELS[key] || key;
+}
+
+function formatFeedbackAccount(fb) {
+  const qid = fb.quwan_id ? String(fb.quwan_id).trim() : '';
+  const nick = fb.nickname ? String(fb.nickname).trim() : '';
+  if (qid && nick) return `${qid} (${nick})`;
+  return qid || nick || '-';
+}
 
 function escMd(s) {
   return String(s ?? '-').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim() || '-';
@@ -799,13 +830,20 @@ function renderMarkdown(r) {
   if (r.feedback.length === 0) {
     lines.push('_（无新增反馈）_');
   } else {
-    lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 | 地图 / 步数 | 截图 | 内容 |');
+    const catBreakdown = Object.entries(r.counts.feedbackByCategory || {})
+      .map(([k, v]) => `${formatFeedbackCategory(k)} ×${v}`)
+      .join(' · ');
+    if (catBreakdown) {
+      lines.push(`- 分类汇总：${catBreakdown}`);
+      lines.push('');
+    }
+    lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 / 昵称 | 地图 / 步数 | 截图 | 内容 |');
     lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
     for (const fb of r.feedback) {
       const imgs = fb.attachments.length > 0 ? fb.attachments.join(', ') : '-';
       const noteSuffix = fb.resolution_note ? ` [备注: ${fb.resolution_note}]` : '';
       lines.push(
-        `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(fb.category)} | ${escMd(fb.quwan_id)} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
+        `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(formatFeedbackCategory(fb.category))} | ${escMd(formatFeedbackAccount(fb))} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
       );
     }
   }

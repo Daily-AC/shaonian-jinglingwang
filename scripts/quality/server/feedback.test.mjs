@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { AppDatabase } from '../../../server/db.ts';
 import { island } from './island.mjs';
 
 const report = { category: 'bug', message: '测试反馈' };
@@ -199,5 +204,123 @@ test('anonymous report volume is rate limited per time window', async (t) => {
     assert.equal((await a.request(path, {}, 429, { ...auth, retry })).error, 'RATE_LIMITED');
     f.tick(retry * 1000);
     assert.equal((await a.request(path, report, 201, auth)).ok, true);
+  }
+});
+
+test('archaeology submissions preserve source links and multi-image attachments while invalid categories stay blocked', async (t) => {
+  const f = await island(t, { configured: true, persistent: true });
+  const a = f.user(1);
+  const slot = await a.create(0);
+  const bad = await a.request('feedback', { category: 'fanmade_pet', message: '原创魔改精灵' }, 400, f.guest);
+  assert.equal(bad.error, 'INVALID_CATEGORY');
+
+  const sourceLink = 'https://tieba.baidu.com/p/1234567890';
+  const msg = `原版馆主木目子技能表截图与来源：${sourceLink}`;
+  const files = [picture(png, 'png', 'mumu_1.png'), picture(jpeg, 'jpeg', 'mumu_2.jpg')];
+  const created = await a.request('feedback', { category: 'archaeology', message: msg, images: files, mapId: 'home' }, 201);
+  assert.equal(created.ok, true);
+  assert.equal(created.attachmentCount, 2);
+
+  // Guest submission with optional quwanId + nickname also persists cleanly
+  const guestCreated = await a.request(
+    'feedback',
+    { category: 'archaeology', message: `邦加拉帝贴吧资料 ${sourceLink}`, quwanId: '70008888', nickname: '老零' },
+    201,
+    f.guest,
+  );
+  assert.equal(guestCreated.ok, true);
+
+  // Guest submission without account info is NOT blocked
+  const anonCreated = await a.request(
+    'feedback',
+    { category: 'archaeology', message: '原版立绘补充', images: [picture(webp, 'webp', 'sprite.webp')] },
+    201,
+    f.guest,
+  );
+  assert.equal(anonCreated.ok, true);
+
+  const listed = await a.request(feedback + '?status=open&limit=10', undefined, 200, f.admin);
+  const archItems = listed.items.filter((it) => it.category === 'archaeology');
+  assert.equal(archItems.length, 3);
+  const signedItem = archItems.find((it) => it.id === created.id);
+  assert.equal(signedItem.quwanId, slot.save.quwanId);
+  assert.equal(signedItem.message, msg);
+  assert.equal(signedItem.attachments.length, 2);
+  const guestItem = archItems.find((it) => it.id === guestCreated.id);
+  assert.equal(guestItem.quwanId, '70008888');
+  assert.equal(guestItem.nickname, '老零');
+  const anonItem = archItems.find((it) => it.id === anonCreated.id);
+  assert.equal(anonItem.quwanId, null);
+  assert.equal(anonItem.attachments.length, 1);
+
+  // Closing an archaeology submission sends tailored thank-you reward mail
+  const closed = await a.request(
+    feedback + '/' + created.id,
+    { status: 'closed', note: '已收录进考据档案' },
+    200,
+    { ...f.admin, method: 'PATCH' },
+  );
+  assert.equal(closed.thankYouMailSent, true);
+  const mails = await a.request('mails');
+  const thanks = mails.mails.find((m) => m.refFeedbackId === created.id);
+  assert.ok(thanks.body.includes('考古素材投稿'));
+  assert.ok(thanks.body.includes('已收录进考据档案'));
+});
+
+test('existing databases with legacy 4-category feedback_items CHECK constraint migrate cleanly to allow archaeology', (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'snjlw-arch-mig-'));
+  const dbPath = join(dir, 'legacy-check.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const raw = new DatabaseSync(dbPath);
+  raw.exec(`
+    CREATE TABLE feedback_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL,
+      user_id INTEGER,
+      quwan_id TEXT,
+      nickname TEXT,
+      category TEXT NOT NULL CHECK (category IN ('ui', 'bug', 'suggestion', 'praise')),
+      message TEXT NOT NULL,
+      map_id TEXT,
+      tutorial_step INTEGER,
+      viewport TEXT,
+      user_agent TEXT,
+      recent_errors TEXT,
+      attachments_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'open',
+      closed_at TEXT,
+      resolution_note TEXT
+    );
+    INSERT INTO feedback_items (id, created_at, quwan_id, nickname, category, message, status)
+    VALUES (42, '2026-12-20T00:00:00Z', '70000042', '老玩家', 'bug', '历史反馈记录', 'open');
+  `);
+  raw.close();
+
+  const db1 = new AppDatabase(dbPath);
+  try {
+    const oldItem = db1.getFeedbackById(42);
+    assert.equal(oldItem.message, '历史反馈记录');
+    assert.equal(oldItem.category, 'bug');
+
+    const inserted = db1.insertFeedback({
+      category: 'archaeology',
+      message: '原版岩甲龟技能表截图 https://tieba.baidu.com/p/999',
+      quwanId: '70000042',
+      nickname: '老玩家',
+    });
+    assert.ok(inserted.id > 42);
+    assert.equal(db1.getFeedbackById(inserted.id).category, 'archaeology');
+  } finally {
+    db1.close();
+  }
+
+  // Reopening stays idempotent and keeps both rows
+  const db2 = new AppDatabase(dbPath);
+  try {
+    assert.equal(db2.listFeedback(10).length, 2);
+    assert.equal(db2.getFeedbackById(42).message, '历史反馈记录');
+  } finally {
+    db2.close();
   }
 });

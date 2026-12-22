@@ -212,10 +212,11 @@ test('collect-inbox.mjs prioritizes obs-spool, supports --skip-spool fallback, a
       CREATE TABLE users (id INTEGER PRIMARY KEY);
       INSERT INTO users VALUES (1), (2), (3);
       CREATE TABLE feedback_items (
-        id INTEGER PRIMARY KEY, created_at TEXT, category TEXT, quwan_id TEXT,
+        id INTEGER PRIMARY KEY, created_at TEXT, category TEXT, quwan_id TEXT, nickname TEXT,
         map_id TEXT, tutorial_step INTEGER, message TEXT, status TEXT
       );
-      INSERT INTO feedback_items VALUES (1, '2026-12-22T01:00:00Z', 'bug', '10001', 'route11', 2, '测试反馈', 'open');
+      INSERT INTO feedback_items VALUES (1, '2026-12-22T01:00:00Z', 'bug', '10001', '小明', 'route11', 2, '测试反馈', 'open');
+      INSERT INTO feedback_items VALUES (2, '2026-12-22T02:00:00Z', 'archaeology', '70000083', '十里', 'home', 6, '木目子原版立绘 https://tieba.baidu.com/p/12345', 'open');
       CREATE TABLE telemetry_events (
         id INTEGER PRIMARY KEY, created_at TEXT, session_id TEXT, quwan_id TEXT,
         map_id TEXT, tutorial_step INTEGER, event_name TEXT, meta_json TEXT
@@ -246,10 +247,24 @@ test('collect-inbox.mjs prioritizes obs-spool, supports --skip-spool fallback, a
     assert.equal(jsonPrimary.sourceErrors.length, 0);
     assert.equal(jsonPrimary.counts.errorsNew, 1);
     assert.equal(jsonPrimary.counts.spoolErrors, 1);
+    assert.equal(jsonPrimary.counts.feedbackNew, 2);
+    assert.deepEqual(jsonPrimary.counts.feedbackByCategory, { bug: 1, archaeology: 1 });
+    assert.equal(jsonPrimary.feedback[1].category, 'archaeology');
+    assert.equal(jsonPrimary.feedback[1].nickname, '十里');
     assert.equal(jsonPrimary.pulse.source, 'spool');
     assert.equal(jsonPrimary.pulse.registeredUsers, 3);
     assert.equal(jsonPrimary.pulse.uniqueSessions24h, 1);
     assert.equal(jsonPrimary.errorGroups[0].fingerprint, 'fp_live_0000000001');
+
+    // 1b. Markdown digest surfaces archaeology category & label cleanly without dropping
+    const outMd = execFileSync(
+      process.execPath,
+      [collectScript, '--skip-qq', '--skip-spool', '--cursor', cursorPath],
+      { env: { ...process.env, SNJLW_DB_PATH: dbPath }, encoding: 'utf8' },
+    );
+    assert.ok(outMd.includes('archaeology（考古素材投稿）'));
+    assert.ok(outMd.includes('70000083 (十里)'));
+    assert.ok(outMd.includes('https://tieba.baidu.com/p/12345'));
 
     // 2. --skip-spool explicitly falls back to sqlite_fallback
     const outSkip = execFileSync(
