@@ -160,6 +160,16 @@
   filter: drop-shadow(0 3px 6px rgba(48, 22, 8, 0.28));
 }
 
+.v2-ld-top-tools {
+  position: absolute;
+  top: calc(18px + var(--v2-inset-y, 0px));
+  right: calc(30px + var(--v2-inset-x, 0px));
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+
 .v2-ld-overlay {
   position: absolute;
   inset: 0;

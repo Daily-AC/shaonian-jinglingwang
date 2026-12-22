@@ -1001,6 +1001,11 @@ export default function App() {
   const [sfxVol, setSfxVol] = useState<number>(initAudio.sfxVolume);
   const [bgmSource, setBgmSource] = useState<BgmSource>(initAudio.bgmSource);
 
+  useEffect(() => {
+    setMuted(audio.isMuted());
+    return audio.subscribeMute(setMuted);
+  }, []);
+
   const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<WorldStageHandle | null>(null);
   const battleDebugRef = useRef<BattleDebugHandle | null>(null);
@@ -5440,10 +5445,9 @@ export default function App() {
   }, [updateSave, showToast]);
 
   const handleToggleMute = useCallback(() => {
-    const next = !muted;
+    const next = audio.toggleMute();
     setMuted(next);
-    audio.setMuted(next);
-  }, [muted]);
+  }, []);
 
   const handleUpdateAudio = useCallback((patch: Partial<AudioSettingsPatch>) => {
     if (typeof patch.muted === 'boolean') {
@@ -6591,6 +6595,7 @@ export default function App() {
             className="viewport-tiny-btn"
             onClick={handleToggleMute}
             aria-label={muted ? '开启声音' : '静音'}
+            aria-pressed={muted}
             title={muted ? '开启声音' : '静音'}
           >
             <HandPaintedIcon name={muted ? 'soundOff' : 'soundOn'} size={15} />

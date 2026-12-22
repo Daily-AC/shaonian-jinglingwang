@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ApiError } from '../../../src/engine/api.ts';
 import { SERVERS } from '../../../src/data/world.ts';
 import {
-  act, all, choose, click, copy, element, exists, flush, focus, input, isolate,
+  act, all, audio, choose, click, copy, element, exists, flush, focus, input, isolate,
   key, mount, one, prepare, press, tap, trigger, unmount,
 } from './support.mjs';
 import { resetStage, state } from './stage.mjs';
@@ -363,4 +363,84 @@ test('a missing native host does not attach a Pixi renderer',async t=>{
   assert.equal(scene.root.findByProps({'aria-label':'大厅'}).props['data-v2-screen'],'login');
   assert.equal(state.stages.length,0);
   act(()=>scene.unmount());
+});
+
+test('onboarding screens share a reactive mute control with persistence and cross-screen sync', async t => {
+  const MUTE_KEY = 'snjlw_audio_muted_v1';
+  t.after(() => {
+    audio.setMuted(false);
+    localStorage.removeItem(MUTE_KEY);
+  });
+  audio.setMuted(false);
+  localStorage.removeItem(MUTE_KEY);
+
+  // 1. AuthHallV2 (login) renders unmuted button, clicking mutes and persists
+  const q = open(t, 'login');
+  await flush();
+  const muteBtn = () => element('v2-ob-mute-toggle');
+  const muteIcon = () => muteBtn().querySelector('img');
+  const muteTip = () => one('.v2-ob-mute-tip');
+  assert.equal(muteBtn().ariaLabel, '静音');
+  assert.equal(muteBtn().ariaPressed, 'false');
+  assert.equal(muteTip().textContent, '静音');
+  assert.match(muteIcon().src, /icon_sound_on\.png$/);
+  trigger(muteIcon(), 'error');
+
+  tap('v2-ob-mute-toggle');
+  assert.equal(audio.isMuted(), true);
+  assert.equal(localStorage.getItem(MUTE_KEY), '1');
+  assert.equal(muteBtn().ariaLabel, '开启声音');
+  assert.equal(muteBtn().ariaPressed, 'true');
+  assert.equal(muteTip().textContent, '开启声音');
+  assert.match(muteIcon().src, /icon_sound_muted\.png$/);
+
+  // 2. Switching to register keeps the muted state in lockstep
+  q.update({ mode: 'register' });
+  assert.equal(muteBtn().ariaPressed, 'true');
+  assert.equal(muteBtn().ariaLabel, '开启声音');
+
+  // 3. Mounting CharSelectV2 inherits persisted/live muted state and syncs on external audio.setMuted
+  mount(CharSelectV2, {
+    accountLabel: '本地账号', quwanId: '12345678', slots: demoSlots(),
+    authenticated: true, loadingSlots: false, preferredSlot: null,
+    resolveCostume: (g) => `./assets/v2/onboarding/trainer_${g === 'girl' ? 'girl' : 'boy'}_v2.png`,
+    onEnterSlot: q.action('enter'), onCreateNew: q.action('create'),
+    onDeleteSlot: q.action('delete'), onSwitchAccount: q.action('switch'), onBack: q.action('charBack'),
+  });
+  await flush();
+  assert.equal(muteBtn().ariaPressed, 'true');
+  assert.equal(muteBtn().ariaLabel, '开启声音');
+  act(() => { audio.setMuted(false); });
+  assert.equal(muteBtn().ariaPressed, 'false');
+  assert.equal(muteBtn().ariaLabel, '静音');
+  assert.equal(localStorage.getItem(MUTE_KEY), '0');
+
+  // 4. ServerSelectV2 toggles mute and unmute cleanly (including when playSfx throws on unmute)
+  state.reply = async () => ({ channels: [], totalOnline: 0 });
+  mount(ServerSelectV2, {
+    rowClassName: 'srv-row', quickLabel: '快速进入', 'aria-label': '快速进入',
+    onSelectAndEnter: q.action('srvEnter'), onBackToCharSelect: q.action('srvBack'),
+  });
+  await flush();
+  assert.equal(muteBtn().ariaPressed, 'false');
+  tap('v2-ob-mute-toggle');
+  assert.equal(audio.isMuted(), true);
+  assert.equal(muteBtn().ariaPressed, 'true');
+  q.sounds.mock.mockImplementation(() => { throw Error('audio blocked'); });
+  tap('v2-ob-mute-toggle');
+  assert.equal(audio.isMuted(), false);
+  assert.equal(muteBtn().ariaPressed, 'false');
+
+  // 5. TrainerRegistration renders mute toggle and clicking it never dismisses the modal
+  mount(TrainerRegistration, {
+    draft: { playerName: '', gender: 'M' },
+    onRegister: q.action('regDone'),
+    onBack: q.action('regBack'),
+  });
+  assert.equal(muteBtn().ariaPressed, 'false');
+  tap('v2-ob-mute-toggle');
+  assert.equal(audio.isMuted(), true);
+  assert.equal(muteBtn().ariaPressed, 'true');
+  assert.equal(q.calls('regBack').length, 0);
+  assert.ok(exists(char('create-modal')));
 });

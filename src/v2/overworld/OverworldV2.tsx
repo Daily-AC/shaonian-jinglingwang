@@ -181,7 +181,11 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
 
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
   const [stageReady, setStageReady] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(() => audio.isMuted());
+  useEffect(() => {
+    setMuted(audio.isMuted());
+    return audio.subscribeMute(setMuted);
+  }, []);
   const [chatInput, setChatInput] = useState('');
   const [cheerIdx, setCheerIdx] = useState(0);
   const [localClaimedEggs, setLocalClaimedEggs] = useState<ReadonlySet<string>>(() => new Set());
@@ -670,16 +674,14 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   }, []);
 
   const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      try {
-        audio.setMuted(next);
-      } catch {
-        // ignore
-      }
-      showToast(next ? '游戏声音已静音' : '游戏声音已开启', 2200);
-      return next;
-    });
+    const next = !audio.isMuted();
+    try {
+      audio.setMuted(next);
+    } catch {
+      // ignore
+    }
+    setMuted(next);
+    showToast(next ? '游戏声音已静音' : '游戏声音已开启', 2200);
   }, [showToast]);
 
   const handleCycleQuality = useCallback(() => {

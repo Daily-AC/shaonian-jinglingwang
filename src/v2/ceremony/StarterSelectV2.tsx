@@ -20,6 +20,7 @@ import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import {
   SunnyBackButton,
+  SunnyMuteButton,
   SunnyOrbButton,
   SunnyPillBadge,
 } from '../onboarding/OnboardingChrome.tsx';
@@ -335,6 +336,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 
         <div className="v2-cer-header-side v2-cer-header-side--right">
           <SunnyPillBadge className="v2-ob-pact-name">{trainerName} · {serverName}</SunnyPillBadge>
+          <SunnyMuteButton dataTestId="v2-starter-mute-toggle" />
         </div>
       </header>
 

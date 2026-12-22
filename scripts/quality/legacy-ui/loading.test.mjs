@@ -5,6 +5,7 @@ import { act, all, click, clock, mount, one, unmount } from '../dom.mjs';
 import { button, choose, findButton, game, text, tick } from '../menus/kit.mjs';
 import { settle } from '../menus/actions.mjs';
 import { AssetLoadingScreen, MobilePortraitBar, QuwanLoadingStage } from '../../../src/components/AssetLoadingScreen.tsx';
+import { audio } from '../../../src/engine/audio.ts';
 
 const pills = () => all('.f13w-telemetry-pill').map(el => el.textContent);
 const progress = () => one('[role=progressbar]');
@@ -44,7 +45,7 @@ test('a burst stays at the chosen star, a replacement arrives later, and tips ro
   const tip = () => one('.f13w-tip-text').textContent;
   assert.equal(progress().style.zIndex, '73');
   assert.equal(tip(), '一');
-  expectRender(progress(), 'be664685b0720b14ae6ad90051eab92e64240796c4472bec2bd8afc6df0da949', 'first loading frame');
+  expectRender(progress(), 'c487cba7c618126bbaf1a0aeb58d78f7809a8f623a368d5ac8d4070f69758f7d', 'first loading frame');
   assert.equal(stars().length, 5);
   assert.equal(one('.f13w-sky-score span').textContent, '点一点空中的星光球吧');
   const point = el => [el.style.left,el.style.top];
@@ -240,4 +241,21 @@ test('an origin-only route omits mirror label and ignores non-positive speed', a
   assert.doesNotMatch(meta(), /\/s/);
   update({originOnly:false,mirrorLabel:'本地',speedBps:2048});
   assert.match(meta(), /本地 · 2 KB\/s/);
+});
+
+test('QuwanLoadingStage toggles and syncs audio mute state cleanly', async t => {
+  t.after(() => { audio.setMuted(false); });
+  audio.setMuted(false);
+  game(t);
+  mount(QuwanLoadingStage, { title: '启程', percent: 25 });
+  const btn = () => one('[data-testid="f13w-loading-mute-toggle"]');
+  assert.equal(btn().ariaLabel, '静音');
+  assert.equal(btn().ariaPressed, 'false');
+  await click(btn());
+  assert.equal(audio.isMuted(), true);
+  assert.equal(btn().ariaLabel, '开启声音');
+  assert.equal(btn().ariaPressed, 'true');
+  await click(btn());
+  assert.equal(audio.isMuted(), false);
+  assert.equal(btn().ariaPressed, 'false');
 });

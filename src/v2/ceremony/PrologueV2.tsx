@@ -17,6 +17,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
+import { SunnyMuteButton } from '../onboarding/SunnyMuteButton.tsx';
 import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
@@ -324,21 +325,24 @@ export const PrologueV2: React.FC<PrologueV2Props> = ({
           <span className="v2-cer-act-ribbon-text">{currentSpec.tag}</span>
         </div>
 
-        <ActionPlateButton
-          tone="bronze"
-          size="sm"
-          label="跳过"
-          className="v2-cer-skip-ticket"
-          onClick={() => {
-            try {
-              audio.playSfx('click');
-            } catch {
-              // ignore
-            }
-            finishOnce();
-          }}
-          dataAttrs={{ 'data-testid': 'v2-prologue-skip' }}
-        />
+        <div className="v2-cer-prologue-actions">
+          <SunnyMuteButton dataTestId="v2-prologue-mute-toggle" />
+          <ActionPlateButton
+            tone="bronze"
+            size="sm"
+            label="跳过"
+            className="v2-cer-skip-ticket"
+            onClick={() => {
+              try {
+                audio.playSfx('click');
+              } catch {
+                // ignore
+              }
+              finishOnce();
+            }}
+            dataAttrs={{ 'data-testid': 'v2-prologue-skip' }}
+          />
+        </div>
       </header>
 
       {/* Layer 6: Pure Borderless 3.3r Comic Subtitle with Gold Keyword Highlights (Zero Pagination Dots / Zero Manual Hint) */}

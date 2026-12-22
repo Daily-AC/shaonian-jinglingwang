@@ -9,6 +9,7 @@ import {
 } from '../utils/pwaInstall.ts';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { useV2EscapeHatch } from '../v2/runtime/interactionGuards.ts';
+import { useAudioMuted } from '../v2/onboarding/SunnyMuteButton.tsx';
 import { lazyEntry } from './entryV2.ts';
 import '../styles/flash-2013-onboarding.css';
 
@@ -119,6 +120,7 @@ export const QuwanLoadingStage: React.FC<QuwanLoadingStageProps> = ({
   const [orbs, setOrbs] = useState<SkyStarOrb[]>(() => [...INITIAL_SKY_ORBS]);
   const [bursts, setBursts] = useState<SkyBurst[]>([]);
   const [poppedCount, setPoppedCount] = useState(0);
+  const muted = useAudioMuted();
   const nextIdRef = useRef(20);
   const timersRef = useRef<number[]>([]);
 
@@ -238,11 +240,35 @@ export const QuwanLoadingStage: React.FC<QuwanLoadingStageProps> = ({
           <SpriteBallIcon size={18} variant="normal" />
           <span>{badgeLabel}</span>
         </div>
-        <div className="f13w-sky-score tabular">
-          <HandPaintedIcon name="sparkle" size={14} color="#FFE46B" />
-          <span>
-            {poppedCount > 0 ? `已点亮星光 × ${poppedCount}` : '点一点空中的星光球吧'}
-          </span>
+        <div className="f13w-load-top-right">
+          <div className="f13w-sky-score tabular">
+            <HandPaintedIcon name="sparkle" size={14} color="#FFE46B" />
+            <span>
+              {poppedCount > 0 ? `已点亮星光 × ${poppedCount}` : '点一点空中的星光球吧'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={`f13w-load-mute-btn${muted ? ' f13w-load-mute-btn--muted' : ''}`}
+            aria-label={muted ? '开启声音' : '静音'}
+            aria-pressed={muted}
+            title={muted ? '开启声音' : '静音'}
+            data-testid="f13w-loading-mute-toggle"
+            onClick={(e) => {
+              e.stopPropagation();
+              const nextMuted = audio.toggleMute();
+              if (!nextMuted) {
+                try {
+                  audio.unlock();
+                  audio.playSfx('click');
+                } catch {
+                  // ignore
+                }
+              }
+            }}
+          >
+            <HandPaintedIcon name={muted ? 'soundOff' : 'soundOn'} size={16} />
+          </button>
         </div>
       </div>
 

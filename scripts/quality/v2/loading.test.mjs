@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {act,all,copy,element,exists,flush,isolate,mount,one,prepare,tap,trigger,unmount} from './support.mjs';
+import {act,all,audio,copy,element,exists,flush,isolate,mount,one,prepare,tap,trigger,unmount} from './support.mjs';
 import {resetStage,state} from './stage.mjs';
 isolate(['../runtime/qualityManager.ts','./loadingPixi.ts']);
 const {LoadingV2}=await import('../../../src/v2/onboarding/LoadingV2.tsx');
@@ -102,4 +102,19 @@ test('without a canvas host the painted 9-ball fallback renders all balls safely
   assert.equal(state.stages.length,0);
   assert.equal(scene.root.findAllByProps({className:'v2-ld-instant-ball'}).length,9);
   act(()=>scene.unmount());
+});
+
+test('loading stage exposes reactive mute toggle synced with audio engine', async t => {
+  t.after(() => { audio.setMuted(false); });
+  audio.setMuted(false);
+  await loader(t, { percent: 42, heading: '准备小岛' });
+  const btn = () => element('v2-loading-mute-toggle');
+  assert.equal(btn().ariaLabel, '静音');
+  assert.equal(btn().ariaPressed, 'false');
+  tap('v2-loading-mute-toggle');
+  assert.equal(audio.isMuted(), true);
+  assert.equal(btn().ariaLabel, '开启声音');
+  assert.equal(btn().ariaPressed, 'true');
+  act(() => { audio.setMuted(false); });
+  assert.equal(btn().ariaPressed, 'false');
 });
