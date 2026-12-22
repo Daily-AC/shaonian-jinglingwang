@@ -16,6 +16,8 @@ import type {
   PvpRosterValidationIssue,
   PvpServerWsMessage,
   PvpTurnEvent,
+  TownMirrorSparRewardInfo,
+  TownMirrorSparRule,
 } from '../../../shared/protocol.ts';
 import { PVP_MAX_EV_SINGLE, PVP_MAX_EV_TOTAL } from '../../../shared/protocol.ts';
 import { getClientLegalSkillPool } from './pvpCopy.ts';
@@ -62,6 +64,10 @@ export interface PvpMatchEndSummary {
   ratingDelta: number;
   ratingNote?: PvpRatingNote;
   isBotMatch?: boolean;
+  isTownMirror?: boolean;
+  mirrorTargetQuwanId?: string;
+  mirrorRule?: TownMirrorSparRule;
+  townMirrorReward?: TownMirrorSparRewardInfo;
   botSourceNickname?: string;
   botDifficulty?: PvpBotDifficulty;
   isFriendRoom?: boolean;
@@ -493,6 +499,27 @@ export class PvpClientController {
     return this.send({ type: 'pvp_decline_bot_offer' });
   }
 
+  startTownMirrorSpar(params: {
+    targetQuwanId: string;
+    rule: TownMirrorSparRule;
+    party?: SpriteInstance[];
+    fairBuilds?: PvpFairBuildEntry[];
+    nickname?: string;
+    slotIndex?: 0 | 1 | 2;
+  }): boolean {
+    this.clearError();
+    const payload: Extract<PvpClientWsMessage, { type: 'pvp_mirror_spar' }> = {
+      type: 'pvp_mirror_spar',
+      targetQuwanId: params.targetQuwanId,
+      rule: params.rule,
+      ...(params.party ? { party: params.party } : {}),
+      ...(params.fairBuilds ? { fairBuilds: params.fairBuilds } : {}),
+      ...(params.nickname ? { nickname: params.nickname } : {}),
+      ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
+    };
+    return this.sendLobby('queue', payload);
+  }
+
   createRoom(params: {
     mode: PvpMode;
     party?: SpriteInstance[];
@@ -813,6 +840,10 @@ export class PvpClientController {
           ratingDelta: msg.ratingDelta,
           ...(msg.ratingNote ? { ratingNote: msg.ratingNote } : {}),
           ...(msg.isBotMatch ? { isBotMatch: true } : {}),
+          ...(msg.isTownMirror ? { isTownMirror: true } : {}),
+          ...(msg.mirrorTargetQuwanId ? { mirrorTargetQuwanId: msg.mirrorTargetQuwanId } : {}),
+          ...(msg.mirrorRule ? { mirrorRule: msg.mirrorRule } : {}),
+          ...(msg.townMirrorReward ? { townMirrorReward: msg.townMirrorReward } : {}),
           ...(msg.botSourceNickname ? { botSourceNickname: msg.botSourceNickname } : {}),
           ...(msg.botDifficulty ? { botDifficulty: msg.botDifficulty } : {}),
           ...(msg.isFriendRoom ? { isFriendRoom: true } : {}),

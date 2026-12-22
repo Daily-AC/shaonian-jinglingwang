@@ -69,6 +69,7 @@ import {
   formatEndReason,
   formatMatchRatingNote,
   formatShieldLabel,
+  formatTownMirrorRewardSummary,
   stripBotPrefix,
 } from './pvpCopy.ts';
 import {
@@ -954,7 +955,11 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
     return (
       <div className={`v2-bat-status-cluster${isEnemy ? ' v2-bat-status-cluster--enemy' : ''}`}>
         <span className={`v2-bat-pvp-trainer-pill${isEnemy ? ' v2-bat-pvp-trainer-pill--opp' : ''}`}>
-          {isEnemy && pub.isBot && <span className="v2-bat-pvp-bot-chip">【镜像AI】</span>}
+          {isEnemy && pub.isBot && (
+            <span className="v2-bat-pvp-bot-chip">
+              {pub.isTownMirror || snapshot.isTownMirror ? '【城镇留影】' : '【镜像AI】'}
+            </span>
+          )}
           {isEnemy
             ? pub.isBot
               ? stripBotPrefix(pub.nickname)
@@ -1214,8 +1219,10 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                 </div>
               )}
               {snapshot.isBotMatch && (
-                <div className="v2-bat-pvp-bot-tag" aria-label="镜像AI对局">
-                  【镜像AI】{formatBotDifficultyLabel(snapshot.botDifficulty)}
+                <div className="v2-bat-pvp-bot-tag" aria-label={snapshot.isTownMirror ? '城镇留影切磋' : '镜像AI对局'}>
+                  {snapshot.isTownMirror
+                    ? `【城镇留影】${snapshot.mirrorRule === 'fair_100' ? '公平 100 级' : '原等级切磋'}`
+                    : `【镜像AI】${formatBotDifficultyLabel(snapshot.botDifficulty)}`}
                 </div>
               )}
             </div>
@@ -1592,7 +1599,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                 <button
                   type="button"
                   data-v2-hex="run"
-                  aria-label={snapshot.phase === 'active' ? '认输' : '返回竞技场'}
+                  aria-label={snapshot.phase === 'active' ? '认输' : snapshot.isTownMirror ? '返回城镇' : '返回竞技场'}
                   className="v2-bat-hex-btn v2-bat-hex-btn--run"
                   onClick={() => {
                     audio.playSfx('click');
@@ -1683,14 +1690,14 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                       {formatEndReason(lastMatchEnd.reason, resultState.isWinner, resultState.isDraw)}
                     </p>
                     {lastMatchEnd.isBotMatch && (
-                      <div className="v2-bat-pvp-bot-summary" aria-label="镜像AI对手信息">
-                        <span className="v2-bat-pvp-bot-chip">【镜像AI】</span>
+                      <div className="v2-bat-pvp-bot-summary" aria-label={lastMatchEnd.isTownMirror ? '城镇留影对手信息' : '镜像AI对手信息'}>
+                        <span className="v2-bat-pvp-bot-chip">
+                          {lastMatchEnd.isTownMirror ? '【城镇留影】' : '【镜像AI】'}
+                        </span>
                         <span>
-                          {lastMatchEnd.botSourceNickname
-                            ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容`
-                            : '联盟守门员'}
-                          {' · '}
-                          {formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}
+                          {lastMatchEnd.isTownMirror
+                            ? `${lastMatchEnd.botSourceNickname ?? '训练师'} 的镜像 · ${lastMatchEnd.mirrorRule === 'fair_100' ? '公平 100 级同步' : '原等级切磋'}`
+                            : `${lastMatchEnd.botSourceNickname ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容` : '联盟守门员'} · ${formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}`}
                         </span>
                       </div>
                     )}
@@ -1703,18 +1710,22 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                       </div>
                       <div className="v2-bat-pvp-result-tile">
                         <span className="v2-bat-pvp-result-k">
-                          {lastMatchEnd.mode === 'ranked_fair'
-                            ? `${lastMatchEnd.season} 排位积分`
-                            : '友谊赛积分'}
+                          {lastMatchEnd.isTownMirror
+                            ? '排位积分影响'
+                            : lastMatchEnd.mode === 'ranked_fair'
+                              ? `${lastMatchEnd.season} 排位积分`
+                              : '友谊赛积分'}
                         </span>
                         <span
                           className={[
                             'v2-bat-pvp-result-v',
+                            !lastMatchEnd.isTownMirror &&
                             !lastMatchEnd.isFriendRoom &&
                             lastMatchEnd.mode === 'ranked_fair' &&
                             lastMatchEnd.ratingDelta > 0
                               ? 'v2-bat-pvp-result-v--up'
-                              : !lastMatchEnd.isFriendRoom &&
+                              : !lastMatchEnd.isTownMirror &&
+                                  !lastMatchEnd.isFriendRoom &&
                                   lastMatchEnd.mode === 'ranked_fair' &&
                                   lastMatchEnd.ratingDelta < 0
                                 ? 'v2-bat-pvp-result-v--down'
@@ -1723,15 +1734,28 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                             .filter(Boolean)
                             .join(' ')}
                         >
-                          {lastMatchEnd.ratingBefore} → {lastMatchEnd.ratingAfter}
-                          {lastMatchEnd.mode === 'casual_free'
-                            ? ' (不扣分)'
-                            : lastMatchEnd.isFriendRoom
-                              ? ' (不计分)'
-                              : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`}
+                          {lastMatchEnd.isTownMirror
+                            ? '零排位分影响 (+0)'
+                            : `${lastMatchEnd.ratingBefore} → ${lastMatchEnd.ratingAfter}${
+                                lastMatchEnd.mode === 'casual_free'
+                                  ? ' (不扣分)'
+                                  : lastMatchEnd.isFriendRoom
+                                    ? ' (不计分)'
+                                    : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`
+                              }`}
                         </span>
                       </div>
                     </div>
+                    {lastMatchEnd.isTownMirror && lastMatchEnd.townMirrorReward && (
+                      <p className="v2-bat-pvp-result-note" data-town-mirror-reward="1">
+                        {formatTownMirrorRewardSummary(lastMatchEnd.townMirrorReward)}
+                      </p>
+                    )}
+                    {lastMatchEnd.isTownMirror && !lastMatchEnd.townMirrorReward && lastMatchEnd.reason === 'forfeit' && (
+                      <p className="v2-bat-pvp-result-note" data-town-mirror-reward="forfeit">
+                        主动认输未发放本次鼓励奖励，不消耗今日留影切磋奖励次数
+                      </p>
+                    )}
                     {(() => {
                       const note = formatMatchRatingNote(lastMatchEnd);
                       return note ? <p className="v2-bat-pvp-result-note">{note}</p> : null;
@@ -1752,7 +1776,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                       <ActionPlateButton
                         tone="sapphire"
                         size="sm"
-                        label="返回竞技场"
+                        label={lastMatchEnd.isTownMirror ? '返回城镇' : '返回竞技场'}
                         onClick={() => {
                           audio.playSfx('uiClose');
                           onReturnToLobby();

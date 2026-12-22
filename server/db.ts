@@ -28,14 +28,18 @@ import type {
   TelemetryEventName,
   TelemetryEventStat,
   TelemetrySummaryData,
+  TownMirrorSparRewardInfo,
   TrainerPartyPreview,
   TrainerPublicCard,
   VisitFarmPlotPreview,
 } from '../shared/protocol.ts';
 import {
   TELEMETRY_FUNNEL_STEPS,
+  TOWN_MIRROR_DAILY_REWARD_LIMIT,
+  TOWN_MIRROR_REWARD_PEARLS,
   parseSlotIndex,
   sanitizeAvatar,
+  sanitizeMapId,
   sanitizeNickname,
   sanitizeServerName,
   sanitizeTimerRefKey,
@@ -1028,6 +1032,31 @@ interface UserRow {
   password_hash: string;
 }
 
+export interface TownMirrorCandidateRecord {
+  userId: number;
+  quwanId: string;
+  nickname: string;
+  mapId: MapId;
+  avatar: {
+    gender: 'M' | 'F';
+    costumeId: string;
+    followerSpeciesId: string | null;
+    followerShiny: boolean;
+  };
+  lastActiveAt: string;
+  totalPower: number;
+  badgeCount: number;
+}
+
+export interface TownMirrorSparTargetRecord {
+  userId: number;
+  quwanId: string;
+  nickname: string;
+  allowTownMirror: boolean;
+  party: SpriteInstance[];
+  lastActiveAt: string | null;
+}
+
 interface SaveMetaRow {
   slot_index: number;
   version: number;
@@ -1669,6 +1698,28 @@ export class AppDatabase {
       END;
     `);
 
+    // Dedicated per-user town offline mirror opt-in preferences (preserves legacy 7-column `users` table untouched)
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS main.user_town_mirror_prefs (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        allow_town_mirror INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS main.town_mirror_spar_rewards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        challenger_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reward_date TEXT NOT NULL,
+        match_id TEXT NOT NULL,
+        pearls_granted INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        UNIQUE (challenger_user_id, target_user_id, reward_date)
+      );
+      CREATE INDEX IF NOT EXISTS main.idx_town_mirror_rewards_day
+        ON town_mirror_spar_rewards(challenger_user_id, reward_date);
+    `);
+
     // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
     initPvpSchema(this.db);
     initQuotaSchema(this.db);
@@ -1980,6 +2031,7 @@ export class AppDatabase {
           quwanId,
           username,
           displayName: username,
+          allowTownMirror: true,
         },
       };
     } catch (err) {
@@ -2011,9 +2063,14 @@ export class AppDatabase {
 
     const row = this.db
       .prepare(
-        'SELECT id, quwan_id, username, display_name, password_hash FROM users WHERE username = ? OR quwan_id = ? LIMIT 1',
+        `SELECT u.id, u.quwan_id, u.username, u.display_name, u.password_hash,
+                COALESCE(p.allow_town_mirror, 1) AS allow_town_mirror
+         FROM users u
+         LEFT JOIN user_town_mirror_prefs p ON p.user_id = u.id
+         WHERE u.username = ? OR u.quwan_id = ?
+         LIMIT 1`,
       )
-      .get(identifier, identifier) as UserRow | undefined;
+      .get(identifier, identifier) as (UserRow & { allow_town_mirror?: number | null }) | undefined;
 
     if (!row) {
       return null;
@@ -2031,6 +2088,7 @@ export class AppDatabase {
       quwanId: row.quwan_id,
       username: row.username,
       displayName: row.display_name,
+      allowTownMirror: row.allow_town_mirror !== 0,
     };
   }
 
@@ -2045,9 +2103,14 @@ export class AppDatabase {
 
     const row = this.db
       .prepare(
-        'SELECT id, quwan_id, username, display_name, password_hash FROM users WHERE username = ? OR quwan_id = ? LIMIT 1',
+        `SELECT u.id, u.quwan_id, u.username, u.display_name, u.password_hash,
+                COALESCE(p.allow_town_mirror, 1) AS allow_town_mirror
+         FROM users u
+         LEFT JOIN user_town_mirror_prefs p ON p.user_id = u.id
+         WHERE u.username = ? OR u.quwan_id = ?
+         LIMIT 1`,
       )
-      .get(identifier, identifier) as UserRow | undefined;
+      .get(identifier, identifier) as (UserRow & { allow_town_mirror?: number | null }) | undefined;
 
     if (!row) {
       return null;
@@ -2066,12 +2129,20 @@ export class AppDatabase {
       quwanId: row.quwan_id,
       username: row.username,
       displayName: row.display_name,
+      allowTownMirror: row.allow_town_mirror !== 0,
     };
   }
 
   findUserByQuwanId(
     quwanId: string,
-  ): { id: number; quwanId: string; username: string; displayName: string } | null {
+  ): {
+    id: number;
+    quwanId: string;
+    username: string;
+    displayName: string;
+    allowTownMirror: boolean;
+    lastLoginAt: string | null;
+  } | null {
     if (typeof quwanId !== 'string') {
       return null;
     }
@@ -2081,10 +2152,22 @@ export class AppDatabase {
     }
     const row = this.db
       .prepare(
-        'SELECT id, quwan_id, username, display_name FROM users WHERE quwan_id = ? LIMIT 1',
+        `SELECT u.id, u.quwan_id, u.username, u.display_name, u.last_login_at,
+                COALESCE(p.allow_town_mirror, 1) AS allow_town_mirror
+         FROM users u
+         LEFT JOIN user_town_mirror_prefs p ON p.user_id = u.id
+         WHERE u.quwan_id = ?
+         LIMIT 1`,
       )
       .get(clean) as
-      | { id: number; quwan_id: string; username: string; display_name: string }
+      | {
+          id: number;
+          quwan_id: string;
+          username: string;
+          display_name: string;
+          allow_town_mirror?: number | null;
+          last_login_at?: string | null;
+        }
       | undefined;
 
     if (!row) {
@@ -2095,6 +2178,8 @@ export class AppDatabase {
       quwanId: row.quwan_id,
       username: row.username,
       displayName: row.display_name,
+      allowTownMirror: row.allow_town_mirror !== 0,
+      lastLoginAt: row.last_login_at ?? null,
     };
   }
 
@@ -2140,9 +2225,12 @@ export class AppDatabase {
     const row = this.db
       .prepare(
         `
-        SELECT u.id, u.quwan_id, u.username, u.display_name, s.expires_at, s.replaced_at
+        SELECT u.id, u.quwan_id, u.username, u.display_name,
+               COALESCE(p.allow_town_mirror, 1) AS allow_town_mirror,
+               s.expires_at, s.replaced_at
         FROM sessions s
         JOIN users u ON u.id = s.user_id
+        LEFT JOIN user_town_mirror_prefs p ON p.user_id = u.id
         WHERE s.token_hash = ?
         LIMIT 1
       `,
@@ -2153,6 +2241,7 @@ export class AppDatabase {
           quwan_id: string;
           username: string;
           display_name: string;
+          allow_town_mirror?: number | null;
           expires_at: string;
           replaced_at: string | null;
         }
@@ -2178,6 +2267,7 @@ export class AppDatabase {
         quwanId: row.quwan_id,
         username: row.username,
         displayName: row.display_name,
+        allowTownMirror: row.allow_town_mirror !== 0,
       },
     };
   }
@@ -4806,6 +4896,8 @@ export class AppDatabase {
       serverName: presence.online && presence.serverName ? presence.serverName : metrics.serverName,
       online: presence.online,
       currentMapId: presence.online ? presence.mapId : null,
+      lastActiveAt: latestSlot?.updatedAt ?? user.lastLoginAt ?? null,
+      allowTownMirror: user.allowTownMirror,
       friendshipStatus,
       partyPreview: metrics.partyPreview,
     };
@@ -5854,5 +5946,369 @@ export class AppDatabase {
       entries,
       myRank,
     };
+  }
+
+  getUserAllowTownMirror(userId: number): boolean {
+    const row = this.db
+      .prepare('SELECT allow_town_mirror FROM user_town_mirror_prefs WHERE user_id = ? LIMIT 1')
+      .get(userId) as { allow_town_mirror?: number | null } | undefined;
+    if (!row) return true;
+    return row.allow_town_mirror !== 0;
+  }
+
+  setUserAllowTownMirror(userId: number, allowed: boolean): boolean {
+    const val = allowed ? 1 : 0;
+    const updatedAt = new Date(this.now()).toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO user_town_mirror_prefs (user_id, allow_town_mirror, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           allow_town_mirror = excluded.allow_town_mirror,
+           updated_at = excluded.updated_at`,
+      )
+      .run(userId, val, updatedAt);
+    return allowed;
+  }
+
+  /**
+   * Read lightweight active trainer snapshots eligible for town offline mirror patrol.
+   * Uses `saves.summary_json` + `leaderboard_scores` whenever present to avoid `JSON.parse(payload_json)`.
+   */
+  listTownMirrorCandidates(limit = 120): TownMirrorCandidateRecord[] {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const rows = this.db
+      .prepare(
+        `
+        SELECT
+          s.user_id,
+          u.quwan_id,
+          s.player_name,
+          s.map_id,
+          s.badge_count,
+          s.updated_at,
+          s.summary_json,
+          CASE WHEN s.summary_json IS NULL THEN s.payload_json ELSE NULL END AS payload_json,
+          l.total_power AS lb_total_power,
+          l.gender AS lb_gender,
+          l.costume_id AS lb_costume_id
+        FROM saves s
+        JOIN users u ON u.id = s.user_id
+        LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
+        LEFT JOIN leaderboard_scores l
+          ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+        WHERE s.user_id > 0 AND COALESCE(p.allow_town_mirror, 1) = 1
+        ORDER BY s.updated_at DESC
+        LIMIT ?
+      `,
+      )
+      .all(safeLimit * 2) as Array<{
+      user_id: number;
+      quwan_id: string;
+      player_name: string;
+      map_id: string;
+      badge_count: number;
+      updated_at: string;
+      summary_json: string | null;
+      payload_json: string | null;
+      lb_total_power: number | null;
+      lb_gender: string | null;
+      lb_costume_id: string | null;
+    }>;
+
+    const seenUsers = new Set<number>();
+    const out: TownMirrorCandidateRecord[] = [];
+    for (const row of rows) {
+      if (seenUsers.has(row.user_id)) continue;
+      seenUsers.add(row.user_id);
+
+      let gender: 'M' | 'F' = row.lb_gender === 'F' ? 'F' : 'M';
+      let costumeId = typeof row.lb_costume_id === 'string' && row.lb_costume_id ? row.lb_costume_id : 'starter_cap';
+      let followerSpeciesId: string | null = null;
+      let followerShiny = false;
+      let totalPower = typeof row.lb_total_power === 'number' && Number.isFinite(row.lb_total_power)
+        ? Math.max(0, Math.floor(row.lb_total_power))
+        : 0;
+      let hasParty = false;
+
+      if (typeof row.summary_json === 'string' && row.summary_json) {
+        try {
+          const summary = JSON.parse(row.summary_json) as Partial<SaveSummaryCacheEntry>;
+          if (summary.gender === 'M' || summary.gender === 'F') gender = summary.gender;
+          if (typeof summary.equippedCostumeId === 'string' && summary.equippedCostumeId) {
+            costumeId = summary.equippedCostumeId;
+          }
+          if (Array.isArray(summary.partyPreview) && summary.partyPreview.length > 0) {
+            hasParty = true;
+            const lead =
+              (typeof summary.followUid === 'string'
+                ? summary.partyPreview.find((p) => p && p.uid === summary.followUid)
+                : undefined) ?? summary.partyPreview[0];
+            if (lead) {
+              const sid = lead.displaySpeciesId || lead.speciesId;
+              if (typeof sid === 'string' && SPECIES[sid]) {
+                followerSpeciesId = sid;
+                followerShiny = Boolean(lead.isShiny);
+              }
+            }
+          }
+        } catch {
+          // fallback to payload_json below if available
+        }
+      }
+
+      if (!hasParty) {
+        let payloadRaw = row.payload_json;
+        if (payloadRaw === null) {
+          const fallback = this.db
+            .prepare('SELECT payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1')
+            .get(row.user_id) as { payload_json?: string } | undefined;
+          payloadRaw = fallback?.payload_json ?? null;
+        }
+        if (typeof payloadRaw === 'string' && payloadRaw) {
+          try {
+            const save = JSON.parse(payloadRaw) as Partial<SaveSlot>;
+            if (save.gender === 'M' || save.gender === 'F') gender = save.gender;
+            if (typeof save.equippedCostumeId === 'string' && save.equippedCostumeId) {
+              costumeId = save.equippedCostumeId;
+            }
+            const party = Array.isArray(save.party) ? save.party : [];
+            if (party.length > 0) {
+              hasParty = true;
+              const lead = party.find((p) => p && p.uid === save.followUid) ?? party[0];
+              if (lead) {
+                const sid = lead.displaySpeciesId || lead.speciesId;
+                if (typeof sid === 'string' && SPECIES[sid]) {
+                  followerSpeciesId = sid;
+                  followerShiny = Boolean(lead.isShiny);
+                }
+              }
+              if (totalPower === 0) {
+                totalPower = calcTrainerCp(save as SaveSlot);
+              }
+            }
+          } catch {
+            // skip malformed save
+          }
+        }
+      }
+
+      if (!hasParty) continue;
+      const sanitizedAvatar = sanitizeAvatar({
+        gender,
+        costumeId,
+        followerSpeciesId,
+        followerShiny,
+      });
+      const safeMapId = sanitizeMapId(row.map_id) ?? 'shanbei';
+
+      out.push({
+        userId: row.user_id,
+        quwanId: row.quwan_id,
+        nickname: sanitizeNickname(row.player_name, `训练师#${row.user_id}`),
+        mapId: safeMapId,
+        avatar: {
+          gender: sanitizedAvatar.gender,
+          costumeId: sanitizedAvatar.costumeId,
+          followerSpeciesId: sanitizedAvatar.followerSpeciesId ?? null,
+          followerShiny: Boolean(sanitizedAvatar.followerShiny),
+        },
+        lastActiveAt: row.updated_at,
+        totalPower,
+        badgeCount: Math.max(0, Math.floor(Number(row.badge_count) || 0)),
+      });
+
+      if (out.length >= safeLimit) break;
+    }
+
+    return out;
+  }
+
+  /** Look up an offline player's latest party snapshot for town mirror sparring. */
+  getTownMirrorSparTarget(quwanId: string): TownMirrorSparTargetRecord | null {
+    const user = this.findUserByQuwanId(quwanId);
+    if (!user) return null;
+    const latestSlot = this.getPreferredOrLatestSaveSlot(user.id);
+    const party = Array.isArray(latestSlot?.save?.party) ? latestSlot.save.party : [];
+    const nickname = latestSlot?.save?.playerName
+      ? sanitizeNickname(latestSlot.save.playerName, user.displayName)
+      : sanitizeNickname(user.displayName);
+    return {
+      userId: user.id,
+      quwanId: user.quwanId,
+      nickname,
+      allowTownMirror: user.allowTownMirror,
+      party,
+      lastActiveAt: latestSlot?.updatedAt ?? user.lastLoginAt ?? null,
+    };
+  }
+
+  /**
+   * Atomically evaluate and grant the daily light encouragement reward for a town-mirror spar:
+   * - Up to `TOWN_MIRROR_DAILY_REWARD_LIMIT` (3) distinct targets per Beijing calendar day.
+   * - At most 1 reward per `(challengerUserId, targetUserId)` per Beijing day.
+   * - Never touches `pvp_ratings` or any target player resource.
+   */
+  claimTownMirrorSparReward(params: {
+    challengerUserId: number;
+    targetUserId: number;
+    matchId: string;
+    rewardDate: string;
+    slotIndex?: 0 | 1 | 2;
+    pearls?: number;
+  }): TownMirrorSparRewardInfo {
+    const rewardPearls = Math.max(0, Math.floor(params.pearls ?? TOWN_MIRROR_REWARD_PEARLS));
+    const limit = TOWN_MIRROR_DAILY_REWARD_LIMIT;
+    const nowIso = new Date(this.now()).toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existingTarget = this.db
+        .prepare(
+          `SELECT id FROM town_mirror_spar_rewards
+           WHERE challenger_user_id = ? AND target_user_id = ? AND reward_date = ?
+           LIMIT 1`,
+        )
+        .get(params.challengerUserId, params.targetUserId, params.rewardDate) as
+        | { id: number }
+        | undefined;
+
+      const countRow = this.db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM town_mirror_spar_rewards
+           WHERE challenger_user_id = ? AND reward_date = ?`,
+        )
+        .get(params.challengerUserId, params.rewardDate) as { cnt?: number } | undefined;
+      const usedCount = Number(countRow?.cnt ?? 0);
+
+      if (existingTarget) {
+        this.db.exec('COMMIT');
+        return {
+          pearlsGranted: 0,
+          dailyRewardedCount: usedCount,
+          dailyRewardLimit: limit,
+          targetAlreadyRewarded: true,
+          dailyCapReached: usedCount >= limit,
+          updatedSlot: null,
+        };
+      }
+
+      if (usedCount >= limit) {
+        this.db.exec('COMMIT');
+        return {
+          pearlsGranted: 0,
+          dailyRewardedCount: usedCount,
+          dailyRewardLimit: limit,
+          targetAlreadyRewarded: false,
+          dailyCapReached: true,
+          updatedSlot: null,
+        };
+      }
+
+      this.db
+        .prepare(
+          `INSERT INTO town_mirror_spar_rewards (
+             challenger_user_id, target_user_id, reward_date, match_id, pearls_granted, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          params.challengerUserId,
+          params.targetUserId,
+          params.rewardDate,
+          params.matchId,
+          rewardPearls,
+          nowIso,
+        );
+
+      let saveRow: (SaveFullRow & { slot_index: number }) | undefined;
+      if (params.slotIndex !== undefined) {
+        saveRow = this.db
+          .prepare(
+            'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
+          )
+          .get(params.challengerUserId, params.slotIndex) as
+          | (SaveFullRow & { slot_index: number })
+          | undefined;
+      }
+      if (!saveRow) {
+        saveRow = this.db
+          .prepare(
+            'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',
+          )
+          .get(params.challengerUserId) as (SaveFullRow & { slot_index: number }) | undefined;
+      }
+
+      let updatedSlot: TownMirrorSparRewardInfo['updatedSlot'] = null;
+      if (saveRow && rewardPearls > 0) {
+        const targetSlotIndex = parseSlotIndex(saveRow.slot_index);
+        if (targetSlotIndex !== null) {
+          const parsedSave = JSON.parse(saveRow.payload_json) as SaveSlot;
+          const curPearls =
+            typeof parsedSave.pearls === 'number' && Number.isFinite(parsedSave.pearls)
+              ? Math.max(0, Math.floor(parsedSave.pearls))
+              : 0;
+          const curStamps =
+            typeof parsedSave.stamps === 'number' && Number.isFinite(parsedSave.stamps)
+              ? Math.max(0, Math.floor(parsedSave.stamps))
+              : 0;
+          const nextPearls = curPearls + rewardPearls;
+          const nextVersion = saveRow.version + 1;
+
+          parsedSave.pearls = nextPearls;
+          parsedSave.updatedAt = nowIso;
+
+          const credit = this.db
+            .prepare(
+              `UPDATE saves
+               SET version = ?,
+                   pearls = ?,
+                   updated_at = ?,
+                   payload_json = ?
+               WHERE user_id = ? AND slot_index = ?`,
+            )
+            .run(
+              nextVersion,
+              nextPearls,
+              nowIso,
+              JSON.stringify(parsedSave),
+              params.challengerUserId,
+              targetSlotIndex,
+            );
+          if (credit.changes === 1) {
+            syncLeaderboardScoreRow(
+              this.db,
+              params.challengerUserId,
+              targetSlotIndex,
+              nextVersion,
+              parsedSave,
+              nowIso,
+            );
+            updatedSlot = {
+              slotIndex: targetSlotIndex,
+              version: nextVersion,
+              pearls: nextPearls,
+              stamps: curStamps,
+            };
+          }
+        }
+      }
+
+      this.db.exec('COMMIT');
+      return {
+        pearlsGranted: rewardPearls,
+        dailyRewardedCount: usedCount + 1,
+        dailyRewardLimit: limit,
+        targetAlreadyRewarded: false,
+        dailyCapReached: usedCount + 1 >= limit,
+        updatedSlot,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
   }
 }

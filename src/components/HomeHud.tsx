@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { HuntKind, MapId, QuestStepDef } from '../data/types.ts';
-import type { PvpMode } from '../../shared/protocol.ts';
+import type { PvpMode, TownMirrorSparRule } from '../../shared/protocol.ts';
 import type { PvpLobbyTab } from '../features/pvp/PvpArenaModal.tsx';
 import type {
   BattleCenterMode,
@@ -54,6 +54,7 @@ export type ActiveModal =
       initialTab?: PvpLobbyTab;
       autoJoinRoomCode?: string;
       autoCreateFriendTarget?: { quwanId: string; nickname: string };
+      autoMirrorSparTarget?: { quwanId: string; nickname: string; rule: TownMirrorSparRule };
     }
   | {
       kind: 'story';

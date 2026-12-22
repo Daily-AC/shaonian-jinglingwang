@@ -8,6 +8,7 @@ import type {
   PvpMode,
   PvpRatingNote,
   PvpShieldSnapshot,
+  TownMirrorSparRewardInfo,
 } from '../../../shared/protocol.ts';
 import { PVP_BOT_DAILY_RATED_LIMIT, PVP_BOT_RATING_CAP } from '../../../shared/protocol.ts';
 
@@ -117,17 +118,49 @@ export function formatBotDifficultyLabel(difficulty?: PvpBotDifficulty): string 
 }
 
 export function stripBotPrefix(nickname: string): string {
-  return nickname.replace(/^【镜像AI】\s*/, '').trim() || '联盟守门员';
+  return nickname.replace(/^【(?:镜像AI|城镇留影)】\s*/, '').trim() || '联盟守门员';
+}
+
+export function formatLastActiveAgoZh(iso: string | null | undefined, nowMs = Date.now()): string {
+  if (!iso) return '近期活跃';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '近期活跃';
+  const diffMs = Math.max(0, nowMs - ts);
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 5) return '刚刚活跃';
+  if (mins < 60) return `${mins} 分钟前`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  return '1 个月前';
+}
+
+export function formatTownMirrorRewardSummary(reward: TownMirrorSparRewardInfo): string {
+  if (reward.pearlsGranted > 0) {
+    return `获得切磋鼓励奖励 +${reward.pearlsGranted} 珍珠 · 今日留影奖励 ${reward.dailyRewardedCount}/${reward.dailyRewardLimit}`;
+  }
+  if (reward.targetAlreadyRewarded) {
+    return `今日已领过该训练师留影奖励（${reward.dailyRewardedCount}/${reward.dailyRewardLimit}），可继续自由切磋`;
+  }
+  if (reward.dailyCapReached) {
+    return `今日留影切磋奖励已领完（${reward.dailyRewardedCount}/${reward.dailyRewardLimit}），可继续自由切磋`;
+  }
+  return `今日留影奖励 ${reward.dailyRewardedCount}/${reward.dailyRewardLimit}`;
 }
 
 export function formatMatchRatingNote(info: {
   mode: PvpMode;
   ratingNote?: PvpRatingNote;
   isFriendRoom?: boolean;
+  isTownMirror?: boolean;
   isBotMatch?: boolean;
   dailyBotRatedUsed?: number;
   dailyBotRatedLimit?: number;
 }): string | null {
+  if (info.isTownMirror || info.ratingNote === 'town_mirror') {
+    return '城镇留影切磋 · 零排位分影响';
+  }
   if (info.isFriendRoom || info.ratingNote === 'friend_room') {
     return '好友约战不计排位分';
   }

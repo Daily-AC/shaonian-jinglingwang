@@ -4,8 +4,14 @@ import type {
   PvpClientWsMessage,
   PvpFairBuildEntry,
   PvpMode,
+  TownMirrorSparRule,
 } from '../../shared/protocol.ts';
-import { VALID_PVP_MODES, sanitizeNickname } from '../../shared/protocol.ts';
+import {
+  VALID_PVP_MODES,
+  VALID_TOWN_MIRROR_SPAR_RULES,
+  sanitizeNickname,
+  validateQuwanId,
+} from '../../shared/protocol.ts';
 
 const PVP_CLIENT_MESSAGE_TYPES: ReadonlySet<string> = new Set<string>([
   'pvp_queue_join',
@@ -17,6 +23,7 @@ const PVP_CLIENT_MESSAGE_TYPES: ReadonlySet<string> = new Set<string>([
   'pvp_room_leave',
   'pvp_action',
   'pvp_reconnect',
+  'pvp_mirror_spar',
 ]);
 
 const VALID_ACTIONS: ReadonlySet<PvpActionKind> = new Set<PvpActionKind>([
@@ -191,6 +198,26 @@ export function parsePvpClientMessage(
       return {
         type: 'pvp_reconnect',
         ...(typeof roomId === 'string' && roomId.trim() ? { roomId: roomId.trim() } : {}),
+      };
+    }
+
+    case 'pvp_mirror_spar': {
+      const qidCheck = validateQuwanId(obj['targetQuwanId']);
+      if (!qidCheck.ok) return null;
+      const rule = obj['rule'];
+      if (typeof rule !== 'string' || !VALID_TOWN_MIRROR_SPAR_RULES.has(rule as TownMirrorSparRule)) {
+        return null;
+      }
+      const nickname = extractOptionalNickname(obj['nickname']);
+      return {
+        type: 'pvp_mirror_spar',
+        targetQuwanId: qidCheck.value,
+        rule: rule as TownMirrorSparRule,
+        ...(Array.isArray(obj['party']) ? { party: obj['party'] as SpriteInstance[] } : {}),
+        ...(Array.isArray(obj['fairBuilds'])
+          ? { fairBuilds: obj['fairBuilds'] as PvpFairBuildEntry[] }
+          : {}),
+        ...(nickname ? { nickname } : {}),
       };
     }
 

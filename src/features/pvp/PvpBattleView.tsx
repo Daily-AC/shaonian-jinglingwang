@@ -54,6 +54,7 @@ import {
   formatEndReason,
   formatMatchRatingNote,
   formatShieldLabel,
+  formatTownMirrorRewardSummary,
   hpBarColor,
   stripBotPrefix,
 } from './pvpCopy.ts';
@@ -410,7 +411,11 @@ const SideTopHud: React.FC<{
               className="pvp-gh-trainer-tag pvp-gh-trainer-tag--opp"
               title={`${player.nickname} · 积分 ${player.rating}`}
             >
-              {player.isBot && <span className="pvp-gh-bot-chip">【镜像AI】</span>}
+              {player.isBot && (
+                <span className="pvp-gh-bot-chip">
+                  {player.isTownMirror ? '【城镇留影】' : '【镜像AI】'}
+                </span>
+              )}
               {player.isBot ? stripBotPrefix(player.nickname) : `对手 · ${player.nickname}`}
             </span>
           </>
@@ -1836,7 +1841,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                     onReturnToLobby();
                   }}
                 >
-                  返回竞技场
+                  {snapshot.isTownMirror ? '返回城镇' : '返回竞技场'}
                 </button>
               )}
             </div>
@@ -1868,14 +1873,14 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                 </div>
 
                 {lastMatchEnd.isBotMatch && (
-                  <div className="pvp-gh-bot-summary" aria-label="镜像AI对手信息">
-                    <span className="pvp-gh-bot-chip">【镜像AI】</span>
+                  <div className="pvp-gh-bot-summary" aria-label={lastMatchEnd.isTownMirror ? '城镇留影对手信息' : '镜像AI对手信息'}>
+                    <span className="pvp-gh-bot-chip">
+                      {lastMatchEnd.isTownMirror ? '【城镇留影】' : '【镜像AI】'}
+                    </span>
                     <span>
-                      {lastMatchEnd.botSourceNickname
-                        ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容`
-                        : '联盟守门员'}
-                      {' · '}
-                      {formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}
+                      {lastMatchEnd.isTownMirror
+                        ? `${lastMatchEnd.botSourceNickname ?? '训练师'} 的镜像 · ${lastMatchEnd.mirrorRule === 'fair_100' ? '公平 100 级同步' : '原等级切磋'}`
+                        : `${lastMatchEnd.botSourceNickname ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容` : '联盟守门员'} · ${formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}`}
                     </span>
                   </div>
                 )}
@@ -1889,18 +1894,22 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   </div>
                   <div className="pvp-gh-result-tile">
                     <span className="pvp-gh-result-k">
-                      {lastMatchEnd.mode === 'ranked_fair'
-                        ? `${lastMatchEnd.season} 排位积分`
-                        : '友谊赛积分'}
+                      {lastMatchEnd.isTownMirror
+                        ? '排位积分影响'
+                        : lastMatchEnd.mode === 'ranked_fair'
+                          ? `${lastMatchEnd.season} 排位积分`
+                          : '友谊赛积分'}
                     </span>
                     <span
                       className={[
                         'pvp-gh-result-v pvp-gh-num',
+                        !lastMatchEnd.isTownMirror &&
                         !lastMatchEnd.isFriendRoom &&
                         lastMatchEnd.mode === 'ranked_fair' &&
                         lastMatchEnd.ratingDelta > 0
                           ? 'pvp-gh-result-v--up'
-                          : !lastMatchEnd.isFriendRoom &&
+                          : !lastMatchEnd.isTownMirror &&
+                              !lastMatchEnd.isFriendRoom &&
                               lastMatchEnd.mode === 'ranked_fair' &&
                               lastMatchEnd.ratingDelta < 0
                             ? 'pvp-gh-result-v--down'
@@ -1909,15 +1918,28 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                         .filter(Boolean)
                         .join(' ')}
                     >
-                      {lastMatchEnd.ratingBefore} → {lastMatchEnd.ratingAfter}
-                      {lastMatchEnd.mode === 'casual_free'
-                        ? ' (不扣分)'
-                        : lastMatchEnd.isFriendRoom
-                          ? ' (不计分)'
-                          : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`}
+                      {lastMatchEnd.isTownMirror
+                        ? '零排位分影响 (+0)'
+                        : `${lastMatchEnd.ratingBefore} → ${lastMatchEnd.ratingAfter}${
+                            lastMatchEnd.mode === 'casual_free'
+                              ? ' (不扣分)'
+                              : lastMatchEnd.isFriendRoom
+                                ? ' (不计分)'
+                                : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`
+                          }`}
                     </span>
                   </div>
                 </div>
+                {lastMatchEnd.isTownMirror && lastMatchEnd.townMirrorReward && (
+                  <div className="pvp-gh-result-note" data-town-mirror-reward="1">
+                    {formatTownMirrorRewardSummary(lastMatchEnd.townMirrorReward)}
+                  </div>
+                )}
+                {lastMatchEnd.isTownMirror && !lastMatchEnd.townMirrorReward && lastMatchEnd.reason === 'forfeit' && (
+                  <div className="pvp-gh-result-note" data-town-mirror-reward="forfeit">
+                    主动认输未发放本次鼓励奖励，不消耗今日留影切磋奖励次数
+                  </div>
+                )}
                 {(() => {
                   const note = formatMatchRatingNote(lastMatchEnd);
                   return note ? <div className="pvp-gh-result-note">{note}</div> : null;
@@ -1947,7 +1969,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                       onReturnToLobby();
                     }}
                   >
-                    返回竞技场
+                    {lastMatchEnd.isTownMirror ? '返回城镇' : '返回竞技场'}
                   </button>
                 </div>
               </div>

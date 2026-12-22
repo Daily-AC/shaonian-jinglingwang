@@ -3,7 +3,9 @@ import type {
   PvpBotDifficulty,
   PvpFairBuildEntry,
   PvpMode,
+  TownMirrorSparRule,
 } from '../../shared/protocol.ts';
+import { PVP_MAX_EV_SINGLE, PVP_MAX_EV_TOTAL } from '../../shared/protocol.ts';
 import { selectBotDifficultyForRating } from './aiPolicy.ts';
 import {
   ALL_SPECIES,
@@ -340,6 +342,275 @@ export function generateMirrorBotRoster(params: {
   return {
     party: check.ok ? check.normalizedParty : scaledFallback,
     nickname: FALLBACK_BOT_NICKNAME,
+    difficulty,
+  };
+}
+
+export function formatTownMirrorNickname(sourceNickname: string): string {
+  const clean = sourceNickname.trim().slice(0, 12);
+  if (!clean) return '【城镇留影】路过训练师 的镜像';
+  return `【城镇留影】${clean} 的镜像`;
+}
+
+/**
+ * Convert a trainer's saved backpack party into 100% legal Lv.100 `PvpFairBuildEntry[]`
+ * (preserving species, gender, shiny, nickname, nature, clamped EVs, and legal moves).
+ */
+export function convertPartyToFairBuilds(party: readonly SpriteInstance[]): PvpFairBuildEntry[] {
+  const out: PvpFairBuildEntry[] = [];
+  for (const pet of party.slice(0, 6)) {
+    if (!pet || typeof pet.speciesId !== 'string' || !SPECIES[pet.speciesId]) continue;
+    const sp = getSpecies(pet.speciesId);
+    const isPhys = sp.baseStats.atk >= sp.baseStats.spatk;
+    const nature =
+      typeof pet.nature === 'string' && NATURES[pet.nature]
+        ? pet.nature
+        : NATURES[sp.recommendedNature]
+          ? sp.recommendedNature
+          : isPhys
+            ? '固执'
+            : '谨慎';
+
+    const clampEv = (v: unknown): number =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.max(0, Math.min(PVP_MAX_EV_SINGLE, Math.floor(v)))
+        : 0;
+    const evs: Stats = {
+      hp: clampEv(pet.evs?.hp),
+      atk: clampEv(pet.evs?.atk),
+      def: clampEv(pet.evs?.def),
+      spatk: clampEv(pet.evs?.spatk),
+      spdef: clampEv(pet.evs?.spdef),
+      spd: clampEv(pet.evs?.spd),
+    };
+    const evSum = evs.hp + evs.atk + evs.def + evs.spatk + evs.spdef + evs.spd;
+    if (evSum === 0) {
+      if (isPhys) {
+        evs.atk = 255;
+        evs.spd = 255;
+      } else {
+        evs.spatk = 255;
+        evs.spd = 255;
+      }
+    } else if (evSum > PVP_MAX_EV_TOTAL) {
+      let over = evSum - PVP_MAX_EV_TOTAL;
+      for (const k of ['spd', 'spdef', 'spatk', 'def', 'atk', 'hp'] as const) {
+        if (over <= 0) break;
+        const drop = Math.min(evs[k], over);
+        evs[k] -= drop;
+        over -= drop;
+      }
+    }
+
+    const legalPool = new Set(getLegalSkillPool(pet.speciesId, MAX_LEVEL));
+    const existingLegal = Array.isArray(pet.skillIds)
+      ? Array.from(
+          new Set(
+            pet.skillIds.filter(
+              (id): id is string => typeof id === 'string' && Boolean(SKILLS[id]) && legalPool.has(id),
+            ),
+          ),
+        ).slice(0, 4)
+      : [];
+    const smart = pickSmartMovesForSpecies(pet.speciesId, MAX_LEVEL).filter((id) => Boolean(SKILLS[id]));
+    const skillIds = [...existingLegal];
+    for (const sid of smart) {
+      if (skillIds.length >= 4) break;
+      if (!skillIds.includes(sid)) skillIds.push(sid);
+    }
+    if (skillIds.length === 0) continue;
+
+    out.push({
+      speciesId: pet.speciesId,
+      ...(typeof pet.displaySpeciesId === 'string' && SPECIES[pet.displaySpeciesId]
+        ? { displaySpeciesId: pet.displaySpeciesId }
+        : {}),
+      ...(typeof pet.nickname === 'string' && pet.nickname.trim()
+        ? { nickname: pet.nickname.trim().slice(0, 14) }
+        : {}),
+      gender: pet.gender === 'F' ? 'F' : 'M',
+      nature,
+      evs,
+      skillIds,
+      isShiny: Boolean(pet.isShiny),
+    });
+  }
+  return out;
+}
+
+function sanitizeCasualPetForMirror(
+  pet: SpriteInstance,
+  slotIndex: number,
+  rng: () => number,
+): SpriteInstance | null {
+  if (!pet || typeof pet.speciesId !== 'string' || !SPECIES[pet.speciesId]) return null;
+  const level =
+    typeof pet.level === 'number' && Number.isFinite(pet.level)
+      ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(pet.level)))
+      : 10;
+  const sp = getSpecies(pet.speciesId);
+  const isPhys = sp.baseStats.atk >= sp.baseStats.spatk;
+  const nature =
+    typeof pet.nature === 'string' && NATURES[pet.nature]
+      ? pet.nature
+      : NATURES[sp.recommendedNature]
+        ? sp.recommendedNature
+        : isPhys
+          ? '固执'
+          : '谨慎';
+  const clampIv = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(31, Math.floor(v))) : 18;
+  const clampEv = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.max(0, Math.min(PVP_MAX_EV_SINGLE, Math.floor(v)))
+      : 0;
+  const ivs: Stats = {
+    hp: clampIv(pet.ivs?.hp),
+    atk: clampIv(pet.ivs?.atk),
+    def: clampIv(pet.ivs?.def),
+    spatk: clampIv(pet.ivs?.spatk),
+    spdef: clampIv(pet.ivs?.spdef),
+    spd: clampIv(pet.ivs?.spd),
+  };
+  const evs: Stats = {
+    hp: clampEv(pet.evs?.hp),
+    atk: clampEv(pet.evs?.atk),
+    def: clampEv(pet.evs?.def),
+    spatk: clampEv(pet.evs?.spatk),
+    spdef: clampEv(pet.evs?.spdef),
+    spd: clampEv(pet.evs?.spd),
+  };
+  let over = evs.hp + evs.atk + evs.def + evs.spatk + evs.spdef + evs.spd - PVP_MAX_EV_TOTAL;
+  if (over > 0) {
+    for (const k of ['spd', 'spdef', 'spatk', 'def', 'atk', 'hp'] as const) {
+      if (over <= 0) break;
+      const drop = Math.min(evs[k], over);
+      evs[k] -= drop;
+      over -= drop;
+    }
+  }
+  const legalPool = new Set(getLegalSkillPool(pet.speciesId, level));
+  let skillIds = Array.isArray(pet.skillIds)
+    ? Array.from(
+        new Set(
+          pet.skillIds.filter(
+            (id): id is string => typeof id === 'string' && Boolean(SKILLS[id]) && legalPool.has(id),
+          ),
+        ),
+      ).slice(0, 4)
+    : [];
+  if (skillIds.length === 0) {
+    skillIds = pickSmartMovesForSpecies(pet.speciesId, level).filter((id) => Boolean(SKILLS[id]));
+  }
+  const skillPps: Record<string, number> = {};
+  for (const sid of skillIds) {
+    skillPps[sid] = getSkill(sid).pp;
+  }
+  const copy: SpriteInstance = {
+    uid: `mirror_pet_${slotIndex}_${pet.speciesId}_${Math.floor(rng() * 10000)}`,
+    speciesId: pet.speciesId,
+    ...(typeof pet.displaySpeciesId === 'string' && SPECIES[pet.displaySpeciesId]
+      ? { displaySpeciesId: pet.displaySpeciesId }
+      : {}),
+    ...(typeof pet.nickname === 'string' && pet.nickname.trim()
+      ? { nickname: pet.nickname.trim().slice(0, 14) }
+      : {}),
+    level,
+    exp: 0,
+    gender: pet.gender === 'F' ? 'F' : 'M',
+    hp: 1,
+    ivs,
+    evs,
+    nature,
+    crownGrade: calcCrownGrade(ivs),
+    isShiny: Boolean(pet.isShiny),
+    skillIds,
+    skillPps,
+    learnedSkillIds: [...skillIds],
+    charms: Array.isArray(pet.charms) ? pet.charms.slice(0, 6) : [null, null, null, null, null, null],
+  };
+  copy.hp = calcStats(copy).hp;
+  return copy;
+}
+
+/**
+ * Build a validated opponent roster for sparring against a specific town offline mirror.
+ * Supports both `'original'` (target's real saved levels/stats) and `'fair_100'` (synced Lv.100).
+ */
+export function buildTownMirrorSparParty(params: {
+  targetParty: readonly SpriteInstance[];
+  targetNickname: string;
+  rule: TownMirrorSparRule;
+  humanRating: number;
+  rng: () => number;
+}): MirrorBotRosterResult {
+  const { targetParty, targetNickname, rule, humanRating, rng } = params;
+  const difficulty = selectBotDifficultyForRating(humanRating);
+  const nickname = formatTownMirrorNickname(targetNickname);
+
+  if (rule === 'fair_100') {
+    const converted = convertPartyToFairBuilds(targetParty);
+    if (converted.length > 0) {
+      const check = validateFairBuilds(converted);
+      if (check.ok && check.normalizedParty.length > 0) {
+        return {
+          party: check.normalizedParty,
+          nickname,
+          botSourceNickname: targetNickname,
+          difficulty,
+        };
+      }
+    }
+    const fallback = validateFairBuilds(buildCuratedFairEntries(rng));
+    const defaultCheck = validateFairBuilds(buildDefaultFairTeam());
+    return {
+      party: fallback.ok
+        ? fallback.normalizedParty
+        : defaultCheck.ok
+          ? defaultCheck.normalizedParty
+          : [],
+      nickname,
+      botSourceNickname: targetNickname,
+      difficulty,
+    };
+  }
+
+  // 'original': preserve real levels & build, sanitizing any legacy/overflow data safely
+  const directCheck = validateRoster(targetParty, 'casual_free');
+  if (directCheck.ok && directCheck.normalizedParty.length > 0) {
+    return {
+      party: directCheck.normalizedParty,
+      nickname,
+      botSourceNickname: targetNickname,
+      difficulty,
+    };
+  }
+
+  const sanitized = targetParty
+    .slice(0, 6)
+    .map((pet, idx) => sanitizeCasualPetForMirror(pet, idx, rng))
+    .filter((p): p is SpriteInstance => p !== null);
+  if (sanitized.length > 0) {
+    const recheck = validateRoster(sanitized, 'casual_free');
+    if (recheck.ok && recheck.normalizedParty.length > 0) {
+      return {
+        party: recheck.normalizedParty,
+        nickname,
+        botSourceNickname: targetNickname,
+        difficulty,
+      };
+    }
+  }
+
+  const curated = buildCuratedFairEntries(rng).slice(0, 3);
+  const fallbackPets = curated.map((entry, idx) =>
+    buildScaledCasualPet(entry.speciesId, 20, idx, rng),
+  );
+  const fbCheck = validateRoster(fallbackPets, 'casual_free');
+  return {
+    party: fbCheck.ok ? fbCheck.normalizedParty : fallbackPets,
+    nickname,
+    botSourceNickname: targetNickname,
     difficulty,
   };
 }

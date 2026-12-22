@@ -68,6 +68,8 @@ import type {
   TimerStartRequest,
   TimerStartResponse,
   TimersListResponse,
+  TownMirrorSettingsResponse,
+  TownMirrorsResponse,
   TrainerPublicCard,
 } from '../../shared/protocol.ts';
 import { decodeSnapshotAsync } from '../../shared/saveCodec/codec.ts';
@@ -1026,6 +1028,32 @@ export function fetchTrainerCard(quwanId: string): Promise<{ ok: true; card: Tra
       cache: 'no-store',
     },
   );
+}
+
+export function fetchTownMirrors(mapId: string): Promise<TownMirrorsResponse> {
+  return requestJson<TownMirrorsResponse>(
+    `/api/world/mirrors?mapId=${encodeURIComponent(mapId)}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
+}
+
+export function fetchTownMirrorSetting(): Promise<TownMirrorSettingsResponse> {
+  return requestJson<TownMirrorSettingsResponse>('/api/settings/town-mirror', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function updateTownMirrorSetting(
+  allowTownMirror: boolean,
+): Promise<TownMirrorSettingsResponse> {
+  return requestJson<TownMirrorSettingsResponse>('/api/settings/town-mirror', {
+    method: 'POST',
+    body: JSON.stringify({ allowTownMirror }),
+  });
 }
 
 export function fetchFriends(): Promise<FriendsListResponse> {

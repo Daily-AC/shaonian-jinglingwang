@@ -10,11 +10,13 @@ import type {
   HomeVisitLogEntry,
   LeaderboardEntry,
   LeaderboardKind,
+  TownMirrorSparRule,
   TrainerPartyPreview,
   TrainerPublicCard,
   VisitFarmPlotPreview,
 } from '../../shared/protocol.ts';
 import { validateQuwanId } from '../../shared/protocol.ts';
+import { formatLastActiveAgoZh } from '../features/pvp/pvpCopy.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
 import type { MapId, SaveSlot } from '../data/types.ts';
 import { MAPS } from '../data/world.ts';
@@ -276,11 +278,15 @@ export interface OnlineTrainerCardModalProps {
   fallbackNickname?: string;
   isAuthenticated: boolean;
   localSaveFallback?: SaveSlot | null;
+  allowTownMirrorSelf?: boolean;
+  allowTownMirrorBusy?: boolean;
+  onToggleAllowTownMirrorSelf?: () => void;
   onOpenCostume?: () => void;
   onClose: () => void;
   onToast: (msg: string) => void;
   onVisitHome: (quwanId: string) => void;
   onChallengeDuel: (quwanId: string, nickname: string) => void;
+  onSparOfflineMirror?: (target: { quwanId: string; nickname: string; rule: TownMirrorSparRule }) => void;
   onFriendsChanged?: () => void;
 }
 
@@ -322,11 +328,15 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   fallbackNickname,
   isAuthenticated,
   localSaveFallback = null,
+  allowTownMirrorSelf = true,
+  allowTownMirrorBusy = false,
+  onToggleAllowTownMirrorSelf,
   onOpenCostume,
   onClose,
   onToast,
   onVisitHome,
   onChallengeDuel,
+  onSparOfflineMirror,
   onFriendsChanged,
 }) => {
   const localSaveFallbackRef = useRef(localSaveFallback);
@@ -341,6 +351,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [friendBusy, setFriendBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sparPickerOpen, setSparPickerOpen] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
   const loadCard = useCallback(async () => {
@@ -493,7 +504,9 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
               illustration={<Portrait trainer={card} large />}
               meta={[
                 card.serverName,
-                card.online ? `在线 · ${getMapDisplayName(card.currentMapId)}` : '暂时离线',
+                card.online
+                  ? `在线 · ${getMapDisplayName(card.currentMapId)}`
+                  : `离线留影 · 上次活跃 ${formatLastActiveAgoZh(card.lastActiveAt)}`,
               ]}
               action={
                 <V2GameButton tone="wood" className="isle-compact" onClick={() => handleCopyId(card.quwanId)}>
@@ -519,7 +532,23 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
           </div>
           <div className="isle-actions">
             {card.friendshipStatus === 'self' ? (
-              onOpenCostume && <V2GameButton onClick={onOpenCostume}>人物换装</V2GameButton>
+              <>
+                {onOpenCostume && <V2GameButton onClick={onOpenCostume}>人物换装</V2GameButton>}
+                {isAuthenticated && onToggleAllowTownMirrorSelf && (
+                  <V2GameButton
+                    tone={allowTownMirrorSelf ? 'gold' : 'wood'}
+                    disabled={allowTownMirrorBusy}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      onToggleAllowTownMirrorSelf();
+                    }}
+                  >
+                    {allowTownMirrorBusy
+                      ? '更新中…'
+                      : `城镇留影巡游：${allowTownMirrorSelf ? '已开启' : '已关闭'}`}
+                  </V2GameButton>
+                )}
+              </>
             ) : (
               <>
                 {card.friendshipStatus === 'none' && (
@@ -537,13 +566,79 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
                 <V2GameButton tone="wood" onClick={() => onVisitHome(card.quwanId)}>
                   参观小屋
                 </V2GameButton>
-                <V2GameButton
-                  tone={card.friendshipStatus === 'friends' ? 'gold' : 'wood'}
-                  disabled={!card.online}
-                  onClick={() => onChallengeDuel(card.quwanId, card.nickname)}
-                >
-                  发起约战
-                </V2GameButton>
+                {card.online ? (
+                  <V2GameButton
+                    tone={card.friendshipStatus === 'friends' ? 'gold' : 'wood'}
+                    onClick={() => onChallengeDuel(card.quwanId, card.nickname)}
+                  >
+                    发起约战
+                  </V2GameButton>
+                ) : card.allowTownMirror === false ? (
+                  <V2GameButton tone="wood" disabled>
+                    未开放留影切磋
+                  </V2GameButton>
+                ) : onSparOfflineMirror ? (
+                  sparPickerOpen ? (
+                    <div
+                      role="group"
+                      aria-label="选择留影切磋规则"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                    >
+                      <V2GameButton
+                        tone="gold"
+                        onClick={() => {
+                          audio.playSfx('turnBanner');
+                          setSparPickerOpen(false);
+                          onSparOfflineMirror({
+                            quwanId: card.quwanId,
+                            nickname: card.nickname,
+                            rule: 'fair_100',
+                          });
+                        }}
+                      >
+                        公平 100 级同步（推荐）
+                      </V2GameButton>
+                      <V2GameButton
+                        tone="wood"
+                        onClick={() => {
+                          audio.playSfx('turnBanner');
+                          setSparPickerOpen(false);
+                          onSparOfflineMirror({
+                            quwanId: card.quwanId,
+                            nickname: card.nickname,
+                            rule: 'original',
+                          });
+                        }}
+                      >
+                        原等级切磋
+                      </V2GameButton>
+                      <V2GameButton
+                        tone="wood"
+                        className="isle-compact"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setSparPickerOpen(false);
+                        }}
+                      >
+                        取消
+                      </V2GameButton>
+                    </div>
+                  ) : (
+                    <V2GameButton
+                      tone="gold"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setSparPickerOpen(true);
+                      }}
+                    >
+                      与留影切磋
+                    </V2GameButton>
+                  )
+                ) : (
+                  <V2GameButton tone="wood" disabled>
+                    发起约战
+                  </V2GameButton>
+                )}
               </>
             )}
           </div>

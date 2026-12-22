@@ -95,6 +95,8 @@ export interface RecordMatchInput {
   createdAt?: string;
   /** True when the opponent is a server mirror AI (p2UserId < 0). */
   isBot?: boolean;
+  /** True when the match is a zero-rating town offline mirror spar. */
+  isTownMirror?: boolean;
   /** True when the match was played in a private friend room (`roomCode !== null`). */
   isFriendRoom?: boolean;
   /** Explicit display name of the AI opponent for match history clarity. */
@@ -180,7 +182,7 @@ export function computeHalfBotElo(
 }
 
 function getTableColumns(db: DatabaseSync, tableName: string): Set<string> {
-  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name?: string }>;
+  const rows = db.prepare(`PRAGMA main.table_info(${tableName})`).all() as Array<{ name?: string }>;
   const cols = new Set<string>();
   for (const r of rows) {
     if (typeof r.name === 'string') cols.add(r.name);
@@ -206,6 +208,7 @@ export function initPvpSchema(db: DatabaseSync): void {
       is_bot INTEGER NOT NULL DEFAULT 0,
       bot_rated INTEGER NOT NULL DEFAULT 0,
       is_friend_room INTEGER NOT NULL DEFAULT 0,
+      is_town_mirror INTEGER NOT NULL DEFAULT 0,
       bot_nickname TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_pvp_matches_created ON pvp_matches(created_at DESC);
@@ -242,10 +245,13 @@ export function initPvpSchema(db: DatabaseSync): void {
     db.exec('ALTER TABLE pvp_matches ADD COLUMN bot_rated INTEGER NOT NULL DEFAULT 0');
   }
   if (!cols.has('is_friend_room')) {
-    db.exec('ALTER TABLE pvp_matches ADD COLUMN is_friend_room INTEGER NOT NULL DEFAULT 0');
+    db.exec('ALTER TABLE main.pvp_matches ADD COLUMN is_friend_room INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!cols.has('is_town_mirror')) {
+    db.exec('ALTER TABLE main.pvp_matches ADD COLUMN is_town_mirror INTEGER NOT NULL DEFAULT 0');
   }
   if (!cols.has('bot_nickname')) {
-    db.exec('ALTER TABLE pvp_matches ADD COLUMN bot_nickname TEXT');
+    db.exec('ALTER TABLE main.pvp_matches ADD COLUMN bot_nickname TEXT');
   }
 
   db.exec(`
@@ -280,6 +286,7 @@ interface RawMatchRow {
   created_at: string;
   is_bot?: number | null;
   is_friend_room?: number | null;
+  is_town_mirror?: number | null;
   bot_nickname?: string | null;
   p1_name?: string | null;
   p2_name?: string | null;
@@ -401,6 +408,7 @@ export class PvpStore {
     const turns = Math.max(0, Math.floor(input.turns));
     const durationMs = Math.max(0, Math.floor(input.durationMs));
     const isBot = Boolean(input.isBot) || isBotUserId(input.p1UserId) || isBotUserId(input.p2UserId);
+    const isTownMirror = Boolean(input.isTownMirror);
     const isFriendRoom = Boolean(input.isFriendRoom);
     const botNickname = isBot && input.botNickname ? input.botNickname.trim() : null;
 
@@ -419,9 +427,9 @@ export class PvpStore {
     const insertMatch = this.db.prepare(
       `INSERT INTO pvp_matches (
          id, mode, p1_user_id, p2_user_id, winner_user_id, turns, duration_ms, created_at,
-         is_bot, bot_rated, is_friend_room, bot_nickname
+         is_bot, bot_rated, is_friend_room, is_town_mirror, bot_nickname
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     this.db.exec('BEGIN IMMEDIATE');
@@ -461,7 +469,13 @@ export class PvpStore {
       let shouldUpsertP1 = false;
       let shouldUpsertP2 = false;
 
-      if (isFriendRoom) {
+      if (isTownMirror) {
+        // HARD ISOLATION: town offline mirror spars NEVER mutate `pvp_ratings` (delta = 0)
+        // and NEVER consume daily ranked-AI rated quota.
+        ratingNote = 'town_mirror';
+        shouldUpsertP1 = false;
+        shouldUpsertP2 = false;
+      } else if (isFriendRoom) {
         // Private friend duels NEVER alter ladder Elo (`delta = 0`);
         // casual_free friend rooms still record friendly wins/losses at steady rating.
         ratingNote = 'friend_room';
@@ -537,6 +551,7 @@ export class PvpStore {
         isBot ? 1 : 0,
         botRated,
         isFriendRoom ? 1 : 0,
+        isTownMirror ? 1 : 0,
         botNickname,
       );
 
@@ -576,6 +591,7 @@ export class PvpStore {
         durationMs,
         createdAt,
         ...(isBot ? { isBot: true } : {}),
+        ...(isTownMirror ? { isTownMirror: true } : {}),
         ...(isFriendRoom ? { isFriendRoom: true } : {}),
         ...(botNickname ? { botNickname } : {}),
       };
@@ -666,7 +682,7 @@ export class PvpStore {
     const sql = joinUsers
       ? `SELECT m.id, m.mode, m.p1_user_id, m.p2_user_id, m.winner_user_id,
                 m.turns, m.duration_ms, m.created_at,
-                m.is_bot, m.is_friend_room, m.bot_nickname,
+                m.is_bot, m.is_friend_room, m.is_town_mirror, m.bot_nickname,
                 u1.display_name AS p1_name, u1.quwan_id AS p1_quwan,
                 u2.display_name AS p2_name, u2.quwan_id AS p2_quwan
          FROM pvp_matches m
@@ -677,7 +693,7 @@ export class PvpStore {
          LIMIT ?`
       : `SELECT m.id, m.mode, m.p1_user_id, m.p2_user_id, m.winner_user_id,
                 m.turns, m.duration_ms, m.created_at,
-                m.is_bot, m.is_friend_room, m.bot_nickname
+                m.is_bot, m.is_friend_room, m.is_town_mirror, m.bot_nickname
          FROM pvp_matches m
          ${whereSql}
          ORDER BY m.created_at DESC, m.rowid DESC
@@ -687,6 +703,7 @@ export class PvpStore {
     return rows.map((row) => {
       const isBot = row.is_bot === 1 || isBotUserId(row.p1_user_id) || isBotUserId(row.p2_user_id);
       const isFriendRoom = row.is_friend_room === 1;
+      const isTownMirror = row.is_town_mirror === 1;
       const storedBotName = row.bot_nickname?.trim() || undefined;
       const p1IsBot = isBotUserId(row.p1_user_id);
       const p2IsBot = isBotUserId(row.p2_user_id) || (isBot && !p1IsBot);
@@ -701,6 +718,7 @@ export class PvpStore {
         durationMs: row.duration_ms,
         createdAt: row.created_at,
         ...(isBot ? { isBot: true } : {}),
+        ...(isTownMirror ? { isTownMirror: true } : {}),
         ...(isFriendRoom ? { isFriendRoom: true } : {}),
         ...(storedBotName ? { botNickname: storedBotName } : {}),
         p1Nickname: p1IsBot

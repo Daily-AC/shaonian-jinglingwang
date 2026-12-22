@@ -109,6 +109,26 @@ export class WorldPresenceHub {
     return this.clients.size;
   }
 
+  /** Snapshot of all real online user IDs (read-only; offline mirrors are never registered here). */
+  getOnlineUserIds(): Set<number> {
+    return new Set<number>(this.userToConn.keys());
+  }
+
+  /** Snapshot of real online user IDs currently inside `mapId`. */
+  getMapOnlineUserIds(mapId: MapId): Set<number> {
+    const out = new Set<number>();
+    if (this.isBlockedPrivateMap(mapId)) return out;
+    const room = this.rooms.get(mapId);
+    if (!room) return out;
+    for (const connId of room) {
+      const client = this.clients.get(connId);
+      if (client?.state && client.mapId === mapId) {
+        out.add(client.userId);
+      }
+    }
+    return out;
+  }
+
   getChannelOnlineCounts(): Map<string, number> {
     const counts = new Map<string, number>();
     for (const client of this.clients.values()) {
