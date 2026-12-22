@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { act, all, h, mount, one } from '../dom.mjs';
 import { configuredModule, moduleUrl } from '../media/load-router.mjs';
 import {
-  UI_ICONS, ITEM_ICONS, ItemSpriteIcon, UiIcon, resolveBattleSpriteImg, resolveHeroCostumeSprite, resolveHeroWalkFrame,
+  UI_ICONS, ITEM_ICONS, ItemSpriteIcon, UiIcon, resolveBattleSpriteImg, resolveHeroCostumeSprite, resolveHeroWalkFrame, shouldMirrorHeroWalkFrame,
 } from '../../../src/components/FlashChrome.tsx';
 
 const fail = img => act(() => { img.dispatchEvent(new Event('error')); });
@@ -19,8 +19,10 @@ const itemNames = [
 
 test('costumes recognize both current names and earlier wardrobe aliases for each avatar', () => {
   for (const gender of ['boy','girl']) {
+    const defaultPath = './assets/v2/onboarding/trainer_' + gender + '_v2.png';
+    assert.ok(existsSync('public/' + defaultPath));
     for (const input of [null, undefined, '', 'starter_cap', 'unknown']) {
-      assert.equal(resolveHeroCostumeSprite(gender,input), './assets/npcs/hero_' + gender + '.png');
+      assert.equal(resolveHeroCostumeSprite(gender,input), defaultPath);
     }
     for (const [outfit, names] of [
       ['duck',['cute_duck','duck','old-DUCK','legacy-ya']],
@@ -34,8 +36,12 @@ test('costumes recognize both current names and earlier wardrobe aliases for eac
       for (const input of names) assert.equal(resolveHeroCostumeSprite(gender,input), path);
     }
     for (const direction of ['f','b']) for (const frame of ['idle','step1','step2']) {
-      assert.equal(resolveHeroWalkFrame(gender,direction,frame),
-        './assets/npcs/walk/hero_' + gender + '_' + direction + '_' + frame + '.png');
+      const mappedFrame = direction === 'b' && frame === 'step2' ? 'step1' : frame;
+      const walkPath = resolveHeroWalkFrame(gender,direction,frame);
+      assert.equal(walkPath,
+        './assets/v2/overworld/hero_' + gender + '_v2_' + direction + '_' + mappedFrame + '.png');
+      assert.ok(existsSync('public/' + walkPath), 'walk frame must exist on disk: ' + walkPath);
+      assert.equal(shouldMirrorHeroWalkFrame(direction,frame), direction === 'b' && frame === 'step2');
     }
   }
 });

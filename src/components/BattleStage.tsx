@@ -72,6 +72,7 @@ import {
 } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { getNpcAssetPath } from '../utils/npcAssetPath.ts';
 import {
   canChooseGentleStrike,
   cycleBattleSpeed,
@@ -3104,7 +3105,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const hoveredSkill = hoveredSkillId ? getSkill(hoveredSkillId) : null;
   const heroSpriteSrc = assetUrl(resolveHeroCostumeSprite(heroGender, heroCostumeId));
   const enemyPortraitRaw = config.enemyNpcKey
-    ? `./assets/npcs/${config.enemyNpcKey}.png`
+    ? getNpcAssetPath(config.enemyNpcKey)
     : getSpriteAssetPath(eDisplayId, eIsShiny);
   const enemyPortraitSrc = getDecodedImage(enemyPortraitRaw)?.currentSrc || assetUrl(enemyPortraitRaw);
   const selectedGain = mergedGains.find((g) => g.uid === selectedGainUid) ?? mergedGains[0] ?? null;
@@ -3472,10 +3473,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             }}
           >
             <img
-              src={assetUrl('./assets/npcs/xiaowu.png')}
+              src={assetUrl(getNpcAssetPath('xiaowu'))}
               alt="小武"
               draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top' }}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: '50% 6%',
+                transform: 'scale(1.12)',
+              }}
             />
           </div>
           <div className="parchment-box" style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, fontWeight: 900, lineHeight: 1.35 }}>

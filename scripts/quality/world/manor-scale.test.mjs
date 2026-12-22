@@ -96,7 +96,7 @@ test('WorldStage draws scaled manor actors and tightens pet hitbox in PC landsca
   });
   pc.tick();
 
-  const pcHeroDraw = pc.art('./assets/npcs/hero_girl.png');
+  const pcHeroDraw = pc.art('./assets/v2/onboarding/trainer_girl_v2.png');
   assert.equal(pcHeroDraw.length, 1);
   assert.equal(pcHeroDraw[0][4], landscape.heroIdleHeight);
 
@@ -125,7 +125,7 @@ test('WorldStage preserves legacy manor actor sizes in portrait mobile mode', t 
   });
   mobile.tick();
 
-  const mobileHeroDraw = mobile.art('./assets/npcs/hero_girl.png');
+  const mobileHeroDraw = mobile.art('./assets/v2/onboarding/trainer_girl_v2.png');
   assert.equal(mobileHeroDraw.length, 1);
   assert.equal(mobileHeroDraw[0][4], portrait.heroIdleHeight);
 
