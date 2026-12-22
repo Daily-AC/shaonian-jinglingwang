@@ -38,6 +38,12 @@ import {
   validateRemotePath,
   validateSshHost,
 } from './summarize-spool.mjs';
+import {
+  computeBackoffDelayMs,
+  createSshSession,
+  isTransientSshError,
+  sleepSyncMs,
+} from './ssh-resilience.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -88,6 +94,9 @@ const opts = {
   remoteSpoolDir: process.env.SNJLW_REMOTE_SPOOL_DIR || localCfg.remoteSpoolDir || '',
   containerSpoolDir: process.env.SNJLW_CONTAINER_SPOOL_DIR || localCfg.containerSpoolDir || '',
   containerOverride: process.env.SNJLW_CONTAINER || localCfg.container || '',
+  sshFallbackHost: undefined,
+  sshProxyJump: undefined,
+  sshMaxRetries: undefined,
   cursorPath: path.resolve(commonRoot, process.env.LOOP_CURSOR_PATH || localCfg.cursorPath || '.shots/loop-cursor.json'),
   imageDir: path.resolve(commonRoot, localCfg.imageDir || '.shots/player_feedback_imgs'),
   botUserIds: new Set(
@@ -160,6 +169,12 @@ for (let i = 0; i < argv.length; i++) {
     opts.cursorPath = path.resolve(argv[++i] || '');
   } else if (a === '--out') {
     opts.outFile = path.resolve(argv[++i] || '');
+  } else if (a === '--ssh-fallback-host') {
+    opts.sshFallbackHost = String(argv[++i] || '');
+  } else if (a === '--ssh-proxy-jump') {
+    opts.sshProxyJump = String(argv[++i] || '');
+  } else if (a === '--ssh-retries') {
+    opts.sshMaxRetries = Number(argv[++i]);
   } else {
     console.error(`Unknown option: ${a} (try --help)`);
     process.exit(1);
@@ -357,6 +372,20 @@ db.close();
 console.log(JSON.stringify({ maxFeedbackId, maxErrorId, pulse, feedback, errors }));
 `;
 
+let dbSshSession = null;
+
+function getDbSshSession() {
+  if (dbSshSession) return dbSshSession;
+  dbSshSession = createSshSession({
+    host: opts.dbSshHost,
+    sshFallbackHost: opts.sshFallbackHost,
+    sshProxyJump: opts.sshProxyJump,
+    maxRetries: opts.sshMaxRetries,
+    localCfg,
+  });
+  return dbSshSession;
+}
+
 function fetchDbSnapshot() {
   if (opts.dbPath) {
     if (!fs.existsSync(opts.dbPath)) {
@@ -379,7 +408,7 @@ function fetchDbSnapshot() {
     return JSON.parse(stdout);
   }
 
-  const sshHost = validateSshHost(opts.dbSshHost);
+  validateSshHost(opts.dbSshHost);
   const remoteHostDb = validateRemotePath(opts.remoteHostDb, 'remoteHostDb');
   const containerDb = validateRemotePath(opts.containerDb, 'containerDb');
   const containerOverride = validateContainerName(opts.containerOverride || '__AUTO__');
@@ -440,20 +469,13 @@ if [[ ! "$CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
 fi
 docker exec -i "$CONTAINER" node --no-warnings - "$CONTAINER_DB" "${daysNum}" "${fbLimitNum}" "${errLimitNum}" "${openOnlyFlag}" <<<"$JS_CODE"
 `;
-  const stdout = execFileSync(
-    'ssh',
-    [
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'ConnectTimeout=10',
-      '--',
-      sshHost,
-      'bash',
-      '-s',
-    ],
-    { input: remoteScript, encoding: 'utf8', timeout: 25000, maxBuffer: 8 * 1024 * 1024 },
-  );
+  const session = getDbSshSession();
+  const { stdout } = session.exec(['bash', '-s'], {
+    input: remoteScript,
+    encoding: 'utf8',
+    timeout: 25000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
   return JSON.parse(stdout);
 }
 
@@ -461,7 +483,7 @@ function syncFeedbackImages() {
   if (opts.dbPath) {
     return { synced: false, note: 'local DB mode (skipped remote rsync)' };
   }
-  const sshHost = validateSshHost(opts.dbSshHost);
+  validateSshHost(opts.dbSshHost);
   const remoteHostDb = validateRemotePath(opts.remoteHostDb, 'remoteHostDb');
   const remoteUploads = validateRemotePath(
     `${path.posix.dirname(remoteHostDb)}/feedback_uploads`,
@@ -475,20 +497,42 @@ REMOTE_UPLOADS="$(base64 -d <<'__SNJLW_UPLOADS_B64__'
 ${uploadsB64}
 __SNJLW_UPLOADS_B64__
 )"
-test -d "$REMOTE_UPLOADS"
+if [[ -d "$REMOTE_UPLOADS" ]]; then
+  echo "EXISTS"
+else
+  echo "MISSING"
+fi
 `;
-  try {
-    execFileSync(
-      'ssh',
-      ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', sshHost, 'bash', '-s'],
-      { input: checkScript, timeout: 12000 },
-    );
-  } catch {
+  const session = getDbSshSession();
+  const { stdout: checkOut } = session.exec(['bash', '-s'], {
+    input: checkScript,
+    encoding: 'utf8',
+    timeout: 12000,
+  });
+  if (checkOut.trim() !== 'EXISTS') {
     return { synced: false, note: 'no remote feedback_uploads directory yet' };
   }
-  execFileSync('rsync', ['-a', '--', `${sshHost}:${remoteUploads}/`, `${opts.imageDir}/`], {
-    timeout: 45000,
-  });
+  const { host, rsh } = session.buildRsyncTransport();
+  const maxAttempts = 1 + session.config.maxRetries;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      execFileSync('rsync', ['-a', '-e', rsh, '--', `${host}:${remoteUploads}/`, `${opts.imageDir}/`], {
+        timeout: 45000,
+      });
+      break;
+    } catch (err) {
+      if (!isTransientSshError(err, { allowRsyncExitCodes: true }) || attempt >= maxAttempts) {
+        throw err;
+      }
+      sleepSyncMs(
+        computeBackoffDelayMs(attempt, {
+          backoffMs: session.config.backoffMs,
+          backoffMaxMs: session.config.backoffMaxMs,
+          jitterMs: session.config.jitterMs,
+        }),
+      );
+    }
+  }
   const count = fs.readdirSync(opts.imageDir).filter((f) => !f.startsWith('.')).length;
   return { synced: true, dir: opts.imageDir, totalFiles: count };
 }
@@ -547,79 +591,96 @@ let feedbackNew = [];
 let sqliteErrorsNew = [];
 let imageSync = null;
 
-if (!opts.skipDb) {
-  try {
-    const snap = fetchDbSnapshot();
-    dbOk = true;
-    sqlitePulse = snap.pulse;
-    if (snap.maxFeedbackId > nextCursor.lastFeedbackId) {
-      nextCursor.lastFeedbackId = snap.maxFeedbackId;
-    }
-    if (snap.maxErrorId > nextCursor.lastErrorId) {
-      nextCursor.lastErrorId = snap.maxErrorId;
-    }
-    feedbackNew = opts.all
-      ? snap.feedback
-      : snap.feedback.filter((r) => r.id > prevCursor.lastFeedbackId);
-    if (opts.openOnly) {
-      feedbackNew = feedbackNew.filter((r) => r.status === 'open');
-    }
-    sqliteErrorsNew = opts.all
-      ? snap.errors
-      : snap.errors.filter((r) => r.id > prevCursor.lastErrorId);
-
-    if (opts.pullImages) {
-      const hasAnyNewAttach = feedbackNew.some((r) => r.attachments.length > 0);
-      if (hasAnyNewAttach || opts.all) {
-        try {
-          imageSync = syncFeedbackImages();
-        } catch (err) {
-          sourceErrors.push({ source: 'feedback_images', message: String(err.message || err).trim() });
-        }
-      } else {
-        imageSync = { synced: false, note: 'no new screenshot attachments' };
-      }
-    }
-  } catch (err) {
-    sourceErrors.push({ source: 'sqlite_db', message: String(err.message || err).trim() });
-  }
-}
-
 let spoolOk = false;
 let spoolSummary = null;
 const shouldCollectSpool =
   !opts.skipSpool && (Boolean(opts.spoolDir) || (!opts.dbPath && Boolean(opts.dbSshHost)));
 let spoolAttempted = false;
 let spoolFallbackReason = '';
+let sshStats = null;
 
-if (opts.skipSpool) {
-  spoolFallbackReason = 'skipped via --skip-spool';
-} else if (!shouldCollectSpool) {
-  spoolFallbackReason = 'local DB mode without --spool-dir';
-} else {
-  spoolAttempted = true;
-  try {
-    spoolSummary = collectSpoolSummary({
-      spoolDir: opts.spoolDir || '',
-      dbSshHost: opts.dbSshHost,
-      remoteHostDb: opts.remoteHostDb,
-      containerDb: opts.containerDb,
-      remoteSpoolDir: opts.remoteSpoolDir,
-      containerSpoolDir: opts.containerSpoolDir,
-      containerOverride: opts.containerOverride,
-      hours: opts.hours,
-      days: opts.days,
-      errorLimit: opts.errorLimit,
-    });
-    spoolOk = true;
-  } catch (err) {
-    spoolFallbackReason = 'obs-spool collection failed';
-    sourceErrors.push({ source: 'obs_spool', message: String(err.message || err).trim() });
+try {
+  if (!opts.skipDb) {
+    try {
+      const snap = fetchDbSnapshot();
+      dbOk = true;
+      sqlitePulse = snap.pulse;
+      if (snap.maxFeedbackId > nextCursor.lastFeedbackId) {
+        nextCursor.lastFeedbackId = snap.maxFeedbackId;
+      }
+      if (snap.maxErrorId > nextCursor.lastErrorId) {
+        nextCursor.lastErrorId = snap.maxErrorId;
+      }
+      feedbackNew = opts.all
+        ? snap.feedback
+        : snap.feedback.filter((r) => r.id > prevCursor.lastFeedbackId);
+      if (opts.openOnly) {
+        feedbackNew = feedbackNew.filter((r) => r.status === 'open');
+      }
+      sqliteErrorsNew = opts.all
+        ? snap.errors
+        : snap.errors.filter((r) => r.id > prevCursor.lastErrorId);
+
+      if (opts.pullImages) {
+        const hasAnyNewAttach = feedbackNew.some((r) => r.attachments.length > 0);
+        if (hasAnyNewAttach || opts.all) {
+          try {
+            imageSync = syncFeedbackImages();
+          } catch (err) {
+            sourceErrors.push({ source: 'feedback_images', message: String(err.message || err).trim() });
+          }
+        } else {
+          imageSync = { synced: false, note: 'no new screenshot attachments' };
+        }
+      }
+    } catch (err) {
+      sourceErrors.push({ source: 'sqlite_db', message: String(err.message || err).trim() });
+    }
+  }
+
+  if (opts.skipSpool) {
+    spoolFallbackReason = 'skipped via --skip-spool';
+  } else if (!shouldCollectSpool) {
+    spoolFallbackReason = 'local DB mode without --spool-dir';
+  } else {
+    spoolAttempted = true;
+    try {
+      const useRemoteSpool = !opts.spoolDir;
+      spoolSummary = collectSpoolSummary({
+        spoolDir: opts.spoolDir || '',
+        dbSshHost: opts.dbSshHost,
+        remoteHostDb: opts.remoteHostDb,
+        containerDb: opts.containerDb,
+        remoteSpoolDir: opts.remoteSpoolDir,
+        containerSpoolDir: opts.containerSpoolDir,
+        containerOverride: opts.containerOverride,
+        sshFallbackHost: opts.sshFallbackHost,
+        sshProxyJump: opts.sshProxyJump,
+        sshMaxRetries: opts.sshMaxRetries,
+        localCfg,
+        ...(useRemoteSpool ? { sshSession: getDbSshSession() } : {}),
+        hours: opts.hours,
+        days: opts.days,
+        errorLimit: opts.errorLimit,
+      });
+      spoolOk = true;
+    } catch (err) {
+      spoolFallbackReason = 'obs-spool collection failed';
+      sourceErrors.push({ source: 'obs_spool', message: String(err.message || err).trim() });
+    }
+  }
+} finally {
+  if (dbSshSession) {
+    sshStats = dbSshSession.getStats();
+    dbSshSession.close();
   }
 }
 
 const telemetrySource = spoolOk ? 'spool' : dbOk ? 'sqlite_fallback' : 'none';
+const qqFailed = !opts.skipQq && !qqOk;
+const dbFailed = !opts.skipDb && !dbOk;
 const spoolFailed = spoolAttempted && !spoolOk;
+const errorsFailed = spoolFailed || (!spoolOk && dbFailed);
 
 let pulse = null;
 if (spoolOk && spoolSummary) {
@@ -653,8 +714,9 @@ if (spoolOk && spoolSummary) {
   };
 }
 
+const hasCoreSourceFailure = sourceErrors.some((e) => e.source !== 'feedback_images');
 let cursorCommitted = false;
-if (opts.commitCursor) {
+if (opts.commitCursor && !hasCoreSourceFailure) {
   const payload = {
     lastQqTime: qqOk ? nextCursor.lastQqTime : prevCursor.lastQqTime,
     seenQqMessageIds: qqOk ? nextCursor.seenQqMessageIds : prevCursor.seenQqMessageIds,
@@ -692,17 +754,17 @@ const sqliteErrorGroups = [...sqliteErrorGroupsMap.values()].sort((a, b) => b.co
 
 const activeErrorCount = spoolOk
   ? spoolSummary.errors.total
-  : spoolFailed
+  : errorsFailed
     ? null
     : sqliteErrorsNew.length;
 const activeErrorUniqueGroups = spoolOk
   ? spoolSummary.errors.uniqueFingerprints
-  : spoolFailed
+  : errorsFailed
     ? null
     : sqliteErrorGroups.length;
 const activeErrorGroups = spoolOk
   ? spoolSummary.errors.ranking
-  : spoolFailed
+  : errorsFailed
     ? []
     : sqliteErrorGroups;
 
@@ -719,26 +781,32 @@ const result = {
   groupId: opts.groupId,
   telemetrySource,
   spoolFallbackReason: spoolOk ? null : spoolFallbackReason,
+  qqFailed,
+  dbFailed,
   spoolFailed,
   cursorPath: opts.cursorPath,
   cursorCommitted,
   prevCursor,
   nextCursor,
   counts: {
-    qqNewTotal: qqNew.length,
-    qqSubstantive: qqSubstantive.length,
-    feedbackNew: feedbackNew.length,
-    feedbackByCategory,
+    qqNewTotal: qqFailed ? null : qqNew.length,
+    qqSubstantive: qqFailed ? null : qqSubstantive.length,
+    feedbackNew: dbFailed ? null : feedbackNew.length,
+    feedbackByCategory: dbFailed ? null : feedbackByCategory,
     errorsNew: activeErrorCount,
     errorUniqueGroups: activeErrorUniqueGroups,
     spoolErrors: spoolOk ? spoolSummary.errors.total : null,
     spoolErrorUniqueGroups: spoolOk ? spoolSummary.errors.uniqueFingerprints : null,
     sqliteErrorsNew: dbOk ? sqliteErrorsNew.length : null,
     sqliteErrorUniqueGroups: dbOk ? sqliteErrorGroups.length : null,
-    totalActionable: qqSubstantive.length + feedbackNew.length + (activeErrorCount ?? 0),
+    totalActionable:
+      (qqFailed ? 0 : qqSubstantive.length) +
+      (dbFailed ? 0 : feedbackNew.length) +
+      (activeErrorCount ?? 0),
   },
   pulse,
   spoolSummary,
+  ssh: sshStats,
   imageSync,
   sourceErrors,
   feedback: feedbackNew,
@@ -781,18 +849,31 @@ function renderMarkdown(r) {
     `- 采集时间（UTC）：\`${r.collectedAt}\` | 模式：\`${r.mode}\` | 遥测数据源：\`${r.telemetrySource}\`${r.spoolFallbackReason ? `（${r.spoolFallbackReason}）` : ''}`,
   );
   lines.push(
-    `- 游标：\`${r.cursorPath}\`（${r.cursorCommitted ? '已推进保存' : '只读未推进；评审落盘后传 --commit-cursor 推进'}）`,
+    `- 游标：\`${r.cursorPath}\`（${
+      r.cursorCommitted
+        ? '已推进保存'
+        : opts.commitCursor && hasCoreSourceFailure
+          ? '冻结未推进（存在采集失败源）'
+          : '只读未推进；评审落盘后传 --commit-cursor 推进'
+    }）`,
   );
   lines.push(
     `  - QQ \`lastQqTime\`：\`${r.prevCursor.lastQqTime ?? 'none'}\`（已见 ${r.prevCursor.seenQqMessageIds.length} 条）→ \`${r.nextCursor.lastQqTime ?? 'none'}\`（已见 ${r.nextCursor.seenQqMessageIds.length} 条）`,
   );
   lines.push(`  - 意见信箱 \`lastFeedbackId\`：\`${r.prevCursor.lastFeedbackId}\` → \`${r.nextCursor.lastFeedbackId}\``);
   lines.push(`  - SQLite 报错游标 \`lastErrorId\`：\`${r.prevCursor.lastErrorId}\` → \`${r.nextCursor.lastErrorId}\``);
-  const errSummaryText = r.spoolFailed
-    ? '**采集失败（未知，严禁视作 0 报错）**'
-    : `**${r.counts.errorsNew ?? 0}** 条（${r.counts.errorUniqueGroups ?? 0} 类 · 数据源 \`${r.telemetrySource}\`）`;
+  const feedbackSummaryText = r.dbFailed
+    ? '**采集失败（未知，严禁视作无新增）**'
+    : `**${r.counts.feedbackNew ?? 0}** 条`;
+  const errSummaryText =
+    r.spoolFailed || r.counts.errorsNew === null
+      ? '**采集失败（未知，严禁视作无新增 / 0 报错）**'
+      : `**${r.counts.errorsNew ?? 0}** 条（${r.counts.errorUniqueGroups ?? 0} 类 · 数据源 \`${r.telemetrySource}\`）`;
+  const qqSummaryText = r.qqFailed
+    ? '**采集失败（未知，严禁视作无新增）**'
+    : `**${r.counts.qqSubstantive ?? 0}** 条（原始 ${r.counts.qqNewTotal ?? 0} 条）`;
   lines.push(
-    `- 新增统计：意见信箱 **${r.counts.feedbackNew}** 条 · 客户端报错 ${errSummaryText} · QQ 群有效消息 **${r.counts.qqSubstantive}** 条（原始 ${r.counts.qqNewTotal} 条）`,
+    `- 新增统计：意见信箱 ${feedbackSummaryText} · 客户端报错 ${errSummaryText} · QQ 群有效消息 ${qqSummaryText}`,
   );
   if (r.pulse) {
     if (r.pulse.source === 'spool') {
@@ -810,6 +891,14 @@ function renderMarkdown(r) {
       );
     }
   }
+  if (r.ssh) {
+    const routeText = r.ssh.routeLabel || r.ssh.primaryHost;
+    const extra = [];
+    if (r.ssh.usedFallback) extra.push('已切换备选路径');
+    if (r.ssh.totalRetries > 0) extra.push(`重试 ${r.ssh.totalRetries} 次`);
+    if (r.ssh.controlMaster) extra.push(`连接复用 ${r.ssh.reusedCalls}/${r.ssh.calls}`);
+    lines.push(`- SSH 通道：\`${routeText}\`${extra.length ? `（${extra.join(' · ')}）` : ''}`);
+  }
   if (r.imageSync) {
     lines.push(
       r.imageSync.synced
@@ -826,25 +915,32 @@ function renderMarkdown(r) {
   }
 
   lines.push('');
-  lines.push(`## 1. 游戏内意见信箱（${r.feedback.length} 条${opts.openOnly ? ' · 仅 open' : ''}）`);
-  if (r.feedback.length === 0) {
-    lines.push('_（无新增反馈）_');
+  if (r.dbFailed) {
+    lines.push(`## 1. 游戏内意见信箱（采集失败 · 未知${opts.openOnly ? ' · 仅 open' : ''}）`);
+    lines.push(
+      '_**警告**：`sqlite_db` 采集失败（未知，严禁视作无新增），请优先排查上方「数据源警告」中的 `sqlite_db` 错误。_',
+    );
   } else {
-    const catBreakdown = Object.entries(r.counts.feedbackByCategory || {})
-      .map(([k, v]) => `${escMd(formatFeedbackCategory(k))} ×${v}`)
-      .join(' · ');
-    if (catBreakdown) {
-      lines.push(`- 分类汇总：${catBreakdown}`);
-      lines.push('');
-    }
-    lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 / 昵称 | 地图 / 步数 | 截图 | 内容 |');
-    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
-    for (const fb of r.feedback) {
-      const imgs = fb.attachments.length > 0 ? fb.attachments.join(', ') : '-';
-      const noteSuffix = fb.resolution_note ? ` [备注: ${fb.resolution_note}]` : '';
-      lines.push(
-        `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(formatFeedbackCategory(fb.category))} | ${escMd(formatFeedbackAccount(fb))} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
-      );
+    lines.push(`## 1. 游戏内意见信箱（${r.feedback.length} 条${opts.openOnly ? ' · 仅 open' : ''}）`);
+    if (r.feedback.length === 0) {
+      lines.push('_（无新增反馈）_');
+    } else {
+      const catBreakdown = Object.entries(r.counts.feedbackByCategory || {})
+        .map(([k, v]) => `${escMd(formatFeedbackCategory(k))} ×${v}`)
+        .join(' · ');
+      if (catBreakdown) {
+        lines.push(`- 分类汇总：${catBreakdown}`);
+        lines.push('');
+      }
+      lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 / 昵称 | 地图 / 步数 | 截图 | 内容 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+      for (const fb of r.feedback) {
+        const imgs = fb.attachments.length > 0 ? fb.attachments.join(', ') : '-';
+        const noteSuffix = fb.resolution_note ? ` [备注: ${fb.resolution_note}]` : '';
+        lines.push(
+          `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(formatFeedbackCategory(fb.category))} | ${escMd(formatFeedbackAccount(fb))} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
+        );
+      }
     }
   }
 
@@ -875,6 +971,11 @@ function renderMarkdown(r) {
         );
       }
     }
+  } else if (r.dbFailed) {
+    lines.push('## 2. 客户端报错聚类（sqlite_db 采集失败 · 未知）');
+    lines.push(
+      '_**警告**：`sqlite_db` 采集失败（未知，严禁视作无新增），请优先排查上方「数据源警告」中的 `sqlite_db` 错误。_',
+    );
   } else {
     lines.push(
       `## 2. 客户端报错聚类（数据源：sqlite_fallback · ${r.errors.length} 条 / ${r.sqliteErrorGroups.length} 类）`,
@@ -893,13 +994,20 @@ function renderMarkdown(r) {
   }
 
   lines.push('');
-  lines.push(`## 3. QQ 群 ${r.groupId} 新增消息（${r.counts.qqSubstantive} 条有效）`);
-  if (qqSubstantive.length === 0) {
-    lines.push('_（无新增有效群消息）_');
+  if (r.qqFailed) {
+    lines.push(`## 3. QQ 群 ${r.groupId} 新增消息（采集失败 · 未知）`);
+    lines.push(
+      '_**警告**：`qq_group` 采集失败（未知，严禁视作无新增），请优先排查上方「数据源警告」中的 `qq_group` 错误。_',
+    );
   } else {
-    for (const m of qqSubstantive) {
-      const t = String(m.time || '').slice(5, 16);
-      lines.push(`- \`[${t}]\` **${escMd(m.sender)}** (#${m.message_id}): ${escMd(m.text)}`);
+    lines.push(`## 3. QQ 群 ${r.groupId} 新增消息（${r.counts.qqSubstantive ?? 0} 条有效）`);
+    if (qqSubstantive.length === 0) {
+      lines.push('_（无新增有效群消息）_');
+    } else {
+      for (const m of qqSubstantive) {
+        const t = String(m.time || '').slice(5, 16);
+        lines.push(`- \`[${t}]\` **${escMd(m.sender)}** (#${m.message_id}): ${escMd(m.text)}`);
+      }
     }
   }
   lines.push('');
