@@ -1885,7 +1885,7 @@ button.v2-ob-server-bar {
 /* Cheering starter companions resting cleanly BELOW row 4 on the sunlit cobblestone terrace (zero overlap on 16:10!) */
 .v2-ob-server-mascot {
   position: absolute;
-  bottom: -6px;
+  bottom: 44px;
   width: 78px;
   height: 78px;
   object-fit: contain;
@@ -1895,11 +1895,11 @@ button.v2-ob-server-bar {
 }
 
 .v2-ob-server-mascot--left {
-  left: 96px;
+  left: 36px;
 }
 
 .v2-ob-server-mascot--right {
-  right: 96px;
+  right: 36px;
 }
 
 .v2-ob-server-footer {

@@ -23,6 +23,7 @@ import {
   type OnboardingHallPixiController,
 } from './onboardingHallPixi.ts';
 import { attachEntryEffects } from './entryEffects.ts';
+import { FreePlayCornerBadge } from '../kit/AntiScalpNotice.tsx';
 import { SunnyMuteButton, useAudioMuted } from './SunnyMuteButton.tsx';
 import './OnboardingV2.css';
 
@@ -123,6 +124,10 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
       </header>
 
       <div className="v2-ob-stage-body">{children}</div>
+      <FreePlayCornerBadge
+        placement={hideCenterHeading && screenId !== 'trainer_register' ? 'hall-top' : 'hall-bottom'}
+        testId={`free-play-badge-${screenId}`}
+      />
       {overlay}
     </div>
   );
