@@ -104,6 +104,11 @@ test('end-to-end mirror AI battle renders 【镜像AI】 badges and rating expla
   server.deliver();
 
   const resultEl = one('[aria-label="对战结算"]');
+  assert.equal(resultEl.dataset.pvpSettlement, '1');
+  assert.equal(resultEl.dataset.pvpOutcome, 'defeat');
+  assert.ok(resultEl.querySelector('img[src*="story_choice_fire.png"]'));
+  assert.ok(resultEl.querySelector('img[src*="stat_down.png"]'));
+  assert.equal(resultEl.querySelector('.pvp-gh-result-tile'), null);
   assert.match(resultEl.textContent, /【镜像AI】/);
   assert.match(resultEl.textContent, /复制自 小雨 的阵容/);
   assert.match(resultEl.textContent, /折半计分/);

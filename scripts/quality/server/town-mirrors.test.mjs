@@ -159,12 +159,12 @@ test('town-mirrors: privacy opt-out excludes immediately, private maps return em
     assert.deepEqual(res.mirrors, [], `expected 0 mirrors on ${blockedMap}`);
   }
 
-  // 2. Public town shanbei fills up to target 6 total (1 viewer + 5 offline mirrors)
+  // 2. Public town shanbei fills up to target 4 total (1 viewer + 3 offline mirrors max)
   const initialRes = await viewer.request('world/mirrors?mapId=shanbei');
   assert.equal(initialRes.ok, true);
-  assert.equal(initialRes.targetTotal, 6);
+  assert.equal(initialRes.targetTotal, 4);
   assert.equal(initialRes.onlineCount, 1);
-  assert.equal(initialRes.mirrors.length, 5);
+  assert.equal(initialRes.mirrors.length, 3);
   // Viewer never appears as a mirror
   assert.ok(!initialRes.mirrors.some((m) => m.quwanId === viewer.quwanId));
 
@@ -187,7 +187,7 @@ test('town-mirrors: privacy opt-out excludes immediately, private maps return em
     !afterOptOut.mirrors.some((m) => m.quwanId === firstMirrorQuwanId),
     'opted-out player must be excluded immediately',
   );
-  assert.equal(afterOptOut.mirrors.length, 5);
+  assert.equal(afterOptOut.mirrors.length, 3);
 
   // Also check trainer card exposes allowTownMirror: false and lastActiveAt
   const optOutCard = await viewer.request(`trainer/${firstMirrorQuwanId}`);
@@ -210,14 +210,14 @@ test('town-mirrors: privacy opt-out excludes immediately, private maps return em
     avatar: { gender: 'M', costumeId: 'starter_cap' },
   });
 
-  // Bring 3 peers online into shanbei -> total live = 4 -> only 2 mirrors should fill (4 + 2 = 6)
-  for (let idx = 0; idx < 3; idx++) {
-    const p = peers[idx];
+  // Bring 1 peer online into shanbei -> total live = 2 -> only 2 mirrors should fill (2 + 2 = 4)
+  {
+    const p = peers[0];
     app.hub.registerClient(`conn_p_${p.id}`, { userId: p.id, quwanId: p.quwanId, displayName: p.nickname }, makeDummyTransport());
     app.hub.handleMessage(`conn_p_${p.id}`, {
       type: 'join_map',
       mapId: 'shanbei',
-      x: 360 + idx * 20,
+      x: 360,
       y: 360,
       facing: 'right',
       dirY: 'f',
@@ -227,15 +227,13 @@ test('town-mirrors: privacy opt-out excludes immediately, private maps return em
     });
   }
 
-  const with4Live = await viewer.request('world/mirrors?mapId=shanbei');
-  assert.equal(with4Live.onlineCount, 4);
-  assert.equal(with4Live.mirrors.length, 2);
-  for (let idx = 0; idx < 3; idx++) {
-    assert.ok(!with4Live.mirrors.some((m) => m.quwanId === peers[idx].quwanId));
-  }
+  const with2Live = await viewer.request('world/mirrors?mapId=shanbei');
+  assert.equal(with2Live.onlineCount, 2);
+  assert.equal(with2Live.mirrors.length, 2);
+  assert.ok(!with2Live.mirrors.some((m) => m.quwanId === peers[0].quwanId));
 
-  // Bring 2 more peers online into shanbei -> total live = 6 -> 0 mirrors needed
-  for (let idx = 3; idx < 5; idx++) {
+  // Bring 2 more peers online into shanbei -> total live = 4 -> 0 mirrors needed
+  for (let idx = 1; idx < 3; idx++) {
     const p = peers[idx];
     app.hub.registerClient(`conn_p_${p.id}`, { userId: p.id, quwanId: p.quwanId, displayName: p.nickname }, makeDummyTransport());
     app.hub.handleMessage(`conn_p_${p.id}`, {
@@ -251,9 +249,12 @@ test('town-mirrors: privacy opt-out excludes immediately, private maps return em
     });
   }
 
-  const with6Live = await viewer.request('world/mirrors?mapId=shanbei');
-  assert.equal(with6Live.onlineCount, 6);
-  assert.equal(with6Live.mirrors.length, 0);
+  const with4Live = await viewer.request('world/mirrors?mapId=shanbei');
+  assert.equal(with4Live.onlineCount, 4);
+  assert.equal(with4Live.mirrors.length, 0);
+  for (let idx = 0; idx < 3; idx++) {
+    assert.ok(!with4Live.mirrors.some((m) => m.quwanId === peers[idx].quwanId));
+  }
 
   // 6. Server-side enforcePrivateSoloMaps isolates home/manor even if raw WS tries to join_map('home')
   app.hub.handleMessage('conn_viewer', {

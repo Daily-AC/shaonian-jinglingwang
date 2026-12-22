@@ -65,13 +65,10 @@ import type {
 import {
   PVP_BATTLE_STAT_SHORT,
   formatBotDifficultyLabel,
-  formatDurationZh,
-  formatEndReason,
-  formatMatchRatingNote,
   formatShieldLabel,
-  formatTownMirrorRewardSummary,
   stripBotPrefix,
 } from './pvpCopy.ts';
+import { PvpSettlementPlate } from './PvpSettlementPlate.tsx';
 import {
   applyVisualFaint,
   applyVisualHpDelta,
@@ -1670,123 +1667,16 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
             </div>
           )}
 
-          {/* Match End Result Overlay (Deferred until final hit choreography completes) */}
+          {/* Commercial Hand-Painted Match End Settlement Plate (Deferred until final hit choreography completes) */}
           {showMatchEnd && lastMatchEnd && resultState && (
-            <div className="v2-bat-modal-backdrop" role="status" aria-live="polite" aria-label="对战结算">
-              <div className="v2-bat-modal-shell">
-                <div className="v2-bat-modal-ribbon" aria-hidden="true">
-                  <img src={art.modalRibbon} alt="" className="v2-bat-modal-ribbon-img" />
-                  <h3 className="v2-bat-modal-ribbon-title">
-                    {resultState.isDraw
-                      ? '势均力敌 · 平局！'
-                      : resultState.isWinner
-                        ? '对战大胜利！'
-                        : '惜败一局，加油！'}
-                  </h3>
-                </div>
-                <div className="v2-bat-modal-card" style={getSunnyTile9SliceStyle(20, 18)}>
-                  <div className="v2-bat-modal-inner">
-                    <p className="v2-bat-modal-body">
-                      {formatEndReason(lastMatchEnd.reason, resultState.isWinner, resultState.isDraw)}
-                    </p>
-                    {lastMatchEnd.isBotMatch && (
-                      <div className="v2-bat-pvp-bot-summary" aria-label={lastMatchEnd.isTownMirror ? '城镇留影对手信息' : '镜像AI对手信息'}>
-                        <span className="v2-bat-pvp-bot-chip">
-                          {lastMatchEnd.isTownMirror ? '【城镇留影】' : '【镜像AI】'}
-                        </span>
-                        <span>
-                          {lastMatchEnd.isTownMirror
-                            ? `${lastMatchEnd.botSourceNickname ?? '训练师'} 的镜像 · ${lastMatchEnd.mirrorRule === 'fair_100' ? '公平 100 级同步' : '原等级切磋'}`
-                            : `${lastMatchEnd.botSourceNickname ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容` : '联盟守门员'} · ${formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}`}
-                        </span>
-                      </div>
-                    )}
-                    <div className="v2-bat-pvp-result-stats">
-                      <div className="v2-bat-pvp-result-tile">
-                        <span className="v2-bat-pvp-result-k">回合与用时</span>
-                        <span className="v2-bat-pvp-result-v">
-                          {lastMatchEnd.turns} 回合 · {formatDurationZh(lastMatchEnd.durationMs)}
-                        </span>
-                      </div>
-                      <div className="v2-bat-pvp-result-tile">
-                        <span className="v2-bat-pvp-result-k">
-                          {lastMatchEnd.isTownMirror
-                            ? '排位积分影响'
-                            : lastMatchEnd.mode === 'ranked_fair'
-                              ? `${lastMatchEnd.season} 排位积分`
-                              : '友谊赛积分'}
-                        </span>
-                        <span
-                          className={[
-                            'v2-bat-pvp-result-v',
-                            !lastMatchEnd.isTownMirror &&
-                            !lastMatchEnd.isFriendRoom &&
-                            lastMatchEnd.mode === 'ranked_fair' &&
-                            lastMatchEnd.ratingDelta > 0
-                              ? 'v2-bat-pvp-result-v--up'
-                              : !lastMatchEnd.isTownMirror &&
-                                  !lastMatchEnd.isFriendRoom &&
-                                  lastMatchEnd.mode === 'ranked_fair' &&
-                                  lastMatchEnd.ratingDelta < 0
-                                ? 'v2-bat-pvp-result-v--down'
-                                : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                        >
-                          {lastMatchEnd.isTownMirror
-                            ? '零排位分影响 (+0)'
-                            : `${lastMatchEnd.ratingBefore} → ${lastMatchEnd.ratingAfter}${
-                                lastMatchEnd.mode === 'casual_free'
-                                  ? ' (不扣分)'
-                                  : lastMatchEnd.isFriendRoom
-                                    ? ' (不计分)'
-                                    : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`
-                              }`}
-                        </span>
-                      </div>
-                    </div>
-                    {lastMatchEnd.isTownMirror && lastMatchEnd.townMirrorReward && (
-                      <p className="v2-bat-pvp-result-note" data-town-mirror-reward="1">
-                        {formatTownMirrorRewardSummary(lastMatchEnd.townMirrorReward)}
-                      </p>
-                    )}
-                    {lastMatchEnd.isTownMirror && !lastMatchEnd.townMirrorReward && lastMatchEnd.reason === 'forfeit' && (
-                      <p className="v2-bat-pvp-result-note" data-town-mirror-reward="forfeit">
-                        主动认输未发放本次鼓励奖励，不消耗今日留影切磋奖励次数
-                      </p>
-                    )}
-                    {(() => {
-                      const note = formatMatchRatingNote(lastMatchEnd);
-                      return note ? <p className="v2-bat-pvp-result-note">{note}</p> : null;
-                    })()}
-                    <div className="v2-bat-modal-divider" aria-hidden="true" />
-                    <div className="v2-bat-modal-actions">
-                      {onPlayAgain && (
-                        <ActionPlateButton
-                          tone="gold"
-                          size="sm"
-                          label="再来一局！"
-                          onClick={() => {
-                            audio.playSfx('cardSnap');
-                            onPlayAgain();
-                          }}
-                        />
-                      )}
-                      <ActionPlateButton
-                        tone="sapphire"
-                        size="sm"
-                        label={lastMatchEnd.isTownMirror ? '返回城镇' : '返回竞技场'}
-                        onClick={() => {
-                          audio.playSfx('uiClose');
-                          onReturnToLobby();
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <PvpSettlementPlate
+              snapshot={snapshot}
+              lastMatchEnd={lastMatchEnd}
+              isWinner={resultState.isWinner}
+              isDraw={resultState.isDraw}
+              onRematch={onPlayAgain}
+              onClose={onReturnToLobby}
+            />
           )}
 
           {/* Warm Loading Curtain while PixiJS Stage Boots */}

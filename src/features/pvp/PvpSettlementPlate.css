@@ -1,0 +1,1011 @@
+/* ============================================================================
+   Commercial Hand-Painted PVP & Town Mirror Settlement Plate (`PvpSettlementPlate.css`)
+   Strict `.pvp-stl-*` namespace — ZERO cross-file CSS class collisions,
+   ZERO `backdrop-filter`, ZERO `transition: all`, responsive landscape + portrait.
+   ============================================================================ */
+
+.pvp-stl-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 68;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  overflow: hidden;
+  user-select: none;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+.pvp-stl-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pvp-stl-scrim--victory {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(24, 62, 118, 0.44) 0%,
+    rgba(10, 28, 62, 0.72) 100%
+  );
+}
+
+.pvp-stl-scrim--defeat {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(128, 56, 22, 0.44) 0%,
+    rgba(38, 16, 10, 0.74) 100%
+  );
+}
+
+.pvp-stl-scrim--draw {
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    rgba(24, 62, 118, 0.42) 0%,
+    rgba(12, 32, 68, 0.7) 100%
+  );
+}
+
+/* ── Main Hand-Painted Board ────────────────────────────────────────── */
+
+.pvp-stl-board {
+  position: relative;
+  z-index: 2;
+  width: min(868px, 92%);
+  min-height: 492px;
+  padding: 64px 52px 58px 50px;
+  margin-top: 14px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  filter: drop-shadow(0 20px 38px rgba(24, 42, 74, 0.42));
+  animation: pvpStlBoardEnter 320ms cubic-bezier(0.22, 1.24, 0.36, 1) both;
+}
+
+@keyframes pvpStlBoardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pvp-stl-board-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pvp-stl-board-bg--port {
+  display: none;
+}
+
+/* ── Top Breakout Celebration Crest Ribbon ──────────────────────────── */
+
+.pvp-stl-crest {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pvp-stl-crest--victory {
+  top: -46px;
+  width: 438px;
+  height: 124px;
+}
+
+.pvp-stl-crest--defeat {
+  top: -28px;
+  width: 368px;
+  height: 82px;
+}
+
+.pvp-stl-crest--draw {
+  top: -30px;
+  width: 378px;
+  height: 88px;
+}
+
+.pvp-stl-star-burst {
+  position: absolute;
+  top: -54px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 224px;
+  height: auto;
+  z-index: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 12px rgba(245, 158, 11, 0.52));
+  animation: pvpStlBurstPop 420ms cubic-bezier(0.22, 1.32, 0.36, 1) 80ms both;
+}
+
+@keyframes pvpStlBurstPop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(16px) scale(0.74);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.pvp-stl-sparkle {
+  position: absolute;
+  top: 12px;
+  width: 44px;
+  height: auto;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(146, 64, 14, 0.34));
+  animation: pvpStlSparkFloat 2.6s ease-in-out infinite;
+}
+
+.pvp-stl-sparkle--left {
+  left: -26px;
+  transform: scaleX(-1) rotate(-10deg);
+}
+
+.pvp-stl-sparkle--right {
+  right: -26px;
+  transform: rotate(10deg);
+  animation-delay: 0.45s;
+}
+
+@keyframes pvpStlSparkFloat {
+  0%, 100% {
+    margin-top: 0;
+  }
+  50% {
+    margin-top: -5px;
+  }
+}
+
+.pvp-stl-crest-bg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(48, 22, 8, 0.36));
+}
+
+.pvp-stl-crest--defeat .pvp-stl-crest-bg,
+.pvp-stl-crest--draw .pvp-stl-crest-bg {
+  object-fit: fill;
+}
+
+.pvp-stl-crest-title {
+  position: absolute;
+  z-index: 3;
+  margin: 0;
+  font-weight: 900;
+  color: #fffef6;
+  line-height: 1;
+}
+
+.pvp-stl-crest-title--victory {
+  font-size: 25px;
+  letter-spacing: 2px;
+  transform: translateY(-11px);
+  text-shadow:
+    0 2px 0 #6e1414,
+    0 -1px 0 #6e1414,
+    1.5px 0 0 #6e1414,
+    -1.5px 0 0 #6e1414,
+    0 4px 8px rgba(58, 10, 10, 0.48);
+}
+
+.pvp-stl-crest-title--defeat {
+  font-size: 25px;
+  letter-spacing: 2.5px;
+  padding-left: 24px;
+  transform: translateY(-1px);
+  text-shadow:
+    0 2px 0 #7c2d12,
+    0 -1px 0 #7c2d12,
+    1.5px 0 0 #7c2d12,
+    -1.5px 0 0 #7c2d12,
+    0 3px 6px rgba(92, 24, 8, 0.45);
+}
+
+.pvp-stl-crest-title--draw {
+  font-size: 24px;
+  letter-spacing: 2px;
+  padding-left: 16px;
+  transform: translateY(-13px);
+  text-shadow:
+    0 2px 0 #1e4b82,
+    0 -1px 0 #1e4b82,
+    1.5px 0 0 #1e4b82,
+    -1.5px 0 0 #1e4b82,
+    0 3px 6px rgba(18, 42, 76, 0.44);
+}
+
+/* ── Corner Round Hand-Painted Close Button ─────────────────────────── */
+
+.pvp-stl-close-btn {
+  position: absolute;
+  top: -16px;
+  right: -16px;
+  z-index: 9;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.pvp-stl-close-btn:hover {
+  transform: scale(1.1);
+  filter: brightness(1.06);
+}
+
+.pvp-stl-close-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(48, 22, 8, 0.36));
+}
+
+/* ── Two-Column Commercial Showcase Grid ────────────────────────────── */
+
+.pvp-stl-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 41% minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+}
+
+/* ── Left Column: Ace Sprite Spotlight Stage ────────────────────────── */
+
+.pvp-stl-stage-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.pvp-stl-spotlight {
+  position: relative;
+  width: 276px;
+  height: 204px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pvp-stl-aura {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: 236px;
+  height: 194px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.pvp-stl-aura--victory {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 214, 92, 0.62) 0%,
+    rgba(255, 184, 62, 0.24) 52%,
+    rgba(255, 240, 184, 0) 76%
+  );
+}
+
+.pvp-stl-aura--defeat {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(251, 146, 60, 0.36) 0%,
+    rgba(194, 65, 12, 0.14) 55%,
+    rgba(194, 65, 12, 0) 76%
+  );
+}
+
+.pvp-stl-aura--draw {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(56, 189, 248, 0.38) 0%,
+    rgba(250, 204, 21, 0.16) 54%,
+    rgba(56, 189, 248, 0) 76%
+  );
+}
+
+.pvp-stl-seal-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 206px;
+  height: 206px;
+  margin-left: -103px;
+  margin-top: -103px;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 1;
+  animation: pvpStlRingSpin 28s linear infinite;
+}
+
+.pvp-stl-seal-ring--victory {
+  opacity: 0.56;
+}
+
+.pvp-stl-seal-ring--draw {
+  opacity: 0.38;
+}
+
+.pvp-stl-seal-ring--defeat {
+  opacity: 0.24;
+  filter: sepia(0.35);
+}
+
+@keyframes pvpStlRingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pvp-stl-stage-spark {
+  position: absolute;
+  top: 6px;
+  left: 18px;
+  width: 66px;
+  height: 66px;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.85;
+}
+
+.pvp-stl-ace-sprite {
+  z-index: 2;
+  margin-bottom: 4px;
+}
+
+.pvp-stl-victory-medal {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  z-index: 4;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(120, 53, 15, 0.38));
+}
+
+.pvp-stl-ace-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pvp-stl-ace-name {
+  font-size: 22px;
+  font-weight: 900;
+  color: #3e1f0d;
+  letter-spacing: 0.5px;
+}
+
+.pvp-stl-ace-lv {
+  font-size: 19px;
+  font-weight: 900;
+  color: #c25e00;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hand-Painted Wax Seal Mode / Opponent Plaque */
+
+.pvp-stl-identity-plaque {
+  position: relative;
+  width: 100%;
+  max-width: 304px;
+  min-height: 56px;
+  padding: 8px 14px 8px 46px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fff9e6 0%, #f6e2b4 100%);
+  border: 2px solid #c98c32;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 3px 8px rgba(108, 62, 18, 0.18);
+  display: flex;
+  align-items: center;
+}
+
+.pvp-stl-wax-seal {
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 54px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(92, 24, 8, 0.34));
+}
+
+.pvp-stl-identity-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.pvp-stl-identity-badge {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #9a3412;
+  letter-spacing: 0.4px;
+  line-height: 1.25;
+}
+
+.pvp-stl-identity-detail {
+  font-size: 13px;
+  font-weight: 800;
+  color: #5c371c;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+/* ── Right Column: Sculpted Gold Ribbons Results Zone ───────────────── */
+
+.pvp-stl-results-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pvp-stl-reason {
+  margin: 0;
+  padding: 0 4px 6px;
+  font-size: 16.5px;
+  font-weight: 900;
+  line-height: 1.4;
+  color: #6b3410;
+  border-bottom: 2px solid rgba(212, 165, 92, 0.45);
+}
+
+.pvp-stl-ribbons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pvp-stl-ribbon-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pvp-stl-ribbon-item {
+  width: 100%;
+}
+
+.pvp-stl-strip-coin {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 3px rgba(62, 31, 13, 0.24));
+}
+
+.pvp-stl-strip-val {
+  font-size: 19px;
+  font-weight: 900;
+  color: #3e1f0d;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pvp-stl-strip-muted {
+  font-size: 14px;
+  font-weight: 800;
+  color: #7c4d21;
+  line-height: 1.28;
+}
+
+.pvp-stl-verdict {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.pvp-stl-verdict--victory {
+  color: #c25e00;
+}
+
+.pvp-stl-verdict--draw {
+  color: #0e74b8;
+}
+
+.pvp-stl-verdict--defeat {
+  color: #9a3412;
+}
+
+.pvp-stl-verdict-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.pvp-stl-rating-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pvp-stl-rating-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pvp-stl-rating-delta--up {
+  color: #15803d;
+}
+
+.pvp-stl-rating-delta--down {
+  color: #b91c1c;
+}
+
+.pvp-stl-rating-delta--flat {
+  color: #7c4d21;
+  font-size: 15.5px;
+}
+
+.pvp-stl-delta-icon {
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pvp-stl-rating-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #8a4b16;
+  line-height: 1.35;
+}
+
+.pvp-stl-rating-sub-star {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* Town Mirror Pearl Loot Strip */
+
+.pvp-stl-pearl-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 5px rgba(217, 119, 6, 0.36));
+}
+
+.pvp-stl-pearl-icon--muted {
+  opacity: 0.56;
+  filter: grayscale(0.4);
+}
+
+.pvp-stl-loot-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pvp-stl-pearl-gain {
+  font-size: 21px;
+  font-weight: 900;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 250, 224, 0.9);
+}
+
+.pvp-stl-pearl-progress {
+  font-size: 14px;
+  font-weight: 800;
+  color: #6b4222;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Compact Battle Party Roster Row */
+
+.pvp-stl-roster-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.pvp-stl-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.pvp-stl-roster-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #7a461c;
+  letter-spacing: 0.4px;
+}
+
+.pvp-stl-roster-count {
+  font-size: 13px;
+  font-weight: 800;
+  color: #9a5b24;
+  font-variant-numeric: tabular-nums;
+}
+
+.pvp-stl-roster-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pvp-stl-roster-slot {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 35%, #fffef4 0%, #f3dfae 100%);
+  border: 2px solid #c9923a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 5px rgba(92, 54, 18, 0.18);
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.pvp-stl-roster-slot--ace {
+  border-color: #d97706;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 0 2px rgba(251, 191, 36, 0.45),
+    0 3px 7px rgba(180, 83, 9, 0.28);
+}
+
+.pvp-stl-roster-slot.is-fainted {
+  opacity: 0.56;
+  filter: grayscale(0.75);
+}
+
+.pvp-stl-roster-img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.pvp-stl-roster-lv {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #4a240e;
+  color: #fff6d6;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.45;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Bottom Chunky Action Plate Buttons ─────────────────────────────── */
+
+.pvp-stl-actions {
+  position: absolute;
+  bottom: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  white-space: nowrap;
+}
+
+/* ── Mobile Portrait Reflow (`390×844` via `data-scene="pvp-settlement"`) ─ */
+
+@media (orientation: portrait), (max-width: 680px) {
+  .pvp-stl-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    padding: 58px 8px 46px;
+    align-items: center;
+  }
+
+  .pvp-stl-board {
+    width: min(378px, 96vw);
+    min-height: 0;
+    max-height: calc(100dvh - 108px);
+    padding: 56px 50px 54px 50px;
+    margin-top: 8px;
+  }
+
+  .pvp-stl-board-bg--land {
+    display: none;
+  }
+
+  .pvp-stl-board-bg--port {
+    display: block;
+  }
+
+  .pvp-stl-crest--victory {
+    top: -40px;
+    width: 318px;
+    height: 92px;
+  }
+
+  .pvp-stl-crest--defeat {
+    top: -24px;
+    width: 274px;
+    height: 64px;
+  }
+
+  .pvp-stl-crest--draw {
+    top: -24px;
+    width: 280px;
+    height: 68px;
+  }
+
+  .pvp-stl-star-burst {
+    top: -42px;
+    width: 162px;
+  }
+
+  .pvp-stl-sparkle {
+    width: 30px;
+    top: 10px;
+  }
+
+  .pvp-stl-sparkle--left {
+    left: -14px;
+  }
+
+  .pvp-stl-sparkle--right {
+    right: -14px;
+  }
+
+  .pvp-stl-crest-title--victory {
+    font-size: 18.5px;
+    letter-spacing: 1.5px;
+    transform: translateY(-8px);
+  }
+
+  .pvp-stl-crest-title--defeat {
+    font-size: 19px;
+    letter-spacing: 1.5px;
+    padding-left: 18px;
+  }
+
+  .pvp-stl-crest-title--draw {
+    font-size: 18px;
+    letter-spacing: 1px;
+    padding-left: 12px;
+    transform: translateY(-9px);
+  }
+
+  .pvp-stl-close-btn {
+    top: 18px;
+    right: 6px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .pvp-stl-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 220px);
+    padding: 8px 2px 6px;
+  }
+
+  .pvp-stl-stage-col {
+    gap: 5px;
+  }
+
+  .pvp-stl-spotlight {
+    width: 180px;
+    height: 132px;
+    transform: scale(0.72);
+    transform-origin: center bottom;
+    margin-top: 0;
+  }
+
+  .pvp-stl-seal-ring {
+    width: 150px;
+    height: 150px;
+    margin-left: -75px;
+    margin-top: -75px;
+  }
+
+  .pvp-stl-victory-medal {
+    width: 44px;
+    height: 44px;
+    right: 0;
+  }
+
+  .pvp-stl-ace-name {
+    font-size: 18px;
+  }
+
+  .pvp-stl-ace-lv {
+    font-size: 16px;
+  }
+
+  .pvp-stl-identity-plaque {
+    max-width: 100%;
+    min-height: 46px;
+    padding: 6px 10px 6px 36px;
+  }
+
+  .pvp-stl-wax-seal {
+    width: 34px;
+    height: 42px;
+    left: -6px;
+  }
+
+  .pvp-stl-identity-badge {
+    font-size: 13px;
+  }
+
+  .pvp-stl-identity-detail {
+    font-size: 11.5px;
+  }
+
+  .pvp-stl-results-col {
+    gap: 8px;
+  }
+
+  .pvp-stl-reason {
+    font-size: 13.5px;
+    text-align: center;
+    padding: 0 2px 4px;
+  }
+
+  .pvp-stl-ribbons {
+    gap: 6px;
+  }
+
+  .pvp-stl-ribbon-item {
+    height: 46px;
+  }
+
+  .pvp-stl-strip-coin {
+    width: 20px;
+    height: 20px;
+  }
+
+  .pvp-stl-strip-val {
+    font-size: 13.5px;
+  }
+
+  .pvp-stl-strip-muted {
+    font-size: 11.5px;
+  }
+
+  .pvp-stl-verdict {
+    font-size: 12.5px;
+  }
+
+  .pvp-stl-verdict-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .pvp-stl-rating-delta {
+    font-size: 13px;
+  }
+
+  .pvp-stl-delta-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .pvp-stl-rating-sub {
+    font-size: 11.5px;
+    padding-left: 4px;
+  }
+
+  .pvp-stl-pearl-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .pvp-stl-loot-line {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.15;
+  }
+
+  .pvp-stl-pearl-gain {
+    font-size: 15px;
+  }
+
+  .pvp-stl-pearl-progress {
+    font-size: 10.5px;
+  }
+
+  .pvp-stl-roster-block {
+    display: none;
+  }
+
+  .pvp-stl-actions {
+    bottom: -28px;
+    gap: 8px;
+    transform: translateX(-50%) scale(0.84);
+    transform-origin: center center;
+  }
+}
+
+/* ── Reduced Motion ─────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .pvp-stl-board,
+  .pvp-stl-star-burst,
+  .pvp-stl-sparkle,
+  .pvp-stl-seal-ring {
+    animation: none;
+  }
+}

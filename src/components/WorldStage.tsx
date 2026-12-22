@@ -1663,6 +1663,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       });
       syncTownMirrorActors(mirrorActorsRef.current, filteredMirrors, pNow.map, {
         immediateRemove: Boolean(pNow.hideOfflineMirrors || pNow.hideMode !== 0 || !isTownMirrorAllowedMap(pNow.map.id)),
+        wildPositions: stateRef.current.wilds,
       });
     };
 
@@ -1920,7 +1921,10 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     const immediateRemove = Boolean(
       props.hideOfflineMirrors || props.hideMode !== 0 || !isTownMirrorAllowedMap(props.map.id),
     );
-    syncTownMirrorActors(mirrorActorsRef.current, filtered, props.map, { immediateRemove });
+    syncTownMirrorActors(mirrorActorsRef.current, filtered, props.map, {
+      immediateRemove,
+      wildPositions: stateRef.current.wilds,
+    });
   }, [
     props.offlineMirrors,
     props.hideOfflineMirrors,
@@ -2745,7 +2749,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       // 1C. 公共城镇离线留影客户端本地 A* 巡游（零服务端移动包、绝不发假公屏气泡）
       if (p.hideMode === 0 && !p.hideOfflineMirrors && isTownMirrorAllowedMap(p.map.id)) {
-        stepMirrorActors(mirrorActorsRef.current, dt, p.map, findWalkPath, st.time);
+        stepMirrorActors(mirrorActorsRef.current, dt, p.map, findWalkPath, st.time, st.wilds);
       }
 
       // 2. 自动走近后触发待办互动

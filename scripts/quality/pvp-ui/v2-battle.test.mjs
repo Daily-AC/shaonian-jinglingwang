@@ -168,8 +168,15 @@ test('PvpArenaModal mounts the unified V2 PixiJS battle stage by default, syncs 
     ui.stage.pending.faintResolvers[0].resolve();
   });
   await act(async () => { ui.advance(300); });
-  assert.match(one('[aria-label="对战结算"]').textContent, /对战大胜利/);
-  assert.match(one('[aria-label="对战结算"]').textContent, /1000 → 1016 \(\+16\)/);
+  const settlement = one('[aria-label="对战结算"]');
+  assert.equal(settlement.dataset.pvpSettlement, '1');
+  assert.equal(settlement.dataset.pvpOutcome, 'victory');
+  assert.equal(settlement.querySelector('.v2-bat-pvp-result-tile'), null);
+  assert.ok(settlement.querySelector('img[src*="sunny_settlement_board.png"]'));
+  assert.ok(settlement.querySelector('img[src*="reward_ribbon_v2.png"]'));
+  assert.ok(settlement.querySelector('img[src*="stat_up.png"]'));
+  assert.match(settlement.textContent, /对战大胜利/);
+  assert.match(settlement.textContent, /1000 → 1016 \(\+16\)/);
 });
 
 test('PvpBattleV2 cancels an in-flight turn animation cleanly when an authoritative reconnect snapshot arrives', async (t) => {

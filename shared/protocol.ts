@@ -69,7 +69,8 @@ export function isTownMirrorAllowedMap(mapId: string | null | undefined): mapId 
   );
 }
 
-export const TOWN_MIRROR_TARGET_TOTAL = 6;
+export const TOWN_MIRROR_TARGET_TOTAL = 4;
+export const TOWN_MIRROR_MAX_MIRRORS = 3;
 export const TOWN_MIRROR_DAILY_REWARD_LIMIT = 3;
 export const TOWN_MIRROR_REWARD_PEARLS = 120;
 

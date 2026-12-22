@@ -1,6 +1,7 @@
 import type { MapId } from '../src/data/types.ts';
 import type { TownMirrorSnapshot, TownMirrorsResponse } from '../shared/protocol.ts';
 import {
+  TOWN_MIRROR_MAX_MIRRORS,
   TOWN_MIRROR_TARGET_TOTAL,
   isPrivateSoloMap,
   isTownMirrorAllowedMap,
@@ -35,7 +36,8 @@ export interface TownMirrorPoolOptions {
  * - Never registers mirrors into `WorldPresenceHub.clients` or any online counter.
  * - Always excludes the viewer (`viewerUserId`), every currently online real user (`onlineUserIds`),
  *   and any user who opted out via `allow_town_mirror = 0` (with immediate invalidation).
- * - Fills dynamic slots up to `targetTotal` (default 6, within 5..8) with live players strictly prioritized.
+ * - Fills dynamic slots up to `targetTotal` (default 4, capped at `TOWN_MIRROR_MAX_MIRRORS = 3` mirrors)
+ *   with live players strictly prioritized (>= targetTotal live humans yields 0 offline mirrors).
  */
 export class TownMirrorPool {
   private readonly db: Pick<AppDatabase, 'listTownMirrorCandidates'>;
@@ -52,7 +54,7 @@ export class TownMirrorPool {
     this.db = options.db;
     this.now = options.now ?? Date.now;
     this.cacheTtlMs = Math.max(1_000, Math.floor(options.cacheTtlMs ?? TOWN_MIRROR_CACHE_TTL_MS));
-    this.targetTotal = Math.max(5, Math.min(8, Math.floor(options.targetTotal ?? TOWN_MIRROR_TARGET_TOTAL)));
+    this.targetTotal = Math.max(2, Math.min(6, Math.floor(options.targetTotal ?? TOWN_MIRROR_TARGET_TOTAL)));
     this.maxPoolSize = Math.max(16, Math.min(200, Math.floor(options.maxPoolSize ?? 120)));
   }
 
@@ -103,7 +105,10 @@ export class TownMirrorPool {
       };
     }
 
-    const slotsNeeded = Math.max(0, this.targetTotal - realOnlineInMap);
+    const slotsNeeded = Math.min(
+      TOWN_MIRROR_MAX_MIRRORS,
+      Math.max(0, this.targetTotal - realOnlineInMap),
+    );
     if (slotsNeeded <= 0) {
       return {
         ok: true,

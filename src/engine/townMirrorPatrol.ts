@@ -1,5 +1,6 @@
 import type { MapDef, MapId, WalkBounds } from '../data/types.ts';
 import {
+  TOWN_MIRROR_MAX_MIRRORS,
   TOWN_MIRROR_TARGET_TOTAL,
   isPrivateSoloMap,
   isTownMirrorAllowedMap,
@@ -17,15 +18,17 @@ import {
 } from './wildSpawns.ts';
 
 export const MIRROR_WALK_SPEED = 78;
-export const MIRROR_PAUSE_MIN_SEC = 4;
-export const MIRROR_PAUSE_MAX_SEC = 10;
-export const MIRROR_STEP_MIN_PX = 68;
-export const MIRROR_STEP_MAX_PX = 165;
+export const MIRROR_PAUSE_MIN_SEC = 5;
+export const MIRROR_PAUSE_MAX_SEC = 11;
+export const MIRROR_STEP_MIN_PX = 82;
+export const MIRROR_STEP_MAX_PX = 185;
 export const MIRROR_WALK_FRAME_SEC = 0.19;
 export const MIRROR_FADE_IN_SEC = 0.4;
 export const MIRROR_FADE_OUT_SEC = 0.45;
-export const MIRROR_PAIR_CLEARANCE_RX = 116;
-export const MIRROR_PAIR_CLEARANCE_RY = 68;
+export const MIRROR_PAIR_CLEARANCE_RX = 152;
+export const MIRROR_PAIR_CLEARANCE_RY = 96;
+export const MIRROR_WILD_CLEARANCE_RX = 104;
+export const MIRROR_WILD_CLEARANCE_RY = 74;
 
 const WALK_SEQ_LEN = 4;
 
@@ -91,9 +94,12 @@ export function filterTownMirrors(
   if (opts.hideOfflineMirrors) return [];
   if (isPrivateSoloMap(opts.mapId) || !isTownMirrorAllowedMap(opts.mapId)) return [];
 
-  const targetTotal = Math.max(5, Math.min(8, Math.floor(opts.targetTotal ?? TOWN_MIRROR_TARGET_TOTAL)));
+  const targetTotal = Math.max(2, Math.min(6, Math.floor(opts.targetTotal ?? TOWN_MIRROR_TARGET_TOTAL)));
   const liveCountIncludingSelf = 1 + opts.liveRemoteQuwanIds.size;
-  const maxMirrors = Math.max(0, targetTotal - liveCountIncludingSelf);
+  const maxMirrors = Math.min(
+    TOWN_MIRROR_MAX_MIRRORS,
+    Math.max(0, targetTotal - liveCountIncludingSelf),
+  );
   if (maxMirrors <= 0) return [];
 
   const seenQuwan = new Set<string>();
@@ -111,14 +117,50 @@ export function filterTownMirrors(
 }
 
 /**
- * Build clearance zones around NPCs, portals, display sprites, easter eggs, spawn point,
- * bottom-right quest HUD, and other active mirrors so offline mirrors never block interactions.
+ * Build clearance zones around NPCs, portals (plus floating captions), wild spawn clusters,
+ * display sprites, easter eggs, spawn point, bottom-right quest HUD, and other active mirrors
+ * so offline mirrors stay airy and never crowd interactions or wild encounters.
  */
 export function buildMirrorClearanceZones(
   map: MapDef,
   otherPositions: readonly Point2D[] = [],
+  wildPositions: readonly Point2D[] = [],
 ): ClearanceZone[] {
   const zones = buildStaticWildObstacles(map);
+  // Moderate extra breathing room around NPCs, portal captions, and wild anchors
+  // without swallowing the open cobblestone pockets of narrow town plazas.
+  for (const npc of map.npcs) {
+    zones.push({ x: npc.x, y: npc.y - 36, rx: 102, ry: 94 });
+  }
+  for (const portal of map.portals) {
+    zones.push({
+      x: portal.x,
+      y: portal.y + 6,
+      rx: Math.max(98, portal.radius + 60),
+      ry: Math.max(68, portal.radius + 32),
+    });
+  }
+
+  // Avoid wild sprite anchors & live wild encounters (shift zone slightly lower so upright mirrors never overlap wild Lv.X tags)
+  const seenWildAnchor = new Set<string>();
+  const addWildZone = (x: number, y: number, rx: number, ry: number) => {
+    const key = `${Math.round(x / 8)},${Math.round(y / 8)}`;
+    if (seenWildAnchor.has(key)) return;
+    seenWildAnchor.add(key);
+    zones.push({ x, y: y + 14, rx, ry });
+  };
+  for (const w of wildPositions) {
+    addWildZone(w.x, w.y, MIRROR_WILD_CLEARANCE_RX, MIRROR_WILD_CLEARANCE_RY);
+  }
+  for (const anchor of map.wildAnchors ?? []) {
+    addWildZone(anchor.x, anchor.y, 102, 74);
+  }
+  for (const spawn of map.wildSpawns ?? []) {
+    if (spawn.anchor) {
+      addWildZone(spawn.anchor.x, spawn.anchor.y, 102, 74);
+    }
+  }
+
   for (const pos of otherPositions) {
     zones.push({
       x: pos.x,
@@ -131,7 +173,7 @@ export function buildMirrorClearanceZones(
 }
 
 /**
- * Pick a walkable, unobstructed spot inside `map.walkBounds` away from NPCs, portals, and peers.
+ * Pick a walkable, unobstructed spot inside `map.walkBounds` away from NPCs, portals, wilds, and peers.
  */
 export function pickMirrorSpot(
   map: MapDef,
@@ -142,30 +184,72 @@ export function pickMirrorSpot(
   const b = map.walkBounds;
   const spanX = Math.max(1, b.maxX - b.minX);
   const spanY = Math.max(1, b.maxY - b.minY);
-  const marginX = Math.min(48, spanX * 0.12);
-  const marginY = Math.min(34, spanY * 0.14);
+  const marginX = Math.min(36, spanX * 0.08);
+  const marginY = Math.min(8, spanY * 0.08);
+
+  if (!near) {
+    // Separate peer-mirror halos (exact rx/ry match) from static obstacles so peer spacing is strongly enforced
+    const staticZones: ClearanceZone[] = [];
+    const peerZones: ClearanceZone[] = [];
+    for (const z of zones) {
+      if (z.rx === MIRROR_PAIR_CLEARANCE_RX && z.ry === MIRROR_PAIR_CLEARANCE_RY) {
+        peerZones.push(z);
+      } else {
+        staticZones.push(z);
+      }
+    }
+
+    // Full 2D grid scan across walkable plaza so initial mirror spawns always spread widely in open space
+    const candidates: Array<{ x: number; y: number; score: number }> = [];
+    const stepX = Math.max(20, Math.round(spanX / 26));
+    const stepY = Math.max(14, Math.round(spanY / 7));
+    for (let gx = b.minX + marginX; gx <= b.maxX - marginX; gx += stepX) {
+      for (let gy = b.minY + marginY; gy <= b.maxY - marginY; gy += stepY) {
+        const clamped = clampToWalkBounds(gx, gy, b, map.hotSpringRect, 24);
+        if (!isWalkableWildPoint(clamped.x, clamped.y, b, map.hotSpringRect, 24)) continue;
+        const staticClear = staticZones.length > 0 ? minClearanceRatio(clamped.x, clamped.y, staticZones) : 1.5;
+        const peerClear = peerZones.length > 0 ? minClearanceRatio(clamped.x, clamped.y, peerZones) : 1.5;
+        const combined =
+          Math.min(staticClear, 1.25) * 1.25 +
+          Math.min(peerClear, 1.6) * 1.45 +
+          (staticClear < 0.7 ? -1.4 : 0) +
+          (peerClear < 0.9 ? -1.8 : 0) +
+          rng() * 0.04;
+        candidates.push({ x: clamped.x, y: clamped.y, score: combined });
+      }
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b2) => b2.score - a.score);
+      const topScore = candidates[0]!.score;
+      const topPool = candidates.filter((c) => c.score >= topScore - 0.06).slice(0, 4);
+      const chosen = topPool[Math.floor(rng() * topPool.length)] ?? candidates[0]!;
+      return { x: Math.round(chosen.x), y: Math.round(chosen.y) };
+    }
+  }
 
   let best: { x: number; y: number; score: number } | null = null;
-  const attempts = near ? 24 : 32;
+  const attempts = 28;
+  const usableW = Math.max(1, spanX - marginX * 2);
+  const usableH = Math.max(1, spanY - marginY * 2);
+
   for (let i = 0; i < attempts; i += 1) {
     let rawX: number;
     let rawY: number;
-    if (near && i < 18) {
+    if (near && i < 20) {
       const angle = rng() * Math.PI * 2;
-      const dist = near.minDist + rng() * Math.max(8, near.maxDist - near.minDist);
+      const dist = near.minDist + rng() * Math.max(12, near.maxDist - near.minDist);
       rawX = near.x + Math.cos(angle) * dist;
       rawY = near.y + Math.sin(angle) * dist * 0.72;
     } else {
-      rawX = b.minX + marginX + rng() * Math.max(1, spanX - marginX * 2);
-      rawY = b.minY + marginY + rng() * Math.max(1, spanY - marginY * 2);
+      rawX = b.minX + marginX + rng() * usableW;
+      rawY = b.minY + marginY + rng() * usableH;
     }
 
     const clamped = clampToWalkBounds(rawX, rawY, b, map.hotSpringRect, 24);
     if (!isWalkableWildPoint(clamped.x, clamped.y, b, map.hotSpringRect, 24)) continue;
 
     const clearance = minClearanceRatio(clamped.x, clamped.y, zones);
-    // For strolls (`near`), accept first clear point; for initial spawns, maximize spacing across the whole plaza
-    if (near && clearance >= 1.0) {
+    if (near && clearance >= 1.1) {
       return clamped;
     }
     if (!best || clearance > best.score) {
@@ -176,8 +260,8 @@ export function pickMirrorSpot(
   if (best && best.score >= 0.75) {
     return { x: best.x, y: best.y };
   }
-  const fallbackX = near ? near.x : b.minX + spanX * (0.25 + rng() * 0.5);
-  const fallbackY = near ? near.y : b.minY + spanY * (0.32 + rng() * 0.42);
+  const fallbackX = near ? near.x : b.minX + spanX * (0.22 + rng() * 0.56);
+  const fallbackY = near ? near.y : b.minY + spanY * (0.28 + rng() * 0.44);
   return pickClearWildAnchor(fallbackX, fallbackY, map, zones);
 }
 
@@ -190,7 +274,7 @@ export function syncTownMirrorActors(
   actors: Map<string, TownMirrorActor>,
   filteredMirrors: readonly TownMirrorSnapshot[],
   map: MapDef,
-  opts?: { immediateRemove?: boolean },
+  opts?: { immediateRemove?: boolean; wildPositions?: readonly Point2D[] },
 ): void {
   const desiredById = new Map<string, TownMirrorSnapshot>();
   for (const m of filteredMirrors) {
@@ -229,7 +313,7 @@ export function syncTownMirrorActors(
   for (const actor of actors.values()) {
     if (!actor.fadingOut) existingPoints.push({ x: actor.x, y: actor.y });
   }
-  const zones = buildMirrorClearanceZones(map, existingPoints);
+  const zones = buildMirrorClearanceZones(map, existingPoints, opts?.wildPositions);
 
   for (const m of filteredMirrors) {
     if (actors.has(m.mirrorId)) continue;
@@ -287,6 +371,7 @@ export function stepMirrorActors(
   map: MapDef,
   findPath: WalkPathFinder,
   timeSec = 0,
+  wildPositions?: readonly Point2D[],
 ): void {
   if (actors.size === 0 || dt <= 0) return;
   const clampedDt = Math.min(0.1, dt);
@@ -358,7 +443,7 @@ export function stepMirrorActors(
             others.push({ x: other.x, y: other.y });
           }
         }
-        const zones = buildMirrorClearanceZones(map, others);
+        const zones = buildMirrorClearanceZones(map, others, wildPositions);
         const dest = pickMirrorSpot(map, zones, () => nextMirrorRng(actor), {
           x: actor.x,
           y: actor.y,

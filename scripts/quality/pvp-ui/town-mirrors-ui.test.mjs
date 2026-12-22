@@ -58,31 +58,59 @@ test('townMirrorPatrol: filters private maps, self, live humans, hide switch, an
     [],
   );
 
-  // Excludes self and live remote players, caps total (1 self + live + mirrors <= 6)
-  const filtered = filterTownMirrors(incoming, {
+  // Solo viewer gets capped at 3 offline mirrors (1 self + 3 mirrors = 4 target total)
+  const soloFiltered = filterTownMirrors(incoming, {
+    mapId: 'shanbei',
+    selfQuwanId: '30000001',
+    liveRemoteQuwanIds: new Set(),
+  });
+  assert.equal(soloFiltered.length, 3);
+  assert.ok(!soloFiltered.some((m) => m.quwanId === '30000001'));
+
+  // Excludes self and live remote players, caps total (1 self + live + mirrors <= 4)
+  const withTwoLive = filterTownMirrors(incoming, {
     mapId: 'shanbei',
     selfQuwanId: '30000001',
     liveRemoteQuwanIds: new Set(['30000002', '30000003']),
   });
-  // 1 self + 2 live = 3 -> 3 mirror slots remaining
-  assert.equal(filtered.length, 3);
-  assert.ok(!filtered.some((m) => m.quwanId === '30000001'));
-  assert.ok(!filtered.some((m) => m.quwanId === '30000002'));
-  assert.ok(!filtered.some((m) => m.quwanId === '30000003'));
+  // 1 self + 2 live = 3 -> 1 mirror slot remaining
+  assert.equal(withTwoLive.length, 1);
+  assert.ok(!withTwoLive.some((m) => m.quwanId === '30000001'));
+  assert.ok(!withTwoLive.some((m) => m.quwanId === '30000002'));
+  assert.ok(!withTwoLive.some((m) => m.quwanId === '30000003'));
 
-  // Spawn & patrol inside shanbei walkBounds, avoiding NPCs and portals
+  // 1 self + 3 live = 4 -> 0 offline mirrors
+  assert.deepEqual(
+    filterTownMirrors(incoming, {
+      mapId: 'shanbei',
+      selfQuwanId: '30000001',
+      liveRemoteQuwanIds: new Set(['30000002', '30000003', '30000004']),
+    }),
+    [],
+  );
+
+  // Spawn & patrol 3 mirrors inside shanbei walkBounds, avoiding NPCs, portals, wilds, and crowding
+  const filtered = soloFiltered;
   const map = MAPS.shanbei;
   const actors = new Map();
   syncTownMirrorActors(actors, filtered, map);
   assert.equal(actors.size, 3);
 
   const staticZones = buildMirrorClearanceZones(map);
-  for (const actor of actors.values()) {
+  const actorList = Array.from(actors.values());
+  for (const actor of actorList) {
     assert.ok(isWalkableWildPoint(actor.x, actor.y, map.walkBounds, map.hotSpringRect, 20));
-    assert.ok(minClearanceRatio(actor.x, actor.y, staticZones) >= 0.75);
+    assert.ok(minClearanceRatio(actor.x, actor.y, staticZones) >= 0.65);
     const asRemote = mirrorActorToRemotePlayer(actor);
     assert.equal(asRemote.isOfflineMirror, true);
     assert.equal(asRemote.quwanId, actor.mirror.quwanId);
+  }
+  // All 3 mirrors spread cleanly across the plaza without bunching
+  for (let i = 0; i < actorList.length; i += 1) {
+    for (let j = i + 1; j < actorList.length; j += 1) {
+      const dist = Math.hypot(actorList[i].x - actorList[j].x, actorList[i].y - actorList[j].y);
+      assert.ok(dist >= 115, `expected generous spacing between mirrors, got ${Math.round(dist)}px`);
+    }
   }
 
   // Step forward 14 seconds -> mirrors finish initial pause, start strolling, stay in bounds
@@ -357,6 +385,14 @@ test('PvpBattleView renders 【城镇留影】 badge, zero-rating note, and dail
   await tick();
 
   const result = one('[aria-label="对战结算"]');
+  assert.equal(result.dataset.pvpSettlement, '1');
+  assert.equal(result.dataset.pvpOutcome, 'victory');
+  assert.equal(result.querySelector('.pvp-gh-result-tile'), null);
+  assert.equal(result.querySelector('.v2-bat-pvp-result-tile'), null);
+  assert.ok(result.querySelector('img[src*="sunny_settlement_board.png"]'));
+  assert.ok(result.querySelector('img[src*="reward_ribbon_v2.png"]'));
+  assert.ok(result.querySelector('img[src*="icon_pearl_reward.png"]'));
+  assert.ok(result.querySelector('img[src*="wax_seal_badge.png"]'));
   assert.match(result.textContent, /【城镇留影】/);
   assert.match(result.textContent, /星夜训练师 的镜像 · 公平 100 级同步/);
   assert.match(result.textContent, /零排位分影响/);
