@@ -117,9 +117,9 @@ test('assetUrl production handicap prevents warm same-origin HTTP/2 from hijacki
   assert.equal(state.activeMirrorId, 'qiniu');
   assert.deepEqual(state.rankedOrder, ['qiniu', 'origin']);
 
-  // With +full flag, all 9 new harbor/windmill/festival images route through Qiniu first with origin fallback
+  // With +full flag, shanbei and all windmill/festival images route through Qiniu first with origin fallback
   for (const path of [
-    './assets/maps/map_shanbei_harbor.4f621bc7.jpg',
+    './assets/maps/map_shanbei.jpg',
     './assets/maps/battle_route11_windmill.75d54a7f.jpg',
     './assets/ui/festival-poster.webp',
     './assets/maps/festival-night.webp',
@@ -154,7 +154,7 @@ test('assetUrl unblocks immediately to origin when every external mirror probe f
 
 test('compressed v0.4.10-v0.5.0 scene and festival media stay under strict 300KB file-size budget', () => {
   const files = [
-    'public/assets/maps/map_shanbei_harbor.4f621bc7.jpg',
+    'public/assets/maps/map_shanbei.jpg',
     'public/assets/maps/battle_route11_windmill.75d54a7f.jpg',
     'public/assets/maps/festival-garden.webp',
     'public/assets/maps/festival-night.webp',

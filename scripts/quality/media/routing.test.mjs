@@ -99,7 +99,6 @@ test('canonicalization accepts declared origins only, strips query and fragment,
     assert.equal(media.extractCanonicalAssetPath(url), null);
   }
   const localArt = [
-    './assets/maps/map_shanbei_harbor.4f621bc7.jpg',
     './assets/maps/battle_route11_windmill.75d54a7f.jpg',
     './assets/maps/festival-garden.webp', './assets/maps/festival-night.webp',
     './assets/maps/festival-summit.webp', './assets/sprites/festival-cloud.webp',
@@ -111,6 +110,7 @@ test('canonicalization accepts declared origins only, strips query and fragment,
     assert.equal(media.extractCanonicalAssetPath(path + '?t=0'), path);
     assert.equal(media.getNextAssetFallback(path + '?v=r7'), null);
   }
+  assert.equal(media.getAssetCandidates('./assets/maps/map_shanbei.jpg')[0], EDGE + '/maps/map_shanbei.jpg?v=r7');
   for (const rel of ['items/festival-hat.webp', 'maps/festival-.webp', 'ui/festival-7.webp',
     'sprites/festival-Upper.webp', 'maps/festival-dayXwebp', 'maps/festival-a.webp.jpg']) {
     const candidates = media.getAssetCandidates('./assets/' + rel);

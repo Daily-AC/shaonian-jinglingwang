@@ -17,7 +17,7 @@
  *   VITE_ASSET_ORIGIN_HANDICAP_MS  Head-start (ms) given to free external mirrors over same-origin (default 120).
  */
 
-import { HARBOR_SCENE, WINDMILL_ARENA } from '../data/scenery.ts';
+import { WINDMILL_ARENA } from '../data/scenery.ts';
 
 // These media ship with the client while existing mirrors still serve the older pack.
 const NATIVE_FESTIVAL_ART = /^\.\/assets\/(?:maps|ui|sprites)\/festival-[a-z]+\.webp$/;
@@ -474,7 +474,7 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
  */
 export function getAssetCandidates(path: string): string[] {
   const requiresFullPack =
-    path === HARBOR_SCENE || path === WINDMILL_ARENA || NATIVE_FESTIVAL_ART.test(path);
+    path === WINDMILL_ARENA || NATIVE_FESTIVAL_ART.test(path);
   if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return [path];
   const rel = path.slice('./assets/'.length);
   const isPng = /\.png$/i.test(rel);
