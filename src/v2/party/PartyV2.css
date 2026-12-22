@@ -1108,6 +1108,36 @@
   white-space: nowrap;
 }
 
+.v2-pt-charm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #c97f24;
+  background: linear-gradient(180deg, #fff8dc 0%, #f7dc94 100%);
+  color: #8a3a07;
+  font: inherit;
+  line-height: 1.3;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: filter 120ms ease, transform 120ms ease;
+}
+
+.v2-pt-charm-link:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.v2-pt-charm-link:active {
+  transform: scale(0.97);
+}
+
+.v2-pt-charm-link:focus-visible {
+  outline: 2.5px solid #ffba00;
+  outline-offset: 2px;
+}
+
 .v2-pt-bio-text {
   margin: 0;
   font-size: 12.5px;

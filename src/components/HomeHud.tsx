@@ -25,7 +25,7 @@ export type ActiveModal =
   | { kind: 'world_map'; preview?: import('../data/exp1Assets.ts').IslandId }
   | { kind: 'party'; initialSelectedUid?: string; initialTab?: 'info' | 'stats' | 'skills' | 'items' }
   | { kind: 'pokedex'; tab?: 'wiki' | 'archive' | 'helper' }
-  | { kind: 'home'; tab: HomeWorkshopTab }
+  | { kind: 'home'; tab: HomeWorkshopTab; initialSpriteUid?: string }
   | { kind: 'shop'; tab: ShopAndCostumeTab }
   | { kind: 'battle_center'; mode: BattleCenterMode }
   | { kind: 'quiz' }
@@ -339,6 +339,10 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   const guideInDock = !isHome && !unlockedSet.has('home_workshop');
   if (guideInDock) dock.unshift(guide);
   if (isHome && early && guidesSkipped) quickLinks.push(guide);
+  const charm: HomeLink = {
+    id: 'charm', gate: 'charm_board', label: '护符盘', image: UI_ICONS.blessingStar,
+    open: modal({ kind: 'home', tab: 'charm' }),
+  };
   const townLinks: HomeLink[] = guideInDock ? [] : [guide];
   if (unlockedSet.has('quiz')) townLinks.push({
     id: 'quiz', label: '答题', image: illustration('mini_quiz'), gate: 'quiz', open: modal({ kind: 'quiz' }),
@@ -346,6 +350,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   if (unlockedSet.has('battle_center')) townLinks.push({
     id: 'challenge', label: '对战中心', image: illustration('spot_play'), gate: 'battle_center', open: () => onTravelToMap('battle_center'),
   });
+  if (unlockedSet.has('charm_board')) townLinks.push(charm);
   if (unlockedSet.has('zhuangyuan')) townLinks.push({
     id: 'manor', label: '精灵庄园', image: illustration('spot_summon'), gate: 'zhuangyuan',
     badge: hasDailySummonReady ? '新' : undefined, open: () => onTravelToMap('manor'),
@@ -365,9 +370,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         { id: 'nature', gate:'iv_nature', label: '性格培育', image: './assets/items/nature_tonic.png', open: modal({ kind: 'home', tab: 'nature' }) },
         { id: 'effort', label: '努力转盘', image: UI_ICONS.wheel, open: modal({ kind: 'home', tab: 'wheel' }) },
         { id: 'workshop', label: '努力工坊', image: illustration('spot_workshop'), open: modal({ kind: 'ev_allocator' }) },
-        ...(unlockedSet.has('charm_board') ? [
-          { id: 'charm', gate: 'charm_board', label: '护符盘', image: UI_ICONS.blessingStar, open: modal({ kind: 'home', tab: 'charm' }) },
-        ] : []),
+        ...(unlockedSet.has('charm_board') ? [charm] : []),
         ...(unlockedSet.has('breeding') ? [
           { id: 'breed', label: '孵蛋繁殖', image: './assets/items/egg_gold.png', open: modal({ kind: 'egg_hatchery' }) },
         ] : []),

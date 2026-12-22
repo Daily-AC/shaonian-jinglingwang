@@ -91,6 +91,7 @@ export type HomeWorkshopV2Tab =
 export interface HomeWorkshopV2Props {
   save: V2SaveState;
   initialTab?: HomeWorkshopV2Tab;
+  initialSpriteUid?: string;
   quota?: V2QuotaController;
   isAuthenticated?: boolean;
   authoritativeAction?: AuthoritativeActionBridge;
@@ -579,6 +580,7 @@ const ZoneArrowSvg: React.FC<{ lit?: boolean }> = ({ lit = true }) => (
 export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   save,
   initialTab = 'wheel',
+  initialSpriteUid,
   quota,
   authoritativeAction,
   onUpdateSave,
@@ -592,7 +594,11 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   const mode: HomeWorkshopV2Tab = initialTab;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const actionBusyRef = useRef(false);
-  const [petIdx, setPetIdx] = useState<number>(0);
+  const [petIdx, setPetIdx] = useState<number>(() => {
+    if (!initialSpriteUid) return 0;
+    const idx = save.party.findIndex((p) => p.uid === initialSpriteUid);
+    return idx >= 0 ? idx : 0;
+  });
 
   // Wheel state (`大家努力转`)
   const [wheelRot, setWheelRot] = useState(0);

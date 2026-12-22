@@ -7444,6 +7444,23 @@ export default function App() {
                             <img src={assetUrl('./assets/v2/overworld/mini_daily.png')} alt="" draggable={false} />
                             <span className="flash-icon-label">岛屿日历</span>
                           </button>
+                          {unlockedSet.has('charm_board') && (
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() =>
+                                openLockedOrModal('charm_board', () => setActiveModal({ kind: 'home', tab: 'charm' }))
+                              }
+                              aria-label="护符盘"
+                              title="护符盘"
+                            >
+                              {isFreshBadge('charm_board') && (
+                                <span className="flash-new-sticker">NEW</span>
+                              )}
+                              <img src={assetUrl('./assets/ui/hud_blessing_star.png')} alt="" draggable={false} />
+                              <span className="flash-icon-label">护符盘</span>
+                            </button>
+                          )}
                         </div>
                         {!dialogue && (
                           <div className="h13-room-br" aria-label="庄园快捷栏">
@@ -8001,6 +8018,14 @@ export default function App() {
                   onOpenEvAllocator={(uid) =>
                     setActiveModal({ kind: 'ev_allocator', initialSpriteUid: uid })
                   }
+                  onOpenCharmBoard={
+                    unlockedSet.has('charm_board')
+                      ? (uid) =>
+                          openLockedOrModal('charm_board', () =>
+                            setActiveModal({ kind: 'home', tab: 'charm', initialSpriteUid: uid }),
+                          )
+                      : undefined
+                  }
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8060,9 +8085,10 @@ export default function App() {
 
               {activeModal?.kind === 'home' && (
                 <HomeWorkshopV2
-                  key={activeModal.tab}
+                  key={`${activeModal.tab}:${activeModal.initialSpriteUid ?? ''}`}
                   save={toV2SaveState(save)}
                   initialTab={activeModal.tab}
+                  initialSpriteUid={activeModal.initialSpriteUid}
                   quota={quotaController}
                   isAuthenticated={Boolean(authUser)}
                   authoritativeAction={authoritativeAction}

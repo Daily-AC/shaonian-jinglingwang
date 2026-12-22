@@ -89,6 +89,7 @@ export interface PartyV2Props {
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onRequestMegaEvo?: (pet: SpriteInstance) => void;
   onOpenEvAllocator?: (petUid?: string) => void;
+  onOpenCharmBoard?: (petUid: string) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
 }
@@ -448,6 +449,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   onUpdateSave,
   onRequestMegaEvo,
   onOpenEvAllocator,
+  onOpenCharmBoard,
   onToast,
   onClose,
 }) => {
@@ -1522,7 +1524,22 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                         <div className="v2-pt-bio-card" style={getSunnyTile9SliceStyle(12, 8)}>
                           <div className="v2-pt-bio-meta">
                             <span>相遇日期：{formatV2CaughtDate(selected.caughtDate)}</span>
-                            <span>护符：{equippedCharms}/6</span>
+                            {onOpenCharmBoard ? (
+                              <button
+                                type="button"
+                                className="v2-pt-charm-link"
+                                aria-label="打开护符盘"
+                                title="打开六芒星护符盘"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  onOpenCharmBoard(selected.uid);
+                                }}
+                              >
+                                护符盘 {equippedCharms}/6 ›
+                              </button>
+                            ) : (
+                              <span>护符：{equippedCharms}/6</span>
+                            )}
                           </div>
                           <p className="v2-pt-bio-text">{sp.bio}</p>
                           <div className="v2-pt-bio-obtain">
