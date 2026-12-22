@@ -7,7 +7,7 @@
  * real scenery preview thumbnails, gym leader portraits, and featured local sprites.
  */
 
-import { HARBOR_SCENE } from '../../data/scenery.ts';
+import { SHANBEI_SCENE } from '../../data/scenery.ts';
 import { ALL_GYMS, MAPS } from '../../data/world.ts';
 import type { MapDef, MapId } from '../../data/types.ts';
 
@@ -280,7 +280,7 @@ export const WORLD_MAP_LANDMARKS: readonly WorldMapLandmarkSpec[] = LANDMARK_LAY
     y: entry.y,
     displayWidth: entry.displayWidth,
     assetPath: `./assets/v2/world-map/landmarks/${entry.id}.png`,
-    sceneryPath: def?.bgImage ?? HARBOR_SCENE,
+    sceneryPath: def?.bgImage ?? SHANBEI_SCENE,
     wildLevelRange: def ? computeWildRange(def) : null,
     shinyBoost: def?.worldMapCategory === 'eco',
     gymLeader: gym

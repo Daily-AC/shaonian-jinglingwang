@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../dom.mjs';
 import { MAPS } from '../../../src/data/world.ts';
-import { HARBOR_SCENE } from '../../../src/data/scenery.ts';
+import { SHANBEI_SCENE } from '../../../src/data/scenery.ts';
 
-test('the harbor is a safe backdrop even if a landmark lacks a map record',async()=>{
+test('the shanbei scene is a safe backdrop even if a landmark lacks a map record',async()=>{
   const maps=await import('../../../src/v2/screens/worldMapData.ts');
   const { WORLD_MAP_LANDMARKS: places, getLandmarkConciseStatus: status } = maps;
   for(const place of places){
@@ -26,7 +26,7 @@ test('the harbor is a safe backdrop even if a landmark lacks a map record',async
     MAPS.shanbei={...second,subtitle:'扇贝镇 · ',wildSpawns:[{minLevel:9,maxLevel:3}]};
     const retry=await import('../../../src/v2/screens/worldMapData.ts?incomplete');
     const missing=retry.WORLD_MAP_LANDMARK_BY_ID.route11;
-    assert.equal(missing.sceneryPath,HARBOR_SCENE);
+    assert.equal(missing.sceneryPath,SHANBEI_SCENE);
     assert.equal(missing.fullName,missing.shortName);
     assert.equal(missing.wildLevelRange,null);
     assert.equal(retry.WORLD_MAP_LANDMARK_BY_ID.shanbei.wildLevelRange,null);
@@ -35,11 +35,11 @@ test('the harbor is a safe backdrop even if a landmark lacks a map record',async
   }
 });
 
-test('story runtime keeps the harbor fallback and map music resolution distinct',async()=>{
+test('story runtime keeps the shanbei fallback and map music resolution distinct',async()=>{
   const s=await import('../../../src/v2/overworld/storyRuntime.ts');
   assert.equal(s.resolveStoryBackdrop('route11'),MAPS.route11.bgImage);
-  assert.equal(s.resolveStoryBackdrop('removed'),HARBOR_SCENE);
-  assert.equal(s.resolveStoryBackdrop(),HARBOR_SCENE);
+  assert.equal(s.resolveStoryBackdrop('removed'),SHANBEI_SCENE);
+  assert.equal(s.resolveStoryBackdrop(),SHANBEI_SCENE);
   assert.equal(s.resolveStoryMusicTrack(),MAPS.shanbei.musicTrack);
   assert.equal(s.resolveStoryMusicTrack('home'),MAPS.home.musicTrack);
 });

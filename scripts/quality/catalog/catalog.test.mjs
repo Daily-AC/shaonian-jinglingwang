@@ -10,7 +10,7 @@ import * as v3 from '../../../src/data/spritesV3Imported.ts';
 import * as story from '../../../src/data/storyEpisodes.ts';
 import * as types from '../../../src/data/typeChart.ts';
 import * as world from '../../../src/data/world.ts';
-import { HARBOR_SCENE, WINDMILL_ARENA, battleBackdrop } from '../../../src/data/scenery.ts';
+import { HARBOR_SCENE, SHANBEI_SCENE, WINDMILL_ARENA, battleBackdrop } from '../../../src/data/scenery.ts';
 
 const { ALL_TYPES, TYPE_MATRIX, getTypeEffectiveness, isImmuneToStatus } = types;
 const { ALL_SPECIES, SPECIES, getSpecies } = sprites;
@@ -20,7 +20,7 @@ const { STORY_EPISODES, STORY_CHAPTERS } = story;
 const old = JSON.parse(readFileSync(new URL('catalog.json', import.meta.url), 'utf8'));
 
 // Runtime table contents, never the source text. The baseline is 5b36760,
-// with the approved harbor layout checked by the explicit assertions below.
+// with the restored shanbei layout checked by the explicit assertions below.
 // A change to one table requires reviewing its actual content and consumers.
 test('existing saves keep the same species, learnsets, rewards, story and map rules', () => {
   for (const [group, expected] of Object.entries(old)) {
@@ -167,7 +167,7 @@ test('the first 32 episodes form a playable prefix and preview chapters retain c
   }
 });
 
-test('outdoor encounters and exits resolve, with the new harbor and arena at their approved locations', () => {
+test('outdoor encounters and exits resolve, with shanbei original layout and arena at their approved locations', () => {
   for (const map of ALL_MAPS) {
     assert.ok(existsSync('public/' + map.bgImage));
     for (const exit of map.portals) assert.ok(Object.hasOwn(MAPS, exit.targetMap));
@@ -176,14 +176,15 @@ test('outdoor encounters and exits resolve, with the new harbor and arena at the
       assert.ok(spawn.minLevel <= spawn.maxLevel);
     }
   }
-  assert.equal(HARBOR_SCENE, './assets/maps/map_shanbei_harbor.4f621bc7.jpg');
-  assert.equal(MAPS.shanbei.bgImage, HARBOR_SCENE);
+  assert.equal(SHANBEI_SCENE, './assets/maps/map_shanbei.jpg');
+  assert.equal(HARBOR_SCENE, SHANBEI_SCENE);
+  assert.equal(MAPS.shanbei.bgImage, SHANBEI_SCENE);
   assert.equal(WINDMILL_ARENA, './assets/maps/battle_route11_windmill.75d54a7f.jpg');
   const gate = MAPS.shanbei.portals.find(s => s.id === 'p_sb_to_bc');
-  assert.deepEqual([gate.x, gate.y, gate.targetMap], [414, 345, 'battle_center']);
+  assert.deepEqual([gate.x, gate.y, gate.targetMap], [420, 298, 'battle_center']);
   for (const [id, position] of [
-    ['egg_sb_heal_machine', [98, 284, 92, 96]],
-    ['egg_sb_pink_car', [253, 263, 108, 80]],
+    ['egg_sb_heal_machine', [138, 292, 68, 84]],
+    ['egg_sb_pink_car', [280, 218, 94, 98]],
   ]) {
     const item = MAPS.shanbei.easterEggs.find(s => s.id === id);
     assert.deepEqual([item.x, item.y, item.w, item.h], position);
@@ -191,7 +192,7 @@ test('outdoor encounters and exits resolve, with the new harbor and arena at the
   for (const file of ['map_route11.jpg', './assets/maps/map_route11_ghibli.jpg', '/MAP_ROUTE11.JPG']) {
     assert.equal(battleBackdrop(file), WINDMILL_ARENA);
   }
-  for (const file of ['', 'map_route11.jpg.tmp', 'fake_map_route11.jpg', HARBOR_SCENE, 'map_route11A.jpg']) {
+  for (const file of ['', 'map_route11.jpg.tmp', 'fake_map_route11.jpg', SHANBEI_SCENE, 'map_route11A.jpg']) {
     assert.equal(battleBackdrop(file), file);
   }
 });

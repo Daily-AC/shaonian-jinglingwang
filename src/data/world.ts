@@ -7,7 +7,7 @@
  */
 
 import { islandGyms, islandMaps } from './exp1World.ts';
-import { HARBOR_SCENE } from './scenery.ts';
+import { SHANBEI_SCENE } from './scenery.ts';
 import type {
   BreedingRecipe,
   CharmDef,
@@ -1745,7 +1745,7 @@ const MAP_LIST: MapDef[] = [
     name: '扇贝镇',
     subtitle: '0002 扇贝镇 · 训练师协会发源地',
     regionTag: '西南部滨海小镇',
-    bgImage: HARBOR_SCENE,
+    bgImage: SHANBEI_SCENE,
     musicTrack: 'town',
     terrain: 'sand',
     weather: 'clear',
@@ -1787,8 +1787,8 @@ const MAP_LIST: MapDef[] = [
         id: 'p_sb_to_bc',
         label: '对战中心',
         kind: 'vs',
-        x: 414,
-        y: 345,
+        x: 420,
+        y: 298,
         radius: 32,
         targetMap: 'battle_center',
         targetX: 480,
@@ -1851,10 +1851,10 @@ const MAP_LIST: MapDef[] = [
       {
         id: 'egg_sb_pink_car',
         label: '粉红复古小轿车',
-        x: 253,
-        y: 263,
-        w: 108,
-        h: 80,
+        x: 280,
+        y: 218,
+        w: 94,
+        h: 98,
         title: '趣丸见闻 · 扇贝镇唯一的小轿车',
         text: '嘀嘀～整个扇贝镇宽阔的马路上，永远只停着这一辆粉红色复古小轿车！车主不知去哪看道馆赛了，车窗边闪着 2,000 珍珠与 2 张邮票！',
         rewardPearls: 2000,
@@ -1863,10 +1863,10 @@ const MAP_LIST: MapDef[] = [
       {
         id: 'egg_sb_heal_machine',
         label: '精灵治疗仪',
-        x: 98,
-        y: 284,
-        w: 92,
-        h: 96,
+        x: 138,
+        y: 292,
+        w: 68,
+        h: 84,
         title: '扇贝镇 · 精灵治疗仪',
         text: '叮咚叮咚叮♪ 协会设在商店门口的自助治疗仪闪起温暖翠绿光波！找旁边的伙伴小武也可以随时免费恢复全队体力与 PP！',
         rewardPearls: 500,
