@@ -8,6 +8,7 @@ import type {
   MapDef,
   MapDisplaySprite,
   MapEasterEggDef,
+  MapId,
   NpcDef,
   PortalDef,
   QuestStepDef,
@@ -286,6 +287,21 @@ function courtyardWorld(x: number, y: number) {
     x: 480 + center / CLEARING_SCALE + (dx - center) / LAWN_SCALE,
     y: 348 + (y - 898) / ENTITY_SCALE,
   };
+}
+
+// 庄园回小屋采用底栏「回家」与左下角木屋入口；小屋去庄园采用左下角篝火「庄园」浮动图标，
+// 新手期同时隐藏对战中心分心传送阵。绘制、鼠标/触控命中与 Space/E 互动共用同一判断，杜绝隐形热区。
+function isGroundPortalHidden(
+  mapId: MapId,
+  portalId: string,
+  tutorialStep: number | undefined,
+): boolean {
+  if (portalId === 'p_manor_to_home') return true;
+  if (mapId === 'home') {
+    if (portalId === 'p_home_to_manor') return true;
+    if ((tutorialStep ?? 6) < 6 && portalId === 'p_home_to_bc') return true;
+  }
+  return false;
 }
 
 // Keep the pair clear of each other at the fire and turn the follower back
@@ -2007,12 +2023,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         engageWildEntity(w);
       });
     }
-    const isFtueInteract = (p.tutorialStep ?? 6) < 6;
     for (const portal of p.map.portals) {
-      if (p.map.id === 'home') {
-        if (portal.id === 'p_home_to_manor') continue;
-        if (isFtueInteract && portal.id === 'p_home_to_bc') continue;
-      }
+      if (isGroundPortalHidden(p.map.id, portal.id, p.tutorialStep)) continue;
       const d = Math.hypot(portal.x - st.px, portal.y - st.py);
       consider(d, () => {
         audio.playSfx('warp');
@@ -2927,12 +2939,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       // 传送阵光环（底层地面）
       const isFtueWorld = (p.tutorialStep ?? 6) < 6;
       for (const portal of p.map.portals) {
-        // 小屋：庄园采用左下角篝火「庄园」浮动图标；新手期隐藏庄园与对战中心分心传送阵
-        if (p.map.id === 'home') {
-          if (portal.id === 'p_home_to_manor') continue;
-          if (isFtueWorld && portal.id === 'p_home_to_bc') continue;
-        }
-        if (portal.id === 'p_manor_to_home') continue;
+        if (isGroundPortalHidden(p.map.id, portal.id, p.tutorialStep)) continue;
         const ptHd = worldToHd(portal.x, portal.y);
         const isHover = st.hover?.kind === 'portal' && st.hover.id === portal.id;
         const isQuestBlue =
@@ -3976,11 +3983,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     const isFtueHit = (p.tutorialStep ?? 6) < 6;
     const portal = p.map.portals.find((pt) => {
-      if (p.portraitManor && pt.id === 'p_manor_to_home') return false;
-      if (p.map.id === 'home') {
-        if (pt.id === 'p_home_to_manor') return false;
-        if (isFtueHit && pt.id === 'p_home_to_bc') return false;
-      }
+      if (isGroundPortalHidden(p.map.id, pt.id, p.tutorialStep)) return false;
       return Math.hypot(x - pt.x, (y - pt.y) * 1.45) <= pt.radius + 10;
     });
     // Only the inner ring takes precedence over petting. Keep the larger

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { act, unmount } from '../dom.mjs';
+import { act, one, unmount } from '../dom.mjs';
 import { MAPS } from '../../../src/data/world.ts';
 import { TRAILS } from '../../../src/features/lantern/trail.ts';
 import { setPerfPreference } from '../../../src/engine/perfProfile.ts';
@@ -411,4 +411,89 @@ test('Gulu appears beside the trainer’s current position when the festival is 
   b.change({ festival: { songs:[3,3,3], watch:0, companions:[] } });
   b.tick();
   assert.equal(round(b.art(cloud)[0][5]), 638.076);
+});
+
+for (const portraitManor of [false, true]) {
+  test(`manor hides p_manor_to_home from draw, hover, click, and interactNearest (${portraitManor ? 'portrait' : 'landscape'})`, t => {
+    const portal = MAPS.manor.portals.find(pt => pt.id === 'p_manor_to_home');
+    assert.ok(portal);
+    const b = world(t, {
+      map: MAPS.manor,
+      at: { x: portal.x, y: MAPS.manor.walkBounds.maxY },
+      settings: { tutorialStep: 6, portraitManor },
+    });
+    b.tick();
+
+    // Ground portal ring and label are never drawn on the canvas.
+    assert.equal(b.surface.calls('ellipse').length, 0);
+    assert.equal(b.labels().some(([text]) => text.includes(portal.label)), false);
+
+    // Map world (182, 512) into the mocked 960x560 canvas client space.
+    const dx = portal.x - 480;
+    const center = Math.max(-120, Math.min(120, dx));
+    const clientX = portraitManor ? ((390 + center * 1.3 + (dx - center) * 0.54) / 780) * 960 : portal.x;
+    const clientY = portraitManor ? ((898 + (portal.y - 348) * scale) / 1688) * 560 : portal.y;
+
+    b.hover(clientX, clientY);
+    assert.equal(b.canvas.style.cursor, 'default');
+    b.tap(clientX, clientY);
+    b.tick(10);
+    assert.equal(b.events.portals.length, 0);
+
+    // Space/E nearest interaction right above the hidden portal coordinates must not warp either.
+    assert.equal(b.api.interactNearest(), false);
+    assert.equal(b.events.portals.length, 0);
+
+    // Visible ManorHud dock "回家" button (and cottage door in landscape) still warps home cleanly.
+    const homeDock = one('button[aria-label="返回我的小屋"]');
+    act(() => homeDock.click());
+    assert.deepEqual(b.events.portals.map(pt => pt.id), ['p_manor_to_home']);
+
+    if (!portraitManor) {
+      const cottageDoor = one('button[aria-label="进入小屋"]');
+      act(() => cottageDoor.click());
+      assert.deepEqual(b.events.portals.map(pt => pt.id), ['p_manor_to_home', 'p_manor_to_home']);
+    }
+  });
+}
+
+test('home keeps hidden portals inactive across draw, hover, click, and interactNearest while exposing unlocked portals', t => {
+  const manorPortal = MAPS.home.portals.find(pt => pt.id === 'p_home_to_manor');
+  const bcPortal = MAPS.home.portals.find(pt => pt.id === 'p_home_to_bc');
+  assert.ok(manorPortal && bcPortal);
+
+  // During FTUE (tutorialStep < 6), both p_home_to_manor and p_home_to_bc are hidden and non-interactive.
+  const b = world(t, {
+    map: MAPS.home,
+    at: { x: bcPortal.x, y: bcPortal.y },
+    settings: { tutorialStep: 2 },
+  });
+  b.tick();
+  assert.equal(b.labels().some(([text]) => text.includes('精灵庄园') || text.includes('对战中心')), false);
+  for (const pt of [manorPortal, bcPortal]) {
+    b.hover(pt.x, pt.y);
+    assert.equal(b.canvas.style.cursor, 'default');
+    b.tap(pt.x, pt.y);
+  }
+  b.tick(5);
+  assert.equal(b.api.interactNearest(), false);
+  assert.equal(b.events.portals.length, 0);
+
+  // Post-FTUE (tutorialStep >= 6), p_home_to_manor stays hidden, while p_home_to_bc is drawn and clickable.
+  b.change({ tutorialStep: 6 });
+  b.tick();
+  assert.equal(b.labels().some(([text]) => text.includes('精灵庄园')), false);
+  assert.equal(b.labels().some(([text]) => text.includes('对战中心')), true);
+
+  b.hover(manorPortal.x, manorPortal.y);
+  assert.equal(b.canvas.style.cursor, 'default');
+  b.tap(manorPortal.x, manorPortal.y);
+  b.tick(5);
+  assert.equal(b.events.portals.length, 0);
+
+  b.hover(bcPortal.x, bcPortal.y);
+  assert.equal(b.canvas.style.cursor, 'pointer');
+  b.tap(bcPortal.x, bcPortal.y);
+  b.until(() => b.events.portals.length === 1);
+  assert.deepEqual(b.events.portals.map(pt => pt.id), ['p_home_to_bc']);
 });
