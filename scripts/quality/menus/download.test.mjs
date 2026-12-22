@@ -100,9 +100,7 @@ async function session(t, preview = false) {
 
 async function settings() {
   await press(() => child.home.onOpenModal({ kind:'settings' }));
-  const summary = document.querySelector('details summary');
-  assert.ok(summary);
-  await press(() => summary.click());
+  await settle('更多设置');
 }
 
 test('clearing a busy manual download removes its curtain and blocks stale completion', async t => {
@@ -116,7 +114,7 @@ test('clearing a busy manual download removes its curtain and blocks stale compl
   assert.equal(curtain(), true);
   assert.equal(listeners(signal), 1);
   await settings();
-  await settle('清理本地图');
+  await settle('清理缓存');
   assert.equal(signal.aborted, true);
   assert.equal(listeners(signal), 0);
   assert.equal(curtain(), false);
@@ -148,7 +146,7 @@ test('an old cache write cannot dismiss the new manual download before the retry
   await settings();
   await settle('预下全量资源');
   await settings();
-  await settle('清理本地图');
+  await settle('清理缓存');
   const signal = getAssetCacheSignal();
   assert.equal(listeners(signal), 0);
   await settle('预下全量资源');
@@ -178,7 +176,7 @@ test('clearing after the last write also cancels the delayed success receipt', a
   assert.equal(JSON.parse(localStorage.getItem(READY)).multiplayer, 'test-5');
   b.advance(219);
   await settings();
-  await settle('清理本地图');
+  await settle('清理缓存');
   b.advance(1);
   await tick();
   assert.equal(curtain(), false);

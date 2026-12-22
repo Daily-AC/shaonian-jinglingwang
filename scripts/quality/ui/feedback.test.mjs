@@ -95,8 +95,8 @@ test('drafts survive closing, categories and whitespace are preserved until a co
   const ui = composer(t, info);
   assert.equal(note().maxLength, 1000);
   assert.equal(send().disabled, true);
-  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '玩法建议');
-  assert.deepEqual(all('[role=radio]').map(r => r.textContent.trim()), ['画面遮挡', '遇到问题', '玩法建议', '夸夸岛主']);
+  assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '玩法建议');
+  assert.deepEqual(all('.v2-kit-tabs button').map(r => r.textContent.trim()), ['画面遮挡', '遇到问题', '玩法建议', '夸夸岛主']);
   type(' 字 ');
   assert.equal(send().disabled, true);
   dispatch('submit');
@@ -108,8 +108,8 @@ test('drafts survive closing, categories and whitespace are preserved until a co
   assert.ok(ui.actions.includes('close'));
   unmount(); ui.open();
   assert.equal(note().value, '  帮看看  ');
-  assert.ok(text().includes('已恢复未寄出的草稿'));
-  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '遇到问题');
+  assert.ok(text().includes('已恢复草稿'));
+  assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '遇到问题');
   assert.equal(key('Enter', {}, note()), false);
   assert.equal(ui.requests.length, 0);
   const pending = Promise.withResolvers();
@@ -117,7 +117,7 @@ test('drafts survive closing, categories and whitespace are preserved until a co
   assert.equal(key('Enter', { metaKey: true }, note()), true);
   assert.equal(send().disabled, true);
   assert.equal(note().disabled, true);
-  assert.ok(one('[aria-label=正在寄出明信片]'));
+  assert.ok(text().includes('正在投递明信片'));
   dispatch('submit');
   assert.equal(ui.requests.length, 1);
   const request = ui.requests[0];
@@ -129,7 +129,7 @@ test('drafts survive closing, categories and whitespace are preserved until a co
   await act(async () => { pending.resolve(Response.json({ ok: true })); });
   await flush();
   assert.equal(ui.actions.filter(x => x === 'done').length, 1);
-  assert.ok(text().includes('岛主已经盖戳收好'));
+  assert.ok(text().includes('岛主收好你的明信片啦'));
   choose('继续冒险');
   unmount(); ui.open();
   assert.equal(note().value, '');
@@ -271,6 +271,6 @@ test('draft attachment, message and topic are never transferred to a second owne
   assert.equal(note().value, '');
   assert.equal(screenshots().length, 0);
   assert.equal(send().disabled, true);
-  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '玩法建议');
+  assert.equal(one('.v2-kit-tabs button[aria-pressed=true]').textContent.trim(), '玩法建议');
   assert.equal(ui.requests.length, 0);
 });

@@ -866,7 +866,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   };
 
   const requestBuy = (item: ItemDef, qty: number) => {
-    if (buyBusyRef.current || !qty) return;
+    if (buyBusyRef.current) return;
     const owned = itemCount(save.items, item.id);
     const cap = item.stackCap ?? item.stackLimit;
     if (owned >= cap) {
@@ -874,6 +874,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
       flashToast(`【${item.name}】已达背包上限（${cap}）！`);
       return;
     }
+    if (qty <= 0) return;
     const actual = Math.min(qty, cap - owned);
     const total = item.pricePearls * actual;
     if (save.pearls < total) {

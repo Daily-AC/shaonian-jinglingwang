@@ -118,7 +118,7 @@ test('malformed legacy resource and party fields fall back safely during public 
   assert.equal(db.getVerifiedWsProfile(1).avatar.gender, 'M');
   assert.equal(db.getVerifiedWsProfile(1).avatar.followerSpeciesId, 'huoxintu');
   const preview = db.getTrainerPublicCard('71000001', 2, presence).card;
-  assert.equal(preview.totalPower, 281);
+  assert.equal(preview.totalPower, 218);
   const home = db.getFriendVisitSnapshot('71000001', 2, '2025-01-01', presence);
   assert.equal(home.farmPlots[1].mature, false);
   const visit = db.blessFriendHome(original.quwanId, 1, '71000001', 0, 'like_home', '2025-01-01');

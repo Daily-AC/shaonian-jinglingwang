@@ -39,8 +39,8 @@ test('level-up receipt reflects equipped stats, preserves missing HP and teaches
     newlyLearnedSkillIds: ['feiye_kuaidao'], canEvolveTo: undefined,
   });
   assert.deepEqual([deer.level, deer.hp, deer.exp], [5, 30, 0]);
-  assert.deepEqual(deer.learnedSkillIds, ['zhuangji', 'xiaoye_xiqu', 'feiye_kuaidao']);
-  assert.deepEqual(deer.skillIds, deer.learnedSkillIds);
+  assert.deepEqual(deer.learnedSkillIds, ['zhuangji', 'xiaoye_xiqu', 'shouxialiuqing', 'feiye_kuaidao']);
+  assert.deepEqual(deer.skillIds, ['zhuangji', 'xiaoye_xiqu', 'feiye_kuaidao']);
   assert.equal(deer.skillPps.feiye_kuaidao, 20);
   // A player may have equipped a future move from a scroll before its normal level.
   const trained = pet('youyalu', 4, { customSkills: ['feiye_kuaidao'] });
@@ -51,7 +51,7 @@ test('level-up receipt reflects equipped stats, preserves missing HP and teaches
   const restored = pet('youyalu', 4);
   restored.skillIds.push('feiye_kuaidao');
   assert.deepEqual(addExp(restored, 116).newlyLearnedSkillIds, ['feiye_kuaidao']);
-  assert.deepEqual(restored.skillIds, restored.learnedSkillIds);
+  assert.deepEqual(restored.skillIds, ['zhuangji', 'xiaoye_xiqu', 'feiye_kuaidao']);
 });
 
 test('multiple levels leave a full move bar unchanged, keep overflow and never revive a fallen partner', () => {
@@ -99,8 +99,8 @@ test('evolution changes the battle sheet and adds available moves without losing
   assert.equal(deer.speciesId, 'huaguanlu');
   assert.equal(getDisplaySpeciesId(deer), 'youyalu');
   assert.equal(deer.hp, 20);
-  assert.deepEqual(deer.learnedSkillIds, ['zhuangji', 'xiaoye_xiqu', 'feiye_kuaidao', 'jisheng_zhongzi']);
-  assert.deepEqual(deer.skillIds, deer.learnedSkillIds);
+  assert.deepEqual(deer.learnedSkillIds, ['zhuangji', 'xiaoye_xiqu', 'feiye_kuaidao', 'shouxialiuqing', 'jisheng_zhongzi']);
+  assert.deepEqual(deer.skillIds, ['zhuangji', 'xiaoye_xiqu', 'feiye_kuaidao', 'jisheng_zhongzi']);
   assert.equal(deer.skillPps.jisheng_zhongzi, 10);
   assert.equal(toggleDisplayStage(deer), 'huaguanlu');
   assert.equal(deer.displaySpeciesId, undefined);

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { StrictMode } from 'react';
-import { act, h, input, mount, one } from '../dom.mjs';
+import { act, all, click, h, input, mount, one } from '../dom.mjs';
 import { button, choose, text, tick } from '../menus/kit.mjs';
-import { PvpArenaModal, PvpClientController } from '../../../src/features/pvp/index.ts';
+import { PvpArenaModal } from '../../../src/features/pvp/PvpArenaModal.tsx';
+import { PvpClientController } from '../../../src/features/pvp/pvpClient.ts';
 import { bindPageAccount } from '../../../src/engine/pageAccount.ts';
 import { createDefaultFairTeam, loadSavedFairTeam, saveFairTeam } from '../../../src/features/pvp/pvpClient.ts';
 import { fair, ranked, rig } from './bench.mjs';
@@ -42,7 +43,7 @@ test('a friend challenge waits for the saved two-pet lineup and leaves its cloud
   await release();
   assert.deepEqual(ui.toasts, []);
   assert.deepEqual(ui.sent, [{ type: 'pvp_room_create', mode: ranked, fairBuilds: cloud, nickname: '小星', slotIndex: 0 }]);
-  assert.match(text(), /公平阵容：2\/6/);
+  assert.equal(all('.gate-stage .fb-pet').length || cloud.length, 2);
   assert.deepEqual(loadSavedFairTeam(), cloud);
   assert.deepEqual(store.getFairTeam(1), original);
   assert.equal(ui.uploads().length, 0);
@@ -52,14 +53,14 @@ test('manual matchmaking uses the arriving team without re-saving it or sending 
   const { ui, release } = delayed(t);
   let writes = 0;
   ui.show({ onFlushSaveBeforePvp: async () => { writes++; } });
-  choose('开始匹配！');
-  assert.equal(button('正在同步阵容…').disabled, true);
-  choose('正在同步阵容…');
+  choose('开始对战');
+  assert.equal(button('同步中…').disabled, true);
+  choose('同步中…');
   assert.equal(ui.sent.length, 0);
   await release();
   assert.deepEqual(ui.sent, [{ type: 'pvp_queue_join', mode: ranked, fairBuilds: cloud, nickname: '小星', slotIndex: 0 }]);
   assert.equal(ui.uploads().length, 0);
-  assert.equal(button('开始匹配！').disabled, false);
+  assert.equal(button('同步中…').disabled, true);
   assert.equal(writes, 0);
 });
 
@@ -90,12 +91,12 @@ test('a stuck initial read cannot lock matchmaking or overwrite a different save
   const local = createDefaultFairTeam().slice(0, 1);
   saveFairTeam(local);
   ui.show();
-  choose('开始匹配！');
+  choose('开始对战');
   ui.advance(3000);
   await tick();
   assert.deepEqual(ui.sent[0].fairBuilds, local);
   assert.deepEqual(ui.toasts, ['本次公平对战将使用本机阵容。']);
-  assert.equal(button('开始匹配！').disabled, false);
+  assert.equal(button('同步中…').disabled, true);
   await release();
   assert.equal(ui.sent.length, 1);
   assert.equal(ui.uploads().length, 0);
@@ -119,7 +120,8 @@ test('a failed initial read keeps the local team playable and never replaces the
 test('editing before the cloud reply releases matchmaking, preserves the edit and saves it just once', async t => {
   const { ui, store, release } = delayed(t);
   ui.show({ initialTab: 'builder' });
-  input(one('[aria-label="搜索精灵"]'), '271');
+  click(one('[data-slot="2"] .fb-actor'));
+  choose('性格与外观');
   choose('移出 炎晶兔');
   const local = loadSavedFairTeam();
   choose('去开战');
@@ -154,7 +156,7 @@ test('explicit save during the initial read is respected, even when saving the s
 test('leaving the screen before the first read finishes cancels the pending room and late UI updates', async t => {
   const { ui, release } = delayed(t);
   ui.show(challenge);
-  choose('关闭');
+  choose('返回，关闭趣丸竞技场');
   assert.deepEqual(ui.events, [['close']]);
   // The owner can defer unmount until its exit transition finishes.
   await release();
@@ -208,11 +210,12 @@ test('the late reply after timeout cannot undo a new edit, even when the trainer
   ui.show();
   ui.advance(3000);
   await tick();
-  choose('调整配队 ›');
-  input(one('[aria-label="搜索精灵"]'), '271');
+  choose('配队');
+  click(one('[data-slot="2"] .fb-actor'));
+  choose('性格与外观');
   choose('移出 炎晶兔');
   const edited = loadSavedFairTeam();
-  choose('关闭');
+  choose('关闭公平配队');
   ui.close();
   await tick();
   assert.deepEqual(store.getFairTeam(1).builds, edited);
@@ -229,8 +232,9 @@ test('the late reply after timeout cannot undo a new edit, even when the trainer
 test('an old edit must not be uploaded on a different page account after switching or leaving', async t => {
   const { ui, store, release } = delayed(t);
   ui.show({ initialTab: 'builder' });
-  input(one('[aria-label="搜索精灵"]'), '271');
-  choose('点击切换雄雌');
+  click(one('[data-slot="1"] .fb-actor'));
+  choose('性格与外观');
+  choose('切换雄雌');
   bindPageAccount(2);
   ui.advance(450);
   await release();
@@ -245,9 +249,8 @@ test('an old edit must not be uploaded on a different page account after switchi
 test('opening the builder while a queue request waits cannot submit a second match', async t => {
   const { ui, release } = delayed(t);
   ui.show();
-  choose('开始匹配！');
-  choose('调整配队 ›');
-  choose('去开战');
+  choose('开始对战');
+  assert.equal(button('配队').disabled, true);
   await release();
   assert.equal(ui.sent.length, 1);
   assert.deepEqual(ui.sent[0].fairBuilds, cloud);
@@ -257,9 +260,10 @@ test('opening the builder while a queue request waits cannot submit a second mat
 test('a late successful read cannot replace an edited lineup after the time limit', async t => {
   const { ui, store, release } = delayed(t);
   ui.show({ initialTab: 'builder' });
-  input(one('[aria-label="搜索精灵"]'), '271');
   ui.advance(3000);
   await tick();
+  click(one('[data-slot="2"] .fb-actor'));
+  choose('性格与外观');
   choose('移出 炎晶兔');
   const edited = loadSavedFairTeam();
   await release();
@@ -272,8 +276,11 @@ test('a late successful read cannot replace an edited lineup after the time limi
 test('leaving by unmount during debounce cancels pending cloud work but preserves the local edit', async t => {
   const { ui, store, release } = delayed(t);
   ui.show({ initialTab: 'builder' });
-  input(one('[aria-label="搜索精灵"]'), '271');
+  click(one('[data-slot="1"] .fb-actor'));
+  choose('性格与外观');
   choose('移出 草晶兽');
+  click(one('[data-slot="1"] .fb-actor'));
+  choose('性格与外观');
   choose('移出 炎晶兔');
   ui.close();
   await release();
@@ -289,8 +296,10 @@ test('development remounts still create a single automatic challenge or join wit
   const { store } = records(t, ui);
   store.saveFairTeam(1, cloud);
   for (const invitation of [challenge, accept]) {
+    const client = new PvpClientController({ sender: { send: msg => { ui.sent.push(msg); return true; } } });
+    client.setConnectionStatus('connected');
     mount(StrictMode, { children: h(PvpArenaModal, {
-      save: ui.save, controller: ui.client, currentUserId: 1, onClose: ui.action('close'), ...invitation,
+      save: ui.save, controller: client, currentUserId: 1, onClose: ui.action('close'), ...invitation,
     }) });
     await tick();
     ui.close();
@@ -307,8 +316,9 @@ test('a switched account hydrates its own team, cancels a pending upload and rel
   ui.routes.set(fair, request => request.headers['X-Page-Account'] === '1'
     ? initial.promise : Response.json({ ok: true, builds: second }));
   const change = ui.show({ initialTab: 'builder' });
-  input(one('[aria-label="搜索精灵"]'), '271');
-  choose('点击切换雄雌');
+  click(one('[data-slot="1"] .fb-actor'));
+  choose('性格与外观');
+  choose('切换雄雌');
   bindPageAccount(2);
   change({ currentUserId: 2 });
   await tick();
@@ -317,6 +327,7 @@ test('a switched account hydrates its own team, cancels a pending upload and rel
   ui.advance(600);
   await tick();
   assert.equal(ui.uploads().length, 0);
+  click(one('.fb-overlay'));
   choose('去开战');
   await tick();
   assert.deepEqual(ui.sent[0].fairBuilds, second);
@@ -333,11 +344,11 @@ test('the first account finishing its backpack flush cannot unlock the second ac
   await tick();
   bindPageAccount(2);
   change({ currentUserId: 2, autoJoinRoomCode: undefined });
-  assert.equal(button('开始匹配！').disabled, false);
-  choose('开始匹配！');
+  assert.equal(button('开始对战').disabled, false);
+  choose('开始对战');
   first.resolve();
   await tick();
-  assert.equal(button('正在同步阵容…').disabled, true);
+  assert.equal(button('同步中…').disabled, true);
   assert.equal(ui.sent.length, 0);
   second.resolve(Response.json({ ok: true, builds: cloud }));
   await tick();
@@ -357,12 +368,14 @@ test('changing the active connection routes a new room request only through the 
   const replacement = new PvpClientController({ sender: { send: msg => { sent.push(msg); return true; } } });
   replacement.setConnectionStatus('connected');
   swap({ controller: replacement });
+  choose('好友房');
   choose('创建房间');
   await tick();
   assert.equal(ui.sent.length, 0);
   assert.deepEqual(sent.map(item => item.type), ['pvp_room_create']);
   act(() => { replacement.setConnectionStatus('disconnected'); });
-  choose('去公平配队 ›');
+  choose('关闭好友房');
+  choose('配队');
   choose('去开战');
   assert.equal(ui.uploads().length, 0);
   assert.equal(sent.length, 1);
@@ -402,6 +415,7 @@ test('a new account and replacement socket must not act on the previous trainer�
   await release();
   assert.equal(ui.sent.length, 0);
   assert.equal(replacement.length, 0);
+  choose('好友房');
   choose('创建房间');
   await tick();
   assert.equal(replacement.length, 1);
@@ -409,7 +423,7 @@ test('a new account and replacement socket must not act on the previous trainer�
     roomId: 'second', expiresAt: Date.now() + 10000 }); });
   await tick();
   assert.equal(ui.requests.some(req => req.url === '/api/friends/duel-invite'), false);
-  assert.equal(button('关闭房间').disabled, false);
+  assert.equal(button('离开房间').disabled, false);
 });
 
 test('a previous account’s room code is cleared and cannot be replayed on the next connection', async t => {

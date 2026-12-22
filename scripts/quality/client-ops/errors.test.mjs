@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BreadcrumbTracker } from '../../../src/features/ops/breadcrumbs.ts';
 import {
-  BreadcrumbTracker, attachGlobalErrorCapture, computeErrorFingerprint, createClientErrorMeta, isNoiseClientError,
+  attachGlobalErrorCapture, computeErrorFingerprint, createClientErrorMeta, isNoiseClientError,
   normalizeErrorMessage, normalizeErrorStack, normalizeStackFrame,
-} from '../../../src/features/ops/index.ts';
+} from '../../../src/features/ops/errors.ts';
 
 test('browser, third-party and opaque errors are ignored without hiding similar game messages', () => {
   for (const message of ['Script error.', 'Script error', ' uncaught SCRIPT ERROR. ', 'Uncaught  Script error',

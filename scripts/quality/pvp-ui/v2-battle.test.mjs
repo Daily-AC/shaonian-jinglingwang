@@ -27,7 +27,9 @@ const hook = registerHooks({
   },
 });
 
-const { PvpArenaModal, PvpClientController, planPvpTurnBeats } = await import('../../../src/features/pvp/index.ts');
+const { PvpArenaModal } = await import('../../../src/features/pvp/PvpArenaModal.tsx');
+const { PvpClientController } = await import('../../../src/features/pvp/pvpClient.ts');
+const { planPvpTurnBeats } = await import('../../../src/features/pvp/pvpTurnChoreography.ts');
 hook.deregister();
 const { match } = await import('./local.mjs');
 
@@ -207,7 +209,7 @@ test('PvpBattleV2 shares 1x/2x battle speed, honors screenShakeEnabled, opens lo
   const server = match(t, ui);
   ui.show();
   await tick();
-  choose('开始匹配！');
+  choose('开始对战');
   await tick();
   server.deliver();
   server.queue();

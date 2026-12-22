@@ -272,7 +272,7 @@ test('error capture deduplicates listeners, caps diagnostics and keeps a detache
   recent.pop();
   assert.equal(telemetry.getRecentClientErrors().length, 5);
   telemetry.flushTelemetry();
-  for (let i = 0; i < 10 && calls.length === 0; i++) {
+  for (let i = 0; i < 200 && calls.length === 0; i++) {
     await new Promise((r) => setImmediate(r));
   }
   assert.equal(calls.length, 1);

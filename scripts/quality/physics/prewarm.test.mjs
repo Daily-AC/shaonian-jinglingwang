@@ -92,7 +92,7 @@ test('outdoor maps include wild and display creatures and share a duplicate foll
     ...sprites('xiaoshun'),
     ...effects,
     './assets/npcs/bill.png',
-    ...sprites('mianmianqiu bobo zuandishu'),
+    ...sprites('mianmianqiu bobo zuandishu baibaicao haqicao linglingmie feiyinu akuyao heizichong'),
   ]);
   assert.ok(isWarm('route11', 'girl', 'xiaoshun'));
   await warm('shenshou', 'girl', 'youyalu');
@@ -105,7 +105,7 @@ test('outdoor maps include wild and display creatures and share a duplicate foll
     './assets/npcs/nicola.png',
     './assets/npcs/mo.png',
     ...sprites(
-      'yadi yaqi yifulin cuisite baoshilong yanjiagui qiakesi gangtiejialulu jiediwusi baersa xialulu liehunshou huopushou yitenuosi',
+      'yadi yaqi yifulin cuisite baoshilong yanjiagui qiakesi gangtiejialulu jiediwusi baersa jiedi jienuosi youmolong moyanlong zhenyadi zhenyaqi yanyan rubi lulu xiaobaijiao lima xiaofenghuo xiakuku meicaolu xialulu liehunshou huopushou yitenuosi',
     ),
   ]);
   assert.ok(isWarm('shenshou', 'girl', 'youyalu'));

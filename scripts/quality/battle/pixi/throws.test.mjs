@@ -255,19 +255,29 @@ test('capture frame regressions include all ball colors, shake counts and qualit
 test('half particle density uses nine motes for each arrival or breakout', async (t) => {
   t.mock.method(audio, 'playSfx', () => {});
   for (const caught of [true, false]) {
+    const bursts = [];
     const s = scene({ density: 0.5 });
+    s.ctx.juice = new Proxy(
+      {
+        particles: {
+          spawnBurst(cfg) {
+            bursts.push(cfg);
+          },
+        },
+      },
+      {
+        get(target, prop) {
+          return prop in target ? target[prop] : () => {};
+        },
+      },
+    );
     await s.capture(caught);
-    const layer = caught ? s.ctx.groundVfxLayer : s.ctx.vfxLayer;
+    await s.end();
     const expectedX = caught ? 336 : 944,
       expectedY = caught ? 406 : 462;
-    const motes = layer.children.filter(
-      (x) =>
-        x.x === expectedX &&
-        x.y === expectedY &&
-        x.context?.instructions[0]?.data?.path?.instructions[0]?.action === 'circle',
-    );
-    assert.equal(motes.length, 9);
-    await s.end();
+    const matched = bursts.filter((b) => b.x === expectedX && b.y === expectedY);
+    assert.ok(matched.length >= 1, 'expected pooled particle burst at arrival/breakout');
+    assert.equal(matched[0].count, 9);
     wide(s, caught);
   }
 });

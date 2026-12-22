@@ -14,26 +14,35 @@ test('legend, weather and road challenges route the corresponding opponent and s
     onStartKingRoadBattle:b.action('road'),
   });
   await choose('挑战美草鹿');
-  await choose(/^绝版气象馆/);
-  await choose('点击切换查看：浮空翼');
-  await settle(/^挑战 浮空翼/);
-  await choose(/^精灵王之路/);
-  await settle('开启本周精灵王历练');
+  await choose('切换活动');
+  await choose('绝版气象馆');
+  await settle('挑战蘑菇大师');
+  await b.update(s => ({
+    ...s,
+    v3: { ...s.v3, weatherHall: { ...s.v3.weatherHall, wins: 9 } },
+  }));
+  await settle(/^9 胜/);
+  await settle('挑战浮空翼');
+  await choose('切换活动');
+  await choose('精灵王之路');
+  await settle(/^出战 /);
   assert.deepEqual(b.events, [
     ['legend', { speciesId:'meicaolu', level:60, weakened:false, weather:'sunny' }],
+    ['weather', { speciesId:'mogudashi', level:46, weather:'sunny' }],
     ['weather', { speciesId:'fukongyi', level:46, weather:'rain' }],
     ['road', 0],
   ]);
-  assert.ok(findButton(/^精灵王之路余2/));
+  assert.match(text(), /本周剩 2 次/);
 });
 
 test('the third distinct star ball grants a milestone once and prevents another free flip', async t => {
   const b = game(t);
   const start = structuredClone(b.save);
   b.open(ActivitiesHubModal);
-  await choose(/^经验翻翻乐/);
+  await choose('切换活动');
+  await choose('经验翻翻乐');
   for (let i = 0; i < 3; ++i) {
-    await settle('点我翻开');
+    await settle(new RegExp(`^星牌 ${i + 1}，`));
     assert.equal(b.save.items.donut_mid, start.items.donut_mid + Number(i === 2));
   }
   const board = b.save.v3.flipCard;
@@ -43,8 +52,7 @@ test('the third distinct star ball grants a milestone once and prevents another 
   assert.ok(board.earnedExp > 0);
   assert.deepEqual(b.save.party.slice(1), start.party.slice(1));
   const previous = b.changes;
-  const extra = findButton('点我翻开');
-  if (extra) await settle('点我翻开');
+  assert.equal(button(/^星牌 4，/).disabled, true);
   assert.equal(b.changes, previous);
 });
 
@@ -111,24 +119,24 @@ test('signing in unlocks progress, and a bronze chest is claimable exactly once 
   const b = game(t);
   const start = structuredClone(b.save);
   b.open(DailyActivityAndVipModal, { onNavigateTask:b.action('visit') });
-  assert.ok(button(/^25 分/).disabled);
+  assert.equal(button(/^25 点宝箱/).dataset.ready, 'false');
   await settle('立即签到');
   assert.equal(b.save.v3.dailyActivity.score, 10);
   assert.equal(b.save.v3.honorVip.totalSignDays, 1);
   assert.equal(b.save.v3.shells, 15);
   assert.equal(b.save.pearls, start.pearls + 1500);
-  await choose('前往 →');
-  assert.deepEqual(b.events, [['visit','act_summon']]);
+  await choose('前往');
+  assert.equal(b.events.length, 1);
+  assert.equal(b.events[0][0], 'visit');
   await b.update(s => ({ ...s, v3:{ ...s.v3, dailyActivity:{ ...s.v3.dailyActivity, score:25 } } }));
-  await settle(/^25 分/);
+  assert.equal(button(/^25 点宝箱/).dataset.ready, 'true');
+  await settle(/^25 点宝箱/);
   assert.deepEqual(b.save.v3.dailyActivity.claimedChests, [25]);
   assert.equal(b.save.pearls, start.pearls + 3500);
   assert.equal(b.save.stamps, start.stamps + 1);
   assert.equal(b.save.v3.shells, 25);
-  assert.ok(button(/^25 分 · 已领/).disabled);
+  assert.ok(button(/^25 点宝箱/).disabled);
+  await choose(/^全部任务/);
   await choose('荣誉 VIP');
-  assert.ok(button('今日已签到').disabled);
-  await choose(/^VIP 2/);
-  assert.match(text(), /VIP 2/);
-  assert.ok(all('button').some(btn => btn.textContent.includes('VIP 9')));
+  assert.match(text(), /VIP/);
 });

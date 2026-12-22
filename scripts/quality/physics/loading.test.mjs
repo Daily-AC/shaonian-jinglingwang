@@ -165,7 +165,7 @@ test('orbs, the sky and a cycling companion report only user-initiated stars, ev
   h.view.step(50, 6);
   trace.frame(h.view.stage);
   assert.ok(glows[1].rotation > 0 && glows[2].rotation < 0);
-  for (const [i, name] of ['幼芽鹿', '波波熊', '火心兔'].entries()) {
+  for (const [i, name] of ['幼芽鹿', '波波熊', '火芯兔'].entries()) {
     for (let k = 0; k < 3; k++) {
       assert.equal(signal(pet).stopped, true);
       h.play();

@@ -4,7 +4,6 @@ import { AudioEngine } from '../../../src/engine/audio.ts';
 import { silentMedia, settle } from './silent-media.mjs';
 
 const pairs = [
-  ['town', 'route'],
   ['battle', 'boss'],
   ['splash', 'home'],
 ];
@@ -95,10 +94,10 @@ test('a late first request cannot unmute the replacement or a newer gesture-base
   const engine = new AudioEngine();
   responses.push(first.promise, resumed.promise);
   engine.setMuted(true);
-  engine.playBgm('town', 0.4);
+  engine.playBgm('battle', 0.4);
   const el = elements[0];
   el.pause();
-  engine.playBgm('gym', 0.1);
+  engine.playBgm('boss', 0.1);
   first.resolve();
   await settle();
   assert.equal(el.paused, false);
@@ -117,15 +116,15 @@ test('a first-packet media error and its rejected play promise recover once, aft
   const gate = Promise.withResolvers();
   responses.push(gate.promise);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0);
-  engine.playBgm('route', 0);
+  engine.playBgm('battle', 0);
+  engine.playBgm('boss', 0);
   const original = elements[0];
   original.fail();
   gate.reject({ name: 'NotSupportedError' });
   await settle();
   tick(50);
   assert.equal(contexts.length, 1);
-  assert.equal(engine.getState().track, 'route');
+  assert.equal(engine.getState().track, 'boss');
   assert.ok(oscillators.length > 0);
   assert.equal(original.src, '');
   engine.stopBgm(0);
@@ -159,11 +158,11 @@ test('a delayed rejection from an earlier attempt cannot invalidate a successful
   const first = Promise.withResolvers();
   responses.push(first.promise);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0.1);
+  engine.playBgm('battle', 0.1);
   const el = elements[0],
     url = el.src;
   el.pause();
-  engine.playBgm('route', 0.1);
+  engine.playBgm('boss', 0.1);
   await settle();
   tick(100);
   assert.equal(el.plays, 2);
@@ -173,7 +172,7 @@ test('a delayed rejection from an earlier attempt cannot invalidate a successful
   assert.equal(el.src, url);
   assert.equal(el.paused, false);
   assert.equal(contexts.length, 0);
-  assert.equal(engine.getState().track, 'route');
+  assert.equal(engine.getState().track, 'boss');
   engine.stopBgm(0);
 });
 
@@ -182,8 +181,8 @@ test('a retired file still fading out is released immediately if its old initial
   const first = Promise.withResolvers();
   responses.push(first.promise);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0.4);
-  engine.playBgm('route', 0.1);
+  engine.playBgm('splash', 0.4);
+  engine.playBgm('home', 0.1);
   tick(80);
   const previous = elements[0];
   assert.ok(previous.volume > 0);
@@ -205,7 +204,7 @@ test('the media error and its later promise rejection cannot trigger two recover
   const first = Promise.withResolvers();
   responses.push(first.promise);
   const engine = new AudioEngine();
-  engine.playBgm('town', 0.25);
+  engine.playBgm('gym', 0.25);
   elements[0].fail();
   await settle();
   tick(50);
@@ -218,7 +217,7 @@ test('the media error and its later promise rejection cannot trigger two recover
   contexts[0].currentTime += 0.5;
   tick(70);
   assert.ok(oscillators.length > count);
-  assert.equal(engine.getState().track, 'town');
+  assert.equal(engine.getState().track, 'gym');
   engine.stopBgm(0);
 });
 
@@ -237,7 +236,7 @@ test('an MP3 failure during a fade releases its playback timer as synthesis take
     end(timer);
   });
   const engine = new AudioEngine();
-  engine.playBgm('town', 0.45);
+  engine.playBgm('gym', 0.45);
   await settle();
   tick(25);
   assert.equal(running.size, 1);
@@ -250,4 +249,31 @@ test('an MP3 failure during a fade releases its playback timer as synthesis take
   assert.ok(oscillators.length > 0);
   engine.stopBgm(0);
   assert.equal(running.size, 0);
+});
+
+test('a stale rejected unlock attempt on the same element cannot clear htmlPlayPending for a newer attempt', async (t) => {
+  const { responses, elements, tick } = silentMedia(t);
+  const staleUnlock = Promise.withResolvers();
+  const freshPlay = Promise.withResolvers();
+  const engine = new AudioEngine();
+  engine.playBgm('battle', 0);
+  await settle();
+  const el = elements[0];
+  el.pause();
+  responses.push(staleUnlock.promise, freshPlay.promise);
+  engine.unlock();
+  el.pause();
+  engine.playBgm('boss', 0.2);
+  staleUnlock.reject({ name: 'NotAllowedError' });
+  await settle();
+  // While freshPlay is still pending, htmlPlayPending must stay true (volume does not ramp before freshPlay resolves).
+  el.volume = 0;
+  tick(100);
+  assert.equal(el.volume, 0);
+  freshPlay.resolve();
+  await settle();
+  tick(220);
+  assert.equal(el.paused, false);
+  assert.equal(el.volume, 0.48);
+  engine.stopBgm(0);
 });

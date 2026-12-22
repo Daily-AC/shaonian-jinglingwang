@@ -114,8 +114,12 @@ test('normal summons retain the offer until a valid contract, failure or explici
 
 test('partial historic saves acquire independent daily modules without discarding valid counters', (t) => {
   const { sql, engine, get } = game(t);
+  const starterParty = get().save.party;
   sql.prepare('UPDATE saves SET payload_json=? WHERE user_id=1').run(JSON.stringify({
-    playerName: '历史样例', pearls: -2, stamps: 'bad', equippedCostumeId: 'starter_cap',
+    slotIndex: 0, playerName: '历史样例', mapId: 'home', pos: { x: 0, y: 0 }, starterId: 'huoxintu',
+    party: starterParty, badges: [],
+    pearls: -2, stamps: 'bad', stamina: 100, maxStamina: 100, honor: 0, reputation: 0,
+    equippedCostumeId: 'starter_cap',
     daily: { dateKey: ' ', signedIn: true, constellationStars: 3.7 },
     stats: { battlesWon: 2.2, bossesDefeated: ['stage-a'] },
   }));
@@ -130,9 +134,10 @@ test('partial historic saves acquire independent daily modules without discardin
   });
   assert.equal(save.pearls, 0);
   assert.equal(save.stamps, 0);
-  for (const item of ['party', 'storage', 'seenSpecies', 'caughtSpecies', 'charmInventory', 'completedQuests', 'foundEasterEggs', 'eggs']) {
+  for (const item of ['storage', 'seenSpecies', 'caughtSpecies', 'charmInventory', 'completedQuests', 'foundEasterEggs', 'eggs']) {
     assert.deepEqual(save[item], [], item);
   }
+  assert.equal(save.party.length, 1);
   assert.deepEqual(save.items, {});
   assert.deepEqual(save.ownedCostumes, ['starter_cap']);
   const v = save.v3;
@@ -163,14 +168,19 @@ test('missing role fields and unavailable daily definitions use the legacy defau
   try {
     DAILY_ACTIVITY_TASKS.length = 0;
     QUWAN_TIMES_ISSUES.length = 0;
-    sql.exec("UPDATE saves SET payload_json='{}' WHERE user_id=1");
+    const starterParty = get().save.party;
+    sql.prepare('UPDATE saves SET payload_json=? WHERE user_id=1').run(JSON.stringify({
+      slotIndex: 0, playerName: '历史空档', mapId: 'home', pos: { x: 0, y: 0 }, starterId: 'huoxintu',
+      party: starterParty, badges: [],
+      stamina: 100, maxStamina: 100, honor: 0, reputation: 0,
+    }));
     draws(t);
     const { save } = send('gachaFlipCard', { cardIndex: 10 });
     assert.deepEqual(save.v3.quwanTimes, {
       weekKey: '2025-W05', teasedP1: false, claimedP2: false, featuredSpeciesId: 'nanguawawa', issueNo: 1,
     });
     assert.deepEqual(save.v3.dailyActivity, { day, score: 0, completedIds: [], claimedChests: [] });
-    assert.deepEqual(save.party, []);
+    assert.equal(save.party.length, 1);
     assert.equal(save.pearls, 0);
     assert.equal(save.daily.constellationStars, 0);
     assert.equal(save.stats.battlesWon, 0);

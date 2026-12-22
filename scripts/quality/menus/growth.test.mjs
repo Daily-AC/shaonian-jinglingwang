@@ -2,28 +2,76 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, all } from '../dom.mjs';
 import {
-  ConstellationModal, EvAllocatorModal, HotSpringSignModal, Hunt3TierModal,
+  ConstellationModal, HotSpringSignModal, Hunt3TierModal,
 } from '../../../src/components/V3DailyModals.tsx';
-import { button, choose, fresh, game, text } from './kit.mjs';
+import { calcTrainerCpBreakdown } from '../../../src/engine/core.ts';
+import { clearSlotEffects, selectSlotForEffects } from '../../../src/engine/slotEffects.ts';
+import { button, choose, findButton, fresh, game, text, tick } from './kit.mjs';
 import { settle } from './actions.mjs';
 import { readyQuota } from './quota.mjs';
 
-test('hot spring mode persists, and the entry callback knows whether a quota has already been paid', async t => {
+async function mockSpringTimers(t, b, { timers = [], startRes = null } = {}) {
+  await selectSlotForEffects(0, Promise.resolve({ slotIndex: 0, version: 1 }));
+  t.after(clearSlotEffects);
+  const calls = [];
+  b.transport.mock.mockImplementation(async (url, init = {}) => {
+    const method = String(init.method || 'GET').toUpperCase();
+    calls.push({ url: String(url), method, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (method === 'GET' && String(url).includes('/api/timers')) {
+      return Response.json({ timers, serverTime: Date.now() });
+    }
+    if (method === 'POST' && String(url).includes('/api/timers/start')) {
+      const now = Date.now();
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const timer = startRes ?? {
+        kind: body.kind ?? 'hotspring_soak',
+        refKey: body.refKey ?? 'default',
+        startedAtMs: now,
+        readyAtMs: now + Number(body.durationMs || 30_000),
+        claimedAt: null,
+        meta: body.meta ?? {},
+      };
+      return Response.json({ timer, serverTime: now });
+    }
+    throw new Error(`Unexpected transport: ${method} ${url}`);
+  });
+  return calls;
+}
+
+test('hot spring mode persists, completes a soak for full-party exp, and consumes online quota once', async t => {
+  let nowPerf = 1000;
+  t.mock.method(performance, 'now', () => nowPerf);
   const b = game(t, fresh());
-  const patch = b.open(HotSpringSignModal, { onEnterHotSpring:b.action('enter') });
-  await settle('进入温泉');
-  await choose('悠闲泡汤 · 10 分钟');
-  await settle('进入温泉');
+  const startExp = b.save.party[0].exp;
+  const startPearls = b.save.pearls;
+  const patch = b.open(HotSpringSignModal);
+  assert.equal(b.save.v3.hotSpring.speedMode, 'fast30s');
+  await choose(/10 分钟慢泡/);
   assert.equal(b.save.v3.hotSpring.speedMode, 'classic10m');
-  const consume = t.mock.fn(async () => ({ ok:true, activity:{ remaining:0 } }));
-  patch({ quota:readyQuota({ hotspring:1 }, { consume }) });
-  await settle('进入温泉');
-  assert.deepEqual(consume.mock.calls.map(c => c.arguments), [['hotspring',1]]);
-  assert.deepEqual(b.events, [
-    ['enter','fast30s',{ quotaConsumed:false }],
-    ['enter','classic10m',{ quotaConsumed:false }],
-    ['enter','classic10m',{ quotaConsumed:true }],
-  ]);
+  await choose(/30 秒速泡/);
+  assert.equal(b.save.v3.hotSpring.speedMode, 'fast30s');
+
+  // Offline soak runs for 30s and rewards EXP, pearls, and spring eggs on claim.
+  await settle(/下水泡汤/);
+  assert.ok(findButton(/提前离开/));
+  nowPerf += 31_000;
+  b.advance(31_000);
+  await settle(/领取经验/);
+  assert.ok(b.save.party[0].exp > startExp);
+  assert.equal(b.save.pearls, startPearls + 1500);
+  assert.equal(b.save.v3.hotSpring.totalSoaks, 1);
+
+  // Online mode consumes quota exactly once and starts a server timer.
+  const calls = await mockSpringTimers(t, b);
+  const consume = t.mock.fn(async () => ({ ok: true, activity: { remaining: 0 } }));
+  patch({ quota: readyQuota({ hotspring: 1 }, { consume }) });
+  await tick();
+  await choose(/10 分钟慢泡/);
+  assert.equal(b.save.v3.hotSpring.speedMode, 'classic10m');
+  await settle(/下水泡汤/);
+  await tick();
+  assert.deepEqual(consume.mock.calls.map((c) => c.arguments), [['hotspring', 1]]);
+  assert.ok(calls.some((c) => c.method === 'POST' && c.url.includes('/api/timers/start') && c.body?.meta?.speedMode === 'classic10m'));
 });
 
 test('the two spring egg counters pay their respective rates and cannot go negative', async t => {
@@ -31,85 +79,62 @@ test('the two spring egg counters pay their respective rates and cannot go negat
   save.items.hotspring_egg_red = 3;
   save.items.hotspring_egg_white = 2;
   const b = game(t, save);
-  b.open(HotSpringSignModal, { onEnterHotSpring:b.action('enter') });
-  await choose('兑换');
+  b.open(HotSpringSignModal);
+  await choose('温泉蛋兑换');
+  const redSection = document.querySelector('section[aria-label="温泉红蛋"]');
+  const whiteSection = document.querySelector('section[aria-label="温泉白蛋"]');
+  assert.ok(redSection && whiteSection);
+  await choose('换一枚', redSection);
   assert.equal(b.save.items.hotspring_egg_red, 2);
   assert.equal(b.save.pearls, save.pearls + 2500);
-  await choose('全换');
+  await choose('全换', redSection);
   assert.equal(b.save.items.hotspring_egg_red, 0);
-  await choose('全换');
+  await choose('全换', whiteSection);
   assert.equal(b.save.items.hotspring_egg_white, 0);
   assert.equal(b.save.pearls, save.pearls + 7500 + 2400);
-  assert.ok(all('button').filter(b => b.textContent === '兑换').every(b => b.disabled));
+  assert.ok(all('button').filter((btn) => btn.textContent === '换一枚').every((btn) => btn.disabled));
 });
 
 test('a feast reserves loot until collection and credits experience once without a second pearl charge', async t => {
   const b = game(t, fresh());
   const start = structuredClone(b.save);
-  b.open(Hunt3TierModal, { onPickupToast:b.action('loot') });
+  const startLeadExp = start.party[0].exp;
+  const startLeadLevel = start.party[0].level;
+  b.open(Hunt3TierModal, { onPickupToast: b.action('loot') });
   t.mock.method(Math, 'random', () => 0.5);
-  const meals = all('button').filter(btn => btn.textContent === '享受大餐');
-  await act(async () => { meals.at(-1).click(); });
+  await settle('揭开大餐');
   assert.equal(b.save.pearls, start.pearls - 100);
   assert.equal(b.save.v3.hunts.feast.tempBox.length, 1);
   assert.equal(b.save.items.donut_small, start.items.donut_small);
-  await settle('一键拾取 (1)');
+  await choose(/^暂存篮/);
+  await settle('收进背包');
   assert.equal(b.save.v3.hunts.feast.totalExp, 5000);
+  assert.ok(b.save.party[0].level > startLeadLevel || b.save.party[0].exp > startLeadExp);
   assert.equal(b.save.items.donut_small, (start.items.donut_small ?? 0) + 1);
   assert.deepEqual(b.save.v3.hunts.feast.tempBox, []);
   assert.equal(b.save.pearls, start.pearls - 100);
   assert.equal(b.events[0][0], 'loot');
-  assert.ok(button('一键拾取 (0)').disabled);
+  await choose(/^暂存篮/);
+  assert.match(text(), /篮子还是空的/);
 });
 
-test('hunt selection and the effort pool can be traversed in both directions', async t => {
+test('hunt selection switches all four modes and routes to the effort allocator without mutating save', async t => {
   const b = game(t, fresh());
-  b.open(Hunt3TierModal, { onKindChange:b.action('kind'), onOpenEvAllocator:b.action('allocate') });
-  await choose('护符探险');
-  await choose('上古采摘');
-  await choose('精灵修炼');
-  await choose(/^打开努力值分配仪/);
-  b.open(EvAllocatorModal, { onOpenTrainHunt:b.action('train') });
-  await choose(/^去修炼攒池/);
+  b.open(Hunt3TierModal, {
+    onKindChange: b.action('kind'),
+    onOpenEvAllocator: () => b.events.push(['allocate']),
+  });
+  await choose('护符寻宝');
+  await choose('果实采摘');
+  await choose('努力值特训');
+  await choose('努力工坊');
   assert.deepEqual(b.events, [
-    ['kind','charm'], ['kind','pick'], ['kind','train'], ['allocate'], ['train'],
+    ['kind', 'charm'],
+    ['kind', 'pick'],
+    ['kind', 'train'],
+    ['allocate'],
   ]);
   assert.equal(b.changes, 0);
-});
-
-test('the effort wheel, allocation and reset retain the same pool of points', async t => {
-  const start = fresh();
-  start.pearls = 3000;
-  const b = game(t, start);
-  b.open(EvAllocatorModal);
-  t.mock.method(Math, 'random', () => 0);
-  assert.ok(button('+5').disabled);
-  await settle(/^转修炼轮盘/);
-  assert.equal(b.save.v3.evPool, 24);
-  await settle('+5');
-  assert.equal(b.save.v3.evPool, 19);
-  await settle('灌满');
-  assert.equal(b.save.v3.evPool, 0);
-  assert.equal(b.save.party[0].evs.hp, 24);
-  await settle(/^购 1 瓶/);
-  assert.equal(b.save.items.ev_reset_tonic, 1);
-  assert.equal(b.save.pearls, 0);
-  await settle(/^使用「努力值重置药剂」/);
-  assert.equal(b.save.items.ev_reset_tonic, 0);
-  assert.equal(b.save.party[0].evs.hp, 0);
-  assert.equal(b.save.v3.evPool, 24);
-});
-
-test('when a stat is almost full a large allocation returns all unused points to the pool', async t => {
-  const start = fresh();
-  start.party[0].evs.hp = 250;
-  start.v3.evPool = 24;
-  const b = game(t, start);
-  b.open(EvAllocatorModal);
-  await settle('+15');
-  assert.equal(b.save.party[0].evs.hp, 255);
-  assert.equal(b.save.v3.evPool, 19);
-  assert.ok(button('+5').disabled);
 });
 
 test('constellation upgrades disclose the price only after all three daily stars are spent', async t => {
@@ -117,13 +142,15 @@ test('constellation upgrades disclose the price only after all three daily stars
   const start = b.save.pearls;
   b.open(ConstellationModal);
   for (let left = 2; left >= 0; --left) {
-    await settle('激活星辰（免费）');
-    b.advance(1000);
+    await settle('免费点亮星辰');
     assert.equal(b.save.v3.constellation.todayFreeLeft, left);
     assert.equal(b.save.pearls, start);
   }
-  await settle('激活星辰（400 珍珠）');
+  await choose('400 珍珠点亮');
+  b.advance(350);
+  await settle('确认使用 400 珍珠');
   assert.equal(b.save.pearls, start - 400);
-  assert.deepEqual(b.save.v3.constellation.litStars, [0,1,2,3]);
-  assert.match(text(), /全队战力 \+60/);
+  assert.deepEqual(b.save.v3.constellation.litStars, [0, 1, 2, 3]);
+  assert.equal(calcTrainerCpBreakdown(b.save).constellationCp, 60);
+  assert.match(b.toasts.at(-1), /全队战力 \+18/);
 });

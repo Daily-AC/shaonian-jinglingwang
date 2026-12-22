@@ -14,7 +14,7 @@ async function play(t, options = {}) {
   const server = match(t, ui);
   ui.show();
   await tick();
-  choose('开始匹配！');
+  choose('开始对战');
   await tick();
   server.deliver();
   assert.equal(server.rooms.getStats().queuedRankedFair, 1);
@@ -96,7 +96,10 @@ test('the live client queues, chooses a move once by keyboard and renders the re
   await tick();
   assert.equal(ui.client.getState().view, 'lobby');
   assert.equal(ui.client.getState().battleLog.length, 0);
-  assert.match(text(), /984 分/);
+  assert.equal(ui.client.getState().view, 'lobby');
+  choose('荣誉榜');
+  await tick();
+  assert.match(text(), /984/);
   assert.deepEqual(ui.tracks.at(-1), ['town', 0.25]);
 });
 

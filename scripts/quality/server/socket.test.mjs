@@ -14,6 +14,8 @@ const wait = (socket, event) => once(socket, event, { signal: AbortSignal.timeou
 const initial = Date.UTC(2025, 0, 1);
 
 async function service(t) {
+  const prevSink = process.env.SNJLW_TELEMETRY_SINK;
+  process.env.SNJLW_TELEMETRY_SINK = 'sqlite';
   let now = initial;
   const dir = mkdtempSync(join(tmpdir(), 'island-socket-'));
   writeFileSync(join(dir, 'index.html'), '<script src="/assets/index-Test_45.js"></script>');
@@ -42,6 +44,8 @@ async function service(t) {
     for (const ws of clients) if (ws.readyState === WebSocket.OPEN) ws.terminate();
     await app.close();
     rmSync(dir, { recursive: true, force: true });
+    if (prevSink === undefined) delete process.env.SNJLW_TELEMETRY_SINK;
+    else process.env.SNJLW_TELEMETRY_SINK = prevSink;
   });
   const info = await app.listen();
   assert.equal(info.host, '127.0.0.1');

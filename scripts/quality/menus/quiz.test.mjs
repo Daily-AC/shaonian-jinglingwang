@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { act, all, click, one } from '../dom.mjs';
 import { button, choose, findButton, fresh, game, quota, text, tick } from './kit.mjs';
 import { readyQuota } from './quota.mjs';
-import { QuizModal, MuseumModal } from '../../../src/components/QuizAndMuseumModals.tsx';
-import { QUIZ_QUESTIONS as questions, MUSEUM_ARCHIVE as archive } from '../../../src/data/world.ts';
+import { QuizModal } from '../../../src/components/QuizAndMuseumModals.tsx';
+import { QUIZ_QUESTIONS as questions } from '../../../src/data/world.ts';
 
 const buttonFor = option => {
   const item = all('button').find(b => b.textContent.trim().endsWith(option));
@@ -52,8 +52,8 @@ test('three perfect guest rounds exhaust the daily limit, show fifteen distinct 
     assert.ok(p.toasts.at(-1).includes('品质胶囊'));
     if (n < 3) choose('再来一轮');
   }
-  assert.equal(button('今日次数已用完').disabled, true);
-  click(button('今日次数已用完'));assert.equal(p.changes, 3);
+  assert.equal(findButton('再来一轮'), undefined);
+  assert.equal(p.changes, 3);
   choose('返回冒险');
   assert.equal(p.events.at(-1)[0], 'close');
 });
@@ -86,7 +86,7 @@ test('a stale allowance cannot award pearls, and a successful retry spends one o
   const p = prepare(t, original, ready);
   round(5);
   p.render({ quota: quota('offline') });
-  assert.ok(one('.flash-btn-primary').disabled);
+  assert.equal(findButton('领取本轮奖励'), undefined);
   p.render({ quota: readyQuota({ quiz_round: 0 }) });
   assert.ok(button('今日次数已用完').disabled);
   assert.equal(consumed.length, 0);
@@ -121,27 +121,4 @@ test('before the first answer the offline, loading and exhausted screens can ret
   }
   choose('返回冒险');
   assert.equal(p.events.at(-1)[0], 'close');
-});
-
-test('the museum tabs preserve the actual local material and the optional replay action', t => {
-  const p = game(t, fresh());
-  const update = p.open(MuseumModal, { onReplayPrologue: p.action('replay') });
-  assert.ok(text().includes(archive.openingQuote));
-  choose('大事记');
-  for (const item of archive.timeline) {
-    assert.ok(document.body.textContent.includes(item.date));
-    assert.ok(document.body.textContent.includes(item.title));
-  }
-  choose('社区摘录');
-  for (const m of archive.memories) assert.ok(document.body.textContent.includes(m.quote));
-  choose('趣闻小记');
-  assert.ok(one('.sn-tab.active').textContent.includes('趣闻小记'));
-  choose('重温序章');
-  assert.deepEqual(p.events.at(-1), ['replay']);
-  update({ onReplayPrologue: undefined, initialTab: 'timeline' });
-  assert.equal(findButton('重温序章'), undefined);
-  assert.ok(one('.sn-tab.active').textContent.includes('大事记'));
-  choose('致训练师的信');
-  assert.ok(text().includes(archive.openingQuote));
-  assert.equal(p.changes, 0);
 });

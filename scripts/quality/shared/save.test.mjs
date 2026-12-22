@@ -81,13 +81,13 @@ test('every grant-bearing field, badge list, bag, pokedex and daily record is ch
   for (const key of ['pearls', 'stamps', 'stamina', 'maxStamina', 'honor', 'reputation']) {
     badField(key, [NaN, Infinity, -1, '0', undefined], '角色资源数值非法');
   }
-  badField('badges', [1, ['first', 1]], '徽章列表格式无效');
+  badField('badges', [1, ['first', 1]], '徽章列表格式无效或数量超限');
   badField('items', [0, null, []], '道具背包格式无效');
   badField('items', [{ value: NaN }, { x: 0, y: -1 }, { x: '0' }], '道具数量必须为非负有限数字');
   badField('starterId', [1, ''], '初始主宠信息缺失');
-  badField('storage', [null, {}], '精灵仓库列表格式无效');
-  badField('seenSpecies', [1, ['a', null]], '已见图鉴列表格式无效');
-  badField('caughtSpecies', [null, ['b', []]], '已捕获图鉴列表格式无效');
+  badField('storage', [null, {}], '精灵仓库列表格式无效或数量超限');
+  badField('seenSpecies', [1, ['a', null]], '已见图鉴列表格式无效或数量超限');
+  badField('caughtSpecies', [null, ['b', []]], '已捕获图鉴列表格式无效或数量超限');
   badField('daily', [null, 1, []], '日常记录字段缺失或无效');
   badField('daily', [{}, { dateKey: ' ' }, { dateKey: 1 }], '日常记录日期字段无效');
   badField('stats', [null, [], 1], '战绩统计字段缺失或无效');

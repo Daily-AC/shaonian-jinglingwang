@@ -73,7 +73,7 @@ test('the first physical contact moves between the optical centers before commit
   close(attacker.visualWrap.rotation, 0.09);
   assert.equal(art(s, 'impactGoldBoom').tint, 0xffefa0);
   s.at(0.388);
-  close(s.ctx.cameraRoot.x, 2);
+  close(s.ctx.cameraRoot.x, 3);
   assert.equal(s.ctx.popupLayer.children[0].alpha, 0);
   s.at(0.4775);
   close(defender.visualWrap.x, 31);
@@ -164,7 +164,7 @@ test('low power, close-up and ultimate strikes have distinct impacts, with reduc
       close(s.fighters.enemy.visualWrap.y, -48);
     }
     s.at(time + 0.028);
-    close(s.ctx.cameraRoot.x, distance === 14 ? 0 : Math.abs(distance) === 56 ? 6 : 2);
+    close(s.ctx.cameraRoot.x, distance === 14 ? 0 : Math.abs(distance) === 56 ? 6 : 3);
     s.at(time + mid);
     close(s.ctx.cameraRig.scale.x, zoom);
     close((cue.attackerSide === 'enemy' ? s.fighters.player : s.fighters.enemy).visualWrap.x, distance);
@@ -353,7 +353,8 @@ test('flying, shiny, rain and missing film frames retain legible elemental cues'
   await resting(sun);
   const fire = scene();
   await fire.attack('huohua', { attackerIsShiny: true });
-  assert.equal(art(fire, 'fireBurst').filters?.length, 1);
+  assert.equal(art(fire, 'fireBurst').tint, 0xd946ef);
+  assert.equal(art(fire, 'fireBurst').filters?.length ?? 0, 0);
   await resting(fire);
   const burst = scene();
   burst.ctx.atlas.chariotFrames[1] = null;

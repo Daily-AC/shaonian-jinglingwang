@@ -35,10 +35,13 @@ const table = [
 
 function routes(options = {}) {
   const calls = [];
-  const engine = Object.fromEntries(table.map(([, method]) => [method, (userId, fields) => {
-    calls.push({ method, userId, fields });
-    return { ok: true, operation: method };
-  }]));
+  const engine = {
+    withSessionTokenHash: (_hash, fn) => fn(),
+    ...Object.fromEntries(table.map(([, method]) => [method, (userId, fields) => {
+      calls.push({ method, userId, fields });
+      return { ok: true, operation: method };
+    }])),
+  };
   const handle = createActionsRouteHandler({
     engine, requireAuthUser: () => ({ id: 17 }), ...options,
   });
@@ -168,7 +171,7 @@ test('error responses retain expected conflicts and explicit extra information o
       { error: 'SLOT_RETIRED', message: 'changed', selected: 2 }],
     [new Error('local persistence details'), 500, failed],
   ]) {
-    const { post } = routes({ engine: { shopBuyItem() { throw error; } } });
+    const { post } = routes({ engine: { withSessionTokenHash: (_hash, fn) => fn(), shopBuyItem() { throw error; } } });
     assert.deepEqual(await post(route, { ...base, ...stock }, status), payload);
   }
 });

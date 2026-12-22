@@ -36,7 +36,7 @@ test('sort and search use the public name, nickname, dex number, type and page b
   const p=preview(t,roster(4));p.draw(Storage);
   assert.equal(visible()[0],'c');
   assert.equal(all('[data-v2-storage-uid]').length,7);
-  expectRender(one('#root'), '6d6fc58fa3d44370129ac6c344b477a6aeb8dfc8a80913520fa40934f9a5f815', 'storage-highest');
+  expectRender(one('#root'), '91ffff39dff9cdb4f2708e63eda94007f8f74f17d43a14091154ed70898d223f', 'storage-highest');
   pick('storage-sort','grade_desc');assert.equal(visible()[0],'d');
   pick('storage-sort','shiny_first');assert.equal(visible()[0],'d');
   pick('storage-sort','level_desc');assert.equal(visible()[0],'c');
@@ -60,8 +60,13 @@ test('storage transfers use identity, preserve the lead and cannot replace a pro
   sameTeam(p.read(),['p0','p1','p2','b']);assert.ok(!uids(p.read().storage).includes('b'));
   press('deposit');sameTeam(p.read(),['p0','p1','p2']);assert.equal(p.read().storage[0].uid,'b');
   click(party(1));press('deposit');assert.equal(p.read().followUid,'p0');
+  // Swapping starter slot 0 is allowed so trainers can bench starter for PVP/training, updating followUid to new lead.
   drag(cell('a'),party(0));
-  assert.match(p.notices().at(-1),/伴生主宠/);
+  sameTeam(p.read(),['a','p2']);
+  assert.equal(p.read().followUid,'a');
+  drag(cell('p0'),party(0));
+  sameTeam(p.read(),['p0','p2']);
+  assert.equal(p.read().followUid,'p0');
   drag(cell('b'),party(1));sameTeam(p.read(),['p0','b']);
   drag(cell('a'),party(3));sameTeam(p.read(),['p0','b','a']);
   drag(party(1),party(2));drag(party(0),party(4));
@@ -80,8 +85,10 @@ test('storage transfers use identity, preserve the lead and cannot replace a pro
 
 test('release choices block a starter, full level or rare sprite, and Escape backs out of both confirmation levels',t=>{
   const p=preview(t,roster(6));p.draw(Storage);
-  click(cell('c'));assert.ok(by('storage-release-locked','true').disabled);
-  click(cell('d'));assert.ok(by('storage-release-locked','true').disabled);
+  // Lv.100 and shiny sprites require high-risk unlock confirmation; starter is permanently locked.
+  click(cell('c'));assert.ok(copy().includes('解锁放生'));
+  click(cell('d'));assert.ok(copy().includes('解锁放生'));
+  click(cell('f'));assert.ok(by('storage-release-locked','true').disabled);
   choose('批量放生');
   for(const [id,word] of [['c','满级'],['d','异色'],['f','主宠']]){
     click(cell(id));assert.ok(p.notices().at(-1).includes(word));
@@ -92,7 +99,7 @@ test('release choices block a starter, full level or rare sprite, and Escape bac
   assert.ok(copy().includes('待放生：0 只'));
   click(cell('a'));click(cell('b'));
   choose('确认批量放生');
-  expectRender(one('#root'), '1937ad21ad036dc5e8e43d0de9e683896d05f6495750e65c6de7aaa44459c5ee', 'release-two');
+  expectRender(one('#root'), '9fc5441dfdb40d1495a016ca4161198add52e1192b57a87f25bfe3c942b070d2', 'release-two');
   key('Escape');assert.equal(p.calls('close').length,0);assert.equal(p.writes.length,0);
   choose('确认批量放生');choose('再留一会');
   choose('确认批量放生');choose('确认放生');
@@ -126,11 +133,11 @@ test('delayed transfers cannot take a missing member or replace a newly protecte
   const shorter={...p.read(),party:p.read().party.slice(0,1)};
   assert.ok(swap(shorter)===shorter);assert.ok(swap(missing)===missing);
   const protectedTeam=structuredClone(p.read());protectedTeam.party[1].isStarter=true;
-  assert.ok(swap(protectedTeam)===protectedTeam);
   assert.equal(swap(p.read()).followUid,'p0');
   click(party(1));press('deposit');
   const deposit=p.callbacks.shift();
-  assert.ok(deposit(shorter)===shorter);assert.ok(deposit(protectedTeam)===protectedTeam);
+  assert.ok(deposit(shorter)===shorter);
+  assert.equal(deposit(protectedTeam).party.length, 2);
   const last={...p.read(),party:[p.read().party[1]]};
   assert.ok(deposit(last)===last);
   p.edit(s=>{s.party=[s.party[2],s.party[1],s.party[0]];s.followUid='p0';});
@@ -138,14 +145,14 @@ test('delayed transfers cannot take a missing member or replace a newly protecte
   assert.equal(p.callbacks.shift()(p.read()).followUid,'p0');
 });
 
-test('last-member and starter guards still refuse a move when the controller is activated directly',async t=>{
+test('last-member guard still refuses a move when the controller is activated directly',async t=>{
   const r=await import('react-test-renderer');
   const p=preview(t,s=>{roster(1)(s);s.storage=[];});
   const show=save=>createElement(Storage,{save,...p.props,onUpdateSave:()=>assert.fail('unexpected write')});
   let root;act(()=>{root=r.create(show(p.read()));});
   const deposit=()=>root.root.findAllByType(ActionPlateButton).find(el=>el.props.dataAttrs?.['data-v2-storage-deposit']);
   act(()=>deposit().props.onClick());
-  assert.match(p.notices().at(-1),/主宠/);
+  assert.match(p.notices().at(-1),/至少/);
   const last=structuredClone(p.read());last.party[0].isStarter=false;
   act(()=>root.update(show(last)));
   act(()=>deposit().props.onClick());
@@ -232,7 +239,7 @@ test('a protected action has no effect even when a direct controller activates i
   const r=await import('react-test-renderer');
   const p=preview(t,roster(2));
   const save=p.read();
-  save.storage=[save.storage[2]];
+  save.storage=[save.storage[5]];
   let root;act(()=>{root=r.create(createElement(Storage,{save,...p.props}));});
   const button=root.root.findAllByType(ActionPlateButton).find(el=>el.props.dataAttrs?.['data-v2-storage-release-locked']);
   assert.ok(button.props.disabled);
