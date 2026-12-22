@@ -108,6 +108,34 @@ interface ActiveSlotRuntime {
   maxHpOverride?: number;
   visual: FighterVisualRef;
   breathTl: gsap.core.Timeline | null;
+  lifetime: AbortController;
+}
+
+function createLinkedAbort(signals: ReadonlyArray<AbortSignal | undefined>): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const active = signals.filter((s): s is AbortSignal => Boolean(s));
+  if (active.some((s) => s.aborted)) {
+    controller.abort();
+    return { signal: controller.signal, cleanup: () => {} };
+  }
+  const onAbort = () => {
+    cleanup();
+    if (!controller.signal.aborted) {
+      controller.abort();
+    }
+  };
+  const cleanup = () => {
+    for (const s of active) {
+      s.removeEventListener('abort', onAbort);
+    }
+  };
+  for (const s of active) {
+    s.addEventListener('abort', onAbort, { once: true });
+  }
+  return { signal: controller.signal, cleanup };
 }
 
 function resolveBattleAsset(
@@ -200,13 +228,17 @@ export async function mountBattleStage(
     const baseScale = timeline.timeScale();
     return timeline.timeScale(baseScale * props.getPlaybackSpeed() * juice.getSimTimeScale());
   };
-  // Tie transient stage timelines (switch-in, faint) to `lifetime.signal` so
-  // `destroy()` stops GSAP before Pixi nulls `container._position` (prevents `get x` null crash).
+  // Tie transient stage timelines (switch-in, faint) to `lifetime.signal` and any
+  // slot-scoped signals so `destroy()` or `disposeSlot()` stops GSAP before Pixi
+  // nulls `container._position` (prevents `get x` / `position.set` null crashes).
   const runAbortableTimeline = (
     build: (tl: gsap.core.Timeline) => void,
     onCleanup?: () => void,
+    extraSignals: ReadonlyArray<AbortSignal | undefined> = [],
   ): Promise<void> => {
-    if (destroyed || lifetime.signal.aborted) {
+    const linked = createLinkedAbort([lifetime.signal, ...extraSignals]);
+    if (destroyed || linked.signal.aborted) {
+      linked.cleanup();
       onCleanup?.();
       return Promise.resolve();
     }
@@ -215,14 +247,21 @@ export async function mountBattleStage(
       const finish = (cancelled: boolean) => {
         if (settled) return;
         settled = true;
-        lifetime.signal.removeEventListener('abort', onAbort);
-        if (cancelled) tl.kill();
-        onCleanup?.();
-        resolve();
+        linked.signal.removeEventListener('abort', onAbort);
+        linked.cleanup();
+        if (cancelled) {
+          activeActionTimelines.delete(tl);
+          tl.kill();
+        }
+        try {
+          onCleanup?.();
+        } finally {
+          resolve();
+        }
       };
       const onAbort = () => finish(true);
       const tl = actionTimeline({ onComplete: () => finish(false) });
-      lifetime.signal.addEventListener('abort', onAbort, { once: true });
+      linked.signal.addEventListener('abort', onAbort, { once: true });
       build(tl);
     });
   };
@@ -357,7 +396,11 @@ export async function mountBattleStage(
   }
   const weatherMotes: WeatherMote[] = [];
   const spawnWeatherParticles = () => {
-    weatherLayer.removeChildren();
+    if (destroyed || weatherLayer.destroyed) return;
+    const oldMotes = weatherLayer.removeChildren();
+    for (const mote of oldMotes) {
+      if (!mote.destroyed) mote.destroy();
+    }
     weatherMotes.length = 0;
     if (props.weather === 'clear') return;
     const baseCount = props.weather === 'rain' ? 38 : props.weather === 'snow' ? 32 : 20;
@@ -461,6 +504,8 @@ export async function mountBattleStage(
 
   const rebuildBreathTimeline = (slot: ActiveSlotRuntime) => {
     slot.breathTl?.kill();
+    slot.breathTl = null;
+    if (destroyed || slot.visual.root.destroyed || slot.visual.sprite.destroyed) return;
     slot.visual.sprite.scale.set(slot.visual.baseScaleX, slot.visual.baseScaleY);
     const breathTl = createV2Timeline({ repeat: -1, yoyo: true });
     breathTl.to(slot.visual.sprite.scale, {
@@ -476,7 +521,7 @@ export async function mountBattleStage(
   };
 
   const applySlotTextureInPlace = (slot: ActiveSlotRuntime, tex: Texture, assetPath: string) => {
-    if (slot.visual.sprite.destroyed) return;
+    if (destroyed || slot.visual.root.destroyed || slot.visual.sprite.destroyed || tex.destroyed) return;
     const placement = resolveSpritePlacement(
       assetPath,
       slot.visual.baseX,
@@ -499,18 +544,39 @@ export async function mountBattleStage(
     slot.assetPath = assetPath;
   };
 
-  const swapFighterToHurt = (side: 'player' | 'enemy', hurtTex: Texture | null, hurtPath: string | null) => {
+  const swapFighterToHurt = (
+    side: 'player' | 'enemy',
+    hurtTex: Texture | null,
+    hurtPath: string | null,
+    expectedSlot?: ActiveSlotRuntime | null,
+  ) => {
     const slot = side === 'player' ? playerSlot : enemySlot;
-    if (!slot || !hurtTex || !hurtPath || slot.visual.sprite.destroyed) return;
+    if (
+      destroyed ||
+      !slot ||
+      (expectedSlot && slot !== expectedSlot) ||
+      !hurtTex ||
+      hurtTex.destroyed ||
+      !hurtPath ||
+      slot.visual.root.destroyed ||
+      slot.visual.sprite.destroyed
+    ) {
+      return;
+    }
     transientHurtSides.add(side);
     slot.breathTl?.pause();
     applySlotTextureInPlace(slot, hurtTex, hurtPath);
   };
 
-  const releaseTransientHurt = async (side: 'player' | 'enemy') => {
+  const releaseTransientHurt = async (
+    side: 'player' | 'enemy',
+    expectedSlot?: ActiveSlotRuntime | null,
+  ) => {
+    const currentSlot = side === 'player' ? playerSlot : enemySlot;
+    if (expectedSlot && currentSlot !== expectedSlot) return;
     transientHurtSides.delete(side);
-    const slot = side === 'player' ? playerSlot : enemySlot;
-    if (!slot || destroyed) return;
+    const slot = currentSlot;
+    if (!slot || destroyed || slot.visual.root.destroyed || slot.visual.sprite.destroyed) return;
     const expectedPath = resolveBattleAsset(
       slot.latestInst,
       side === 'player' ? props.playerCostumeBonus : undefined,
@@ -519,29 +585,48 @@ export async function mountBattleStage(
     if (slot.assetPath !== expectedPath) {
       const sync = latestSync.get(side);
       const art = await loadFighterArt(slot.latestInst, expectedPath);
-      if (!destroyed && art && latestSync.get(side) === sync && (side === 'player' ? playerSlot : enemySlot) === slot) {
+      if (
+        !destroyed &&
+        art &&
+        latestSync.get(side) === sync &&
+        (side === 'player' ? playerSlot : enemySlot) === slot &&
+        !slot.visual.root.destroyed
+      ) {
         applySlotTextureInPlace(slot, art.texture, art.assetPath);
       }
     }
-    if (!destroyed && (side === 'player' ? playerSlot : enemySlot) === slot) {
+    if (!destroyed && (side === 'player' ? playerSlot : enemySlot) === slot && !slot.visual.root.destroyed) {
       rebuildBreathTimeline(slot);
     }
   };
 
   const disposeSlot = (slot: ActiveSlotRuntime | null) => {
     if (!slot) return;
+    // Synchronously cancel any active attack/capture/faint/switch-in timelines referencing
+    // this slot BEFORE destroying its Pixi display subtree (which nulls `_position`/`effects`).
+    if (!slot.lifetime.signal.aborted) {
+      slot.lifetime.abort();
+    }
     slot.breathTl?.kill();
-    gsap.killTweensOf([
-      slot.visual.root,
-      slot.visual.visualWrap,
-      slot.visual.visualWrap.scale,
-      slot.visual.sprite,
-      slot.visual.sprite.scale,
-      slot.visual.shadow,
-      slot.visual.shadow.scale,
-    ]);
-    slot.visual.root.removeFromParent();
-    slot.visual.root.destroy({ children: true });
+    slot.breathTl = null;
+    const { root, visualWrap, sprite, shadow } = slot.visual;
+    gsap.killTweensOf(
+      [
+        root,
+        visualWrap,
+        !visualWrap.destroyed ? visualWrap.scale : null,
+        sprite,
+        !sprite.destroyed ? sprite.scale : null,
+        shadow,
+        !shadow.destroyed ? shadow.scale : null,
+      ].filter(Boolean),
+    );
+    if (!root.destroyed) {
+      if (root.parent && !root.parent.destroyed) {
+        root.removeFromParent();
+      }
+      root.destroy({ children: true });
+    }
   };
 
   const mountOrUpdateFighter = async (
@@ -576,7 +661,7 @@ export async function mountBattleStage(
     }
 
     const art = await loadFighterArt(inst, preferred);
-    if (destroyed || latestSync.get(side) !== sync) return;
+    if (destroyed || latestSync.get(side) !== sync || fighterLayer.destroyed || vfxLayer.destroyed) return;
     if (!art) {
       if (prev?.uid !== inst.uid) props.onError('精灵图片加载失败，请重试。');
       return;
@@ -653,6 +738,7 @@ export async function mountBattleStage(
       maxHpOverride: effectiveMaxHpOverride,
       visual,
       breathTl: null,
+      lifetime: new AbortController(),
     };
     rebuildBreathTimeline(runtime);
 
@@ -686,10 +772,14 @@ export async function mountBattleStage(
         },
         () => {
           if (!burst.destroyed) {
-            burst.removeFromParent();
+            gsap.killTweensOf([burst, burst.scale]);
+            if (burst.parent && !burst.parent.destroyed) {
+              burst.removeFromParent();
+            }
             burst.destroy();
           }
         },
+        [runtime.lifetime.signal],
       );
     }
   };
@@ -708,10 +798,11 @@ export async function mountBattleStage(
   props.onProgress?.(96, '战斗准备就绪…');
   let turnBannerTl: gsap.core.Timeline | null = null;
   const clearBannerLayer = () => {
+    if (bannerLayer.destroyed) return;
     const oldChildren = bannerLayer.removeChildren();
     for (const child of oldChildren) {
-      gsap.killTweensOf([child, child.scale]);
       if (!child.destroyed) {
+        gsap.killTweensOf([child, child.scale]);
         child.destroy({ children: true, texture: true, textureSource: true });
       }
     }
@@ -753,7 +844,7 @@ export async function mountBattleStage(
   };
 
   const onTick = (ticker: { deltaMS: number }) => {
-    if (destroyed) return;
+    if (destroyed || cameraRoot.destroyed) return;
 
     // 1. Update Juice kernel in decoupled real-time / sim-time domains
     juice.setAccessibility({
@@ -782,6 +873,7 @@ export async function mountBattleStage(
     if (pooledSprites.length > 0) {
       for (let i = 0; i < pooledSprites.length; i += 1) {
         const sp = pooledSprites[i]!;
+        if (sp.destroyed) continue;
         if (pool.active[i] === 0) {
           if (sp.visible) sp.visible = false;
           continue;
@@ -802,22 +894,27 @@ export async function mountBattleStage(
     }
 
     // 5. WCAG 2.3.1-guarded flash overlay
-    if (frame.flashAlpha > 0.004) {
-      flashOverlay.visible = true;
-      flashOverlay.tint = frame.flashColor;
-      flashOverlay.alpha = frame.flashMode === 'vignette' ? Math.min(0.12, frame.flashAlpha) : frame.flashAlpha;
-    } else if (flashOverlay.visible) {
-      flashOverlay.visible = false;
-      flashOverlay.alpha = 0;
+    if (!flashOverlay.destroyed) {
+      if (frame.flashAlpha > 0.004) {
+        flashOverlay.visible = true;
+        flashOverlay.tint = frame.flashColor;
+        flashOverlay.alpha = frame.flashMode === 'vignette' ? Math.min(0.12, frame.flashAlpha) : frame.flashAlpha;
+      } else if (flashOverlay.visible) {
+        flashOverlay.visible = false;
+        flashOverlay.alpha = 0;
+      }
     }
 
     // 6. Weather motes (respects simTimeScale during hitstop!)
     const active = !qualityState.reducedMotionActive && qualityState.tier !== 'low';
-    weatherLayer.visible = active && weatherMotes.length > 0;
+    if (!weatherLayer.destroyed) {
+      weatherLayer.visible = active && weatherMotes.length > 0;
+    }
     if (!active) return;
 
     const dt = Math.min(0.05, frame.simDtMs / 1000);
     for (const m of weatherMotes) {
+      if (m.g.destroyed) continue;
       m.g.x += m.vx * dt;
       m.g.y += m.vy * dt;
       if (m.g.x < -20) m.g.x = STAGE_W + 16;
@@ -950,16 +1047,27 @@ export async function mountBattleStage(
     async playFaint(side) {
       if (destroyed) return;
       const slot = side === 'player' ? playerSlot : enemySlot;
-      if (!slot) return;
+      if (
+        !slot ||
+        slot.visual.root.destroyed ||
+        slot.visual.visualWrap.destroyed ||
+        slot.visual.shadow.destroyed
+      ) {
+        return;
+      }
       slot.breathTl?.pause();
       if (qualityState.reducedMotionActive) {
         slot.visual.visualWrap.alpha = 0;
         return;
       }
-      await runAbortableTimeline((tl) => {
-        tl.to(slot.visual.visualWrap, { y: 44, alpha: 0, duration: 0.34, ease: 'power2.in' }, 0);
-        tl.to(slot.visual.shadow, { alpha: 0, duration: 0.28 }, 0.04);
-      });
+      await runAbortableTimeline(
+        (tl) => {
+          tl.to(slot.visual.visualWrap, { y: 44, alpha: 0, duration: 0.34, ease: 'power2.in' }, 0);
+          tl.to(slot.visual.shadow, { alpha: 0, duration: 0.28 }, 0.04);
+        },
+        undefined,
+        [slot.lifetime.signal],
+      );
     },
     playTurnBanner,
     async playAttack(cue, onImpactApplyHp) {
@@ -967,8 +1075,25 @@ export async function mountBattleStage(
         onImpactApplyHp();
         return;
       }
-      playerSlot?.breathTl?.pause();
-      enemySlot?.breathTl?.pause();
+      const startPlayerSlot = playerSlot;
+      const startEnemySlot = enemySlot;
+      const attackerSlot = cue.attackerSide === 'player' ? startPlayerSlot : startEnemySlot;
+      const defenderSlot = cue.defenderSide === 'player' ? startPlayerSlot : startEnemySlot;
+      if (
+        !attackerSlot ||
+        !defenderSlot ||
+        attackerSlot.visual.root.destroyed ||
+        defenderSlot.visual.root.destroyed
+      ) {
+        onImpactApplyHp();
+        return;
+      }
+      const slotLink = createLinkedAbort([
+        attackerSlot.lifetime.signal,
+        defenderSlot.lifetime.signal,
+      ]);
+      startPlayerSlot?.breathTl?.pause();
+      startEnemySlot?.breathTl?.pause();
       try {
         await playBattleAttackChoreography(
           {
@@ -981,14 +1106,16 @@ export async function mountBattleStage(
             popupLayer,
             atlas: vfxAtlas,
             signal: lifetime.signal,
+            slotSignal: slotLink.signal,
             quality: qualityState,
             shake: props.getScreenShake() && !qualityState.reducedMotionActive,
             juice,
             actionTimeline,
             gentle: Boolean(cue.gentle),
-            getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
+            getFighter: (s) => (s === 'player' ? startPlayerSlot?.visual ?? null : startEnemySlot?.visual ?? null),
             loadHurtTexture: (path) => (path ? loadV2Texture(path) : Promise.resolve(null)),
-            swapFighterToHurt,
+            swapFighterToHurt: (side, hurtTex, hurtPath) =>
+              swapFighterToHurt(side, hurtTex, hurtPath, side === 'player' ? startPlayerSlot : startEnemySlot),
             onImpactApplyHp,
             onImpactHudShake: props.getScreenShake() && !cue.gentle && !qualityState.reducedMotionActive
               ? props.onImpactHudShake : undefined,
@@ -996,16 +1123,24 @@ export async function mountBattleStage(
           cue,
         );
       } finally {
+        slotLink.cleanup();
         await Promise.all([
-          releaseTransientHurt('player'),
-          releaseTransientHurt('enemy'),
+          releaseTransientHurt('player', startPlayerSlot),
+          releaseTransientHurt('enemy', startEnemySlot),
         ]);
       }
     },
     async playCapture(cue, onTimelineReady) {
       if (destroyed) return;
-      playerSlot?.breathTl?.pause();
-      enemySlot?.breathTl?.pause();
+      const startPlayerSlot = playerSlot;
+      const startEnemySlot = enemySlot;
+      if (!startEnemySlot || startEnemySlot.visual.root.destroyed) return;
+      const slotLink = createLinkedAbort([
+        startEnemySlot.lifetime.signal,
+        startPlayerSlot?.lifetime.signal,
+      ]);
+      startPlayerSlot?.breathTl?.pause();
+      startEnemySlot.breathTl?.pause();
       try {
         await playBattleCaptureChoreography(
           {
@@ -1018,28 +1153,34 @@ export async function mountBattleStage(
             vfxAtlas,
             captureAtlas,
             signal: lifetime.signal,
+            slotSignal: slotLink.signal,
             quality: qualityState,
             shake: props.getScreenShake() && !qualityState.reducedMotionActive,
             juice,
             actionTimeline,
-            getDefender: () => enemySlot?.visual ?? null,
-            getPartner: () => playerSlot && playerSlot.visual,
+            getDefender: () => startEnemySlot.visual,
+            getPartner: () =>
+              startPlayerSlot && !startPlayerSlot.visual.root.destroyed ? startPlayerSlot.visual : null,
             loadBallTexture: (p) => loadV2Texture(p),
             onTimelineReady,
           },
           cue,
         );
       } finally {
+        slotLink.cleanup();
         if (!destroyed && !qualityState.reducedMotionActive) {
-          playerSlot?.breathTl?.resume();
-          if (!cue.caught) {
-            enemySlot?.breathTl?.resume();
+          if (playerSlot && !playerSlot.visual.root.destroyed) {
+            playerSlot.breathTl?.resume();
+          }
+          if (!cue.caught && enemySlot && !enemySlot.visual.root.destroyed) {
+            enemySlot.breathTl?.resume();
           }
         }
       }
     },
     applyQuality(q) {
       qualityState = q;
+      if (destroyed) return;
       if (app) app.ticker.maxFPS = q.targetFps;
       spawnWeatherParticles();
       if (q.reducedMotionActive) {
@@ -1061,20 +1202,25 @@ export async function mountBattleStage(
       if (destroyed) return;
       destroyed = true;
       lifetime.abort();
-      juice.reset();
+      for (const tl of Array.from(activeActionTimelines)) {
+        tl.kill();
+      }
       activeActionTimelines.clear();
+      juice.reset();
       transientHurtSides.clear();
       turnBannerTl?.kill();
       clearBannerLayer();
-      gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);
+      if (!cameraRig.destroyed) {
+        gsap.killTweensOf([cameraRig, cameraRig.scale]);
+      }
+      if (!cameraRoot.destroyed) {
+        gsap.killTweensOf(cameraRoot);
+      }
       const killTreeTweens = (node: Container) => {
+        if (node.destroyed) return;
         gsap.killTweensOf([node, node.scale]);
         for (const child of node.children) {
-          if (child instanceof Container) {
-            killTreeTweens(child);
-          } else {
-            gsap.killTweensOf([child, (child as { scale?: unknown }).scale]);
-          }
+          killTreeTweens(child);
         }
       };
       for (const layer of [
