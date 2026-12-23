@@ -1922,6 +1922,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       db.deliverMilestoneMail(activeUser.id, activeUser.quwanId, 'welcome_yuanshen');
+      townMirrors.notifyUserSaveChanged(activeUser.id);
 
       sendJson(
         res,
@@ -2072,6 +2073,9 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
             }
             return;
           }
+          if (!result.deduped) {
+            townMirrors.notifyUserSaveChanged(activeUser.id);
+          }
           sendJson(res, 200, result, {
             'X-Save-Version': String(result.version),
             'X-Save-Updated-At': result.updatedAt,
@@ -2130,6 +2134,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           return;
         }
 
+        townMirrors.notifyUserSaveChanged(activeUser.id);
         sendJson(res, 200, result, {
           'X-Save-Version': String(result.version),
           'X-Save-Updated-At': result.updatedAt,
@@ -2175,6 +2180,9 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           }
           return;
         }
+        if (!result.deduped) {
+          townMirrors.notifyUserSaveChanged(activeUser.id);
+        }
         sendJson(res, 200, result, {
           'X-Save-Version': String(result.version),
           'X-Save-Updated-At': result.updatedAt,
@@ -2207,6 +2215,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           sendJson(res, 412, { error: 'SLOT_CHANGED', message: '角色有变化，未删除。请刷新后重试。' });
           return;
         }
+        townMirrors.notifyUserSaveChanged(user.id);
         sendJson(res, 200, { ok: true });
         return;
       }
