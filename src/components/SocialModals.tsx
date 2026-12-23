@@ -15,7 +15,7 @@ import type {
   TrainerPublicCard,
   VisitFarmPlotPreview,
 } from '../../shared/protocol.ts';
-import { validateQuwanId } from '../../shared/protocol.ts';
+import { POKEDEX_LEADERBOARD_TIEBREAK_COPY, validateQuwanId } from '../../shared/protocol.ts';
 import { formatLastActiveAgoZh } from '../features/pvp/pvpCopy.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
 import type { MapId, SaveSlot } from '../data/types.ts';
@@ -1300,7 +1300,7 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
 
   return (
     <V2ModalFrame modalId="leaderboard" heading="全服排行榜" width={950} height={574} onClose={onClose}>
-      <div className="isle-stack">
+      <div className="isle-stack isle-lb">
         <div className="isle-row">
           <V2TabsBar
             label="排行榜分类"
@@ -1320,6 +1320,11 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
             刷新
           </V2GameButton>
         </div>
+        {kind === 'pokedex' && (
+          <p className="isle-lb-rule" data-testid="leaderboard-tiebreak-note">
+            {POKEDEX_LEADERBOARD_TIEBREAK_COPY}
+          </p>
+        )}
         {loading || error || !data?.entries.length ? (
           <V2EmptyState
             icon="./assets/v2/overworld/mini_rank.png"
