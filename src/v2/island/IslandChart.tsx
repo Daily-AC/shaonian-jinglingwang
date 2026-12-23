@@ -6,6 +6,7 @@ import { MAPS, PLAYABLE_GYMS } from '../../data/world.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import type { MapId } from '../../data/types.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { getNpcAssetPath } from '../../utils/npcAssetPath.ts';
 import { dreamAt } from '../../engine/islandTour.ts';
 import { audio } from '../../engine/audio.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
@@ -113,7 +114,7 @@ function Destination(
       {gym
         ? (
           <div className='tour-guide'>
-            <img src={assetUrl('./assets/npcs/' + gym.npcKey + '.png')} alt={gym.leaderName} />
+            <img src={assetUrl(getNpcAssetPath(gym.npcKey))} alt={gym.leaderName} />
             <div>
               第 {gym.order} 馆 · {gym.leaderName}
               <small>{gym.badgeName} · {badges.includes(gym.badgeId) ? '已获得' : '待挑战'}</small>

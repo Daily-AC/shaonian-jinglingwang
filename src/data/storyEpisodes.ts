@@ -1363,6 +1363,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "翎",
         "text": "慢着，先别鼓掌……嗯？又来一个想找我签名的挑战者？完全没必要。",
         "speakerTitle": "天雷道馆馆主 · 雷兽主唱",
+        "npcKey": "gym_ling",
         "mood": "normal"
       },
       {
@@ -1376,12 +1377,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "翎",
         "text": "哦？眼神挺带电嘛！听好了——我是将会成为摇滚之王的男人！",
         "speakerTitle": "天雷道馆馆主 · 雷兽主唱",
+        "npcKey": "gym_ling",
         "mood": "excited"
       },
       {
         "speaker": "翎",
         "text": "少说废话，完全没必要客气！闪电猎犬，把音量推到最大，用雷鸣震撼全场吧！",
         "speakerTitle": "天雷道馆馆主 · 雷兽主唱",
+        "npcKey": "gym_ling",
         "mood": "excited"
       }
     ],
@@ -1390,6 +1393,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "天雷道馆考核战",
       "opponentName": "翎",
+      "npcKey": "gym_ling",
       "mapId": "chunlei",
       "team": [
         {
@@ -1413,12 +1417,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "翎",
         "text": "……呼，这一场对决的节奏简直像最燃的安可曲！看来刚才说的话得收回一半。",
         "speakerTitle": "天雷道馆馆主 · 雷兽主唱",
+        "npcKey": "gym_ling",
         "mood": "happy"
       },
       {
         "speaker": "翎",
         "text": "接着！「天雷勋章」归你了。带着这股电光火石的劲头继续向前冲吧，摇滚可不会停在原地！",
         "speakerTitle": "天雷道馆馆主 · 雷兽主唱",
+        "npcKey": "gym_ling",
         "mood": "happy"
       }
     ],
@@ -1585,6 +1591,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "珊瑚",
         "text": "哈哈哈！哪个小家伙敢踏上老夫的甲板？白金港的海浪可从不照顾胆小鬼！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "excited"
       },
       {
@@ -1598,12 +1605,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "珊瑚",
         "text": "莫老师和那帮小年轻都夸过的苗子？哼，光听传闻老夫可不认账——你有本事就打赢我试试啊！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "excited"
       },
       {
         "speaker": "珊瑚",
         "text": "扬帆起锚！让水炮和浪花把这场第 1 章的压轴之战推向高潮吧！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "serious"
       }
     ],
@@ -1612,6 +1621,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "海浪道馆考核战",
       "opponentName": "珊瑚船长",
+      "npcKey": "gym_shanhu",
       "mapId": "route15",
       "team": [
         {
@@ -1635,12 +1645,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "珊瑚",
         "text": "痛快！真痛快！老夫好久没见过像你这样迎着巨浪还敢正面突进的少年了！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "happy"
       },
       {
         "speaker": "珊瑚",
         "text": "这枚「海浪勋章」你当之无愧！顺便回对战中心看看我的徒弟阿伦，他最近在守着那座神奇的梦幻之塔呢！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "happy"
       }
     ],
@@ -1801,6 +1813,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "橙子",
         "text": "橙子、橙子、橙子、橙子，开飞机的橙子！——哇，请把你手里的精灵球先稍微收一下下，我最讨厌圆滚滚的东西了！",
         "speakerTitle": "飓风道馆馆主 · 天才少女",
+        "npcKey": "gym_chengzi",
         "mood": "excited"
       },
       {
@@ -1814,12 +1827,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "橙子",
         "text": "J 博士那老顽童又把怀表当鸡蛋煮了吧？不过谈到飞行系精灵与气流计算，我可一点都不输给他！",
         "speakerTitle": "飓风道馆馆主 · 天才少女",
+        "npcKey": "gym_chengzi",
         "mood": "happy"
       },
       {
         "speaker": "橙子",
         "text": "跑道清空，风速完美！接下飓风道馆的疾风考验吧！",
         "speakerTitle": "飓风道馆馆主 · 天才少女",
+        "npcKey": "gym_chengzi",
         "mood": "excited"
       }
     ],
@@ -1828,6 +1843,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "飓风道馆考核战",
       "opponentName": "橙子",
+      "npcKey": "gym_chengzi",
       "mapId": "chunlei",
       "team": [
         {
@@ -1851,12 +1867,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "橙子",
         "text": "呜哇——气流预测竟然全部被你躲开了！你和伙伴的默契比最精密的仪表还要神奇！",
         "speakerTitle": "飓风道馆馆主 · 天才少女",
+        "npcKey": "gym_chengzi",
         "mood": "shock"
       },
       {
         "speaker": "橙子",
         "text": "这枚「飓风勋章」送给你（还好它是菱形羽毛样式，不是圆的！）。下次记得帮我给 J 博士带个好呀！",
         "speakerTitle": "飓风道馆馆主 · 天才少女",
+        "npcKey": "gym_chengzi",
         "mood": "happy"
       }
     ],
@@ -2015,12 +2033,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "小震",
         "text": "请先在门口踏垫蹭干净雪水再进场……嗯，很好，鞋底非常整洁！",
         "speakerTitle": "斗士道馆馆主 · 神拳小子",
+        "npcKey": "gym_xiaozhen",
         "mood": "normal"
       },
       {
         "speaker": "小震",
         "text": "作为一个学武之人，我必须时刻监督自己！每天挥拳一千次、清扫道馆三遍，绝不吃一口辣椒！",
         "speakerTitle": "斗士道馆馆主 · 神拳小子",
+        "npcKey": "gym_xiaozhen",
         "mood": "serious"
       },
       {
@@ -2034,6 +2054,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "小震",
         "text": "礼数周全，斗志饱满！那就堂堂正正接下我的一拳吧！",
         "speakerTitle": "斗士道馆馆主 · 神拳小子",
+        "npcKey": "gym_xiaozhen",
         "mood": "excited"
       }
     ],
@@ -2042,6 +2063,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "斗士道馆考核战",
       "opponentName": "小震",
+      "npcKey": "gym_xiaozhen",
       "mapId": "eco_ice",
       "team": [
         {
@@ -2065,12 +2087,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "小震",
         "text": "呼……好扎实的攻防！是我修行还不够火候，今晚要再加练五百次出拳！",
         "speakerTitle": "斗士道馆馆主 · 神拳小子",
+        "npcKey": "gym_xiaozhen",
         "mood": "serious"
       },
       {
         "speaker": "小震",
         "text": "擦得锃亮的「斗士勋章」交给你了！听说附近的冰雪洞穴常有敏捷的冰系精灵「可乐」出没，去看看吧！",
         "speakerTitle": "斗士道馆馆主 · 神拳小子",
+        "npcKey": "gym_xiaozhen",
         "mood": "happy"
       }
     ],
@@ -2262,6 +2286,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "冷静下来，老伙计！这里没有坏人！……呼，还好你躲得快，刚才道馆外有奇怪的气息让它紧张起来了。",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "shock"
       },
       {
@@ -2275,12 +2300,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "谢谢吉格斯叔叔……其实小时候我特别粗心，差点把除虫喷雾当成护发露弄伤它。从那以后我发誓，一定要用全部真心守护它！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "normal"
       },
       {
         "speaker": "阿彻",
         "text": "我和螳螂的亲密度是长期积累起来的！来吧，用一场全力以赴的对战帮它把多余的紧张感释放出来！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "excited"
       }
     ],
@@ -2289,6 +2316,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "虫群道馆考核战",
       "opponentName": "阿彻",
+      "npcKey": "gym_ache",
       "mapId": "eco_bamboo",
       "team": [
         {
@@ -2317,6 +2345,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "太好了，它终于安心啦！这枚「虫群勋章」送给你。对了，训练师协会刚发来急信，说有一份大惊喜要送给你呢！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "happy"
       }
     ],
@@ -2489,18 +2518,21 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "麦克",
         "text": "远道而来的小训练师，外头风雪很大吧？快进道馆暖和一下。",
         "speakerTitle": "冰雪道馆馆主",
+        "npcKey": "gym_maike",
         "mood": "normal"
       },
       {
         "speaker": "麦克",
         "text": "不过一旦踏上冰面擂台，可就要直面刺骨寒风了。最近东边风声不太平，听说有神秘组织在四处挑战道馆……",
         "speakerTitle": "冰雪道馆馆主",
+        "npcKey": "gym_maike",
         "mood": "serious"
       },
       {
         "speaker": "麦克",
         "text": "无论将来发生什么，我和雪卫士都会守好这里。来吧，用你们炽热的羁绊融化这片冰雪！",
         "speakerTitle": "冰雪道馆馆主",
+        "npcKey": "gym_maike",
         "mood": "excited"
       }
     ],
@@ -2509,6 +2541,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "冰雪道馆考核战",
       "opponentName": "麦克",
+      "npcKey": "gym_maike",
       "mapId": "eco_ice",
       "team": [
         {
@@ -2532,12 +2565,14 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "麦克",
         "text": "了不起！雪卫士的冰墙竟然被你正面击破了，真是温暖又耀眼的力量！",
         "speakerTitle": "冰雪道馆馆主",
+        "npcKey": "gym_maike",
         "mood": "happy"
       },
       {
         "speaker": "麦克",
         "text": "收下这枚「冰雪勋章」吧。刚才飞雪市北方的云层忽然泛起金光，好像有传说中的神兽飞过神兽山方向！",
         "speakerTitle": "冰雪道馆馆主",
+        "npcKey": "gym_maike",
         "mood": "normal"
       }
     ],
@@ -2735,24 +2770,28 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "木目子",
         "text": "站住！来者何人？……哦，是拿了十一枚勋章的挑战者呀。我是飓风一刀斩流的忍者木目子，毒雾道馆馆主！",
         "speakerTitle": "毒雾道馆馆主 · 女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "normal"
       },
       {
         "speaker": "木目子",
         "text": "别因为这里是毒雾道馆就害怕呀——我其实没有表面看上去那么恶毒，其实我很善良！",
         "speakerTitle": "毒雾道馆馆主 · 女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "happy"
       },
       {
         "speaker": "木目子",
         "text": "我 7 岁成为下忍，11 岁升任中忍，一直在等一个青梅竹马的身影……不过最近有群自称「极英团」的人正在城外徘徊。",
         "speakerTitle": "毒雾道馆馆主 · 女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "serious"
       },
       {
         "speaker": "木目子",
         "text": "在他们上门之前，先让我见识一下你的本事吧！准备接招！",
         "speakerTitle": "毒雾道馆馆主 · 女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "excited"
       }
     ],
@@ -2761,6 +2800,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "毒雾道馆考核战",
       "opponentName": "木目子",
+      "npcKey": "gym_mumuzi",
       "mapId": "chunlei",
       "team": [
         {
@@ -2784,6 +2824,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "木目子",
         "text": "输得心服口服！恭喜你拿齐第 12 枚勋章——这枚「毒雾勋章」请收好！",
         "speakerTitle": "毒雾道馆馆主 · 女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "happy"
       },
       {
@@ -2855,6 +2896,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "木目子",
         "text": "你就是「极英团」的凯大人？我们一直把精灵当成最重要的伙伴，才不是你想的那样！",
         "speakerTitle": "毒雾道馆馆主 · 女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "shock"
       },
       {
@@ -2951,6 +2993,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "木目子",
         "text": "对不起……超能系太克制毒系了，没能守住道馆……",
         "speakerTitle": "女忍者",
+        "npcKey": "gym_mumuzi",
         "mood": "serious"
       },
       {
@@ -3300,6 +3343,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "麦克",
         "text": "抱歉，我终究还是挡不住火系强攻……詹姆斯其实是阿凯的亲哥哥，听说当年还是莫老师的同桌挚友呢。",
         "speakerTitle": "前任冰雪馆主",
+        "npcKey": "gym_maike",
         "mood": "serious"
       },
       {
@@ -3516,6 +3560,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "珊瑚",
         "text": "哈哈哈！两个小辈一起上老夫也不怕！想动白金港，先问过我的海浪！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "excited"
       },
       {
@@ -3567,6 +3612,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "珊瑚",
         "text": "哼，跑得倒快！多亏你及时赶到，小子！沉阳市那边好像也有动静，快去看看阿彻吧！",
         "speakerTitle": "海浪道馆馆主 · 热血船长",
+        "npcKey": "gym_shanhu",
         "mood": "happy"
       }
     ],
@@ -3629,6 +3675,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "呼……呼……我明白，吉格斯叔叔！这是爸爸留下的虫群道馆，无论来的人是谁，我都一定要拼尽全力！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "serious"
       },
       {
@@ -3649,6 +3696,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "嗯！我和武士螳螂准备好了，回道馆迎接挑战吧！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "excited"
       }
     ],
@@ -3712,6 +3760,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "莫里克叔叔！就算你是爸爸的老朋友，我也不会把道馆拱手相让！上吧，武士螳螂！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "serious"
       },
       {
@@ -3760,6 +3809,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
         "speaker": "阿彻",
         "text": "总有一天，我会带着更强的武士螳螂堂堂正正赢回来，还要找到爸爸的下落！",
         "speakerTitle": "虫群道馆馆主",
+        "npcKey": "gym_ache",
         "mood": "serious"
       },
       {
@@ -3870,6 +3920,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "小震",
         "text": "无论对手是谁，学武之人都绝不退后半步！",
+        "npcKey": "gym_xiaozhen",
         "mood": "serious"
       },
       {
@@ -3939,6 +3990,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "橙子",
         "text": "哇呀！你怎么也跑到空志镇来啦？",
+        "npcKey": "gym_chengzi",
         "mood": "serious"
       },
       {
@@ -4105,6 +4157,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "珊瑚",
         "text": "哼，臭小子，这么久不见终于舍得回白金港了？",
+        "npcKey": "gym_shanhu",
         "mood": "serious"
       },
       {
@@ -4152,6 +4205,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "珊瑚",
         "text": "小杰！无论谁带走了小杰，老夫一定要把整个港口翻个底朝天！",
+        "npcKey": "gym_shanhu",
         "mood": "serious"
       },
       {
@@ -4198,6 +4252,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "珊瑚",
         "text": "别拦着我！海浪啊，替我找出小杰在哪里！",
+        "npcKey": "gym_shanhu",
         "mood": "serious"
       },
       {
@@ -4563,6 +4618,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "珊瑚",
         "text": "把老夫教你的本事全都使出来吧，骇克！",
+        "npcKey": "gym_shanhu",
         "mood": "serious"
       },
       {
@@ -4801,6 +4857,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "翎",
         "text": "终于肯现身了吗，古斯特？这场对决我等了很久！",
+        "npcKey": "gym_ling",
         "mood": "serious"
       },
       {
@@ -4869,6 +4926,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "翎",
         "text": "听见这声雷鸣了吗？这就是属于我们的最强摇滚！",
+        "npcKey": "gym_ling",
         "mood": "serious"
       },
       {
@@ -5204,6 +5262,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "翎",
         "text": "哼，跟我玩节奏变化？完全没必要担心，看我的吧！",
+        "npcKey": "gym_ling",
         "mood": "serious"
       },
       {
@@ -5250,6 +5309,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "橙子",
         "text": "飞得更高吧，伙伴！让整片天空记住我们的航线！",
+        "npcKey": "gym_chengzi",
         "mood": "serious"
       },
       {
@@ -5498,6 +5558,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       {
         "speaker": "欧若拉",
         "text": "山间的薄雾，最适合上演一场安静的捉迷藏了……",
+        "npcKey": "gym_ourola",
         "mood": "serious"
       },
       {
@@ -5564,6 +5625,7 @@ export const STORY_EPISODES: readonly StoryEpisode[] = [
       "kind": "gym",
       "label": "鬼怪勋章预览战",
       "opponentName": "欧若拉",
+      "npcKey": "gym_ourola",
       "mapId": "qijie",
       "team": [
         {

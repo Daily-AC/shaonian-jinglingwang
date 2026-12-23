@@ -379,7 +379,7 @@ export type MapId =
   | 'shenshou'
   | import('./exp1Assets.ts').IslandId;
 
-/** 严格限定的 14 张 NPC 立绘键名 */
+/** 严格限定的 NPC 与道馆馆主立绘键名 */
 export type NpcKey =
   | 'xiaowu'
   | 'mo'
@@ -395,7 +395,8 @@ export type NpcKey =
   | 'allen'
   | 'jenny'
   | 'rock'
-  | typeof import('./exp1Assets.ts').LEADERS[number];
+  | typeof import('./exp1Assets.ts').LEADERS[number]
+  | 'gym_ourola';
 
 /** 传送阵类型 */
 export type PortalKind = 'wild' | 'vs' | 'gym' | 'warp';
