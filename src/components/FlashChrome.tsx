@@ -1429,6 +1429,7 @@ export interface BagPickupToastProps {
   message?: string;
   className?: string;
   style?: React.CSSProperties;
+  onDismiss?: () => void;
 }
 
 export const BagPickupToast: React.FC<BagPickupToastProps> = ({
@@ -1440,17 +1441,26 @@ export const BagPickupToast: React.FC<BagPickupToastProps> = ({
   message,
   className = '',
   style,
+  onDismiss,
 }) => {
   const destLabel = destination === 'warehouse' ? '精灵仓库' : '背包';
   const destIcon: UiIconKey = destination === 'warehouse' ? 'party' : 'bag';
   const countPrefix = typeof count === 'number' && count > 1 ? `${count}个 ` : '';
+  const handleClick = onDismiss
+    ? (e: React.MouseEvent<HTMLDivElement>) => {
+        e.stopPropagation();
+        onDismiss();
+      }
+    : undefined;
 
   return (
     <div
-      className={`sn-pickup-toast ${className}`.trim()}
+      className={`sn-pickup-toast${onDismiss ? ' sn-pickup-toast--dismissible' : ''} ${className}`.trim()}
       style={style}
       role="status"
       aria-live="polite"
+      title={onDismiss ? '点击关闭' : undefined}
+      onClick={handleClick}
     >
       <span className="sn-pickup-toast__pair">
         <span className="sn-pickup-toast__slot">

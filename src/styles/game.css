@@ -2840,6 +2840,10 @@
   filter: drop-shadow(0 5px 14px rgba(16, 6, 2, 0.58));
   animation: bannerUnfurl 2.6s ease forwards;
 }
+.sn-unlock-banner--dismissible {
+  pointer-events: auto;
+  cursor: pointer;
+}
 .sn-unlock-banner::before {
   content: "";
   position: absolute;
@@ -2878,6 +2882,10 @@
   max-width: 440px;
   animation: lootSlideIn 220ms var(--ease-bounce);
   filter: drop-shadow(0 0 1px #1B0904) drop-shadow(0 6px 14px rgba(10, 3, 1, 0.65));
+}
+.sn-pickup-toast--dismissible {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .sn-pickup-toast::before {
   content: "";
