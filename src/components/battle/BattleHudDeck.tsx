@@ -1,5 +1,5 @@
 import React from 'react';
-import { getSkill } from '../../data/skills.ts';
+import { getSkill, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../../data/skills.ts';
 import { getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { getTypeEffectiveness, STATUS_META, TYPE_META, WEATHER_META } from '../../data/typeChart.ts';
 import type {
@@ -14,7 +14,7 @@ import type {
 } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { getDecodedImage, rememberDecodedImage } from '../../engine/assetCache.ts';
-import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, isSpriteShiny, MAX_LEVEL } from '../../engine/core.ts';
+import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, getSkillRemainingPp, isSpriteShiny, MAX_LEVEL } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useSkillLongPressTooltip } from '../../utils/useSkillLongPressTooltip.ts';
 import { GhibliEmptySlot, ItemSpriteIcon, UI_ICONS, UiIcon } from '../FlashChrome.tsx';
@@ -625,7 +625,8 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
         {dockMode === 'skills' && phase === 'input' && (
           <div className="battle-hd-skill-grid">
             {[0, 1, 2, 3].map((slot) => {
-              const sid = activePlayer.skillIds[slot];
+              const rawSid = activePlayer.skillIds[slot];
+              const sid = rawSid ?? (allPpsZero && activePlayer.skillIds.length === 0 && slot === 0 ? STRUGGLE_SKILL_ID : undefined);
               if (!sid) {
                 return (
                   <GhibliEmptySlot
@@ -637,12 +638,13 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                   />
                 );
               }
-              const sk: SkillDef = getSkill(sid);
+              const origSk: SkillDef = getSkill(sid);
+              const sk: SkillDef = allPpsZero ? STRUGGLE_SKILL : origSk;
               const meta = TYPE_META[sk.type];
-              const pp = activePlayer.skillPps[sid] ?? sk.pp;
+              const pp = sid === STRUGGLE_SKILL_ID ? 0 : getSkillRemainingPp(activePlayer, sid);
               const disabled = pp <= 0 && !allPpsZero;
               const isDamagingCard = sk.category === '物理' || sk.category === '特殊';
-              const eff = isDamagingCard ? getTypeEffectiveness(sk.type, eSpecies.types) : null;
+              const eff = !allPpsZero && isDamagingCard ? getTypeEffectiveness(sk.type, eSpecies.types) : null;
               const catCls =
                 sk.category === '物理'
                   ? 'battle-hd-skill-cat--phys'
@@ -650,6 +652,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     ? 'battle-hd-skill-cat--spec'
                     : 'battle-hd-skill-cat--stat';
               const powerText = sk.power > 0 ? String(sk.power) : sk.halfHp ? '半血' : sk.fixedDamage ? String(sk.fixedDamage) : '-';
+              const actionSkillId = allPpsZero ? STRUGGLE_SKILL_ID : sid;
 
               return (
                 <div
@@ -664,8 +667,9 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                   <button
                     type="button"
                     className={`skill-card-v2 battle-hd-skill-card${disabled ? ' is-disabled' : ''}`}
+                    data-battle-skill={actionSkillId}
                     disabled={disabled}
-                    {...skillTip.getButtonProps(sid, () => onUseSkill(sid))}
+                    {...skillTip.getButtonProps(sid, () => onUseSkill(actionSkillId))}
                     style={{
                       width: '100%',
                       height: 96,
@@ -701,7 +705,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                                   : ''
                             }`}
                           >
-                            {disabled ? 'PP 0' : `PP ${pp}/${sk.pp}`}
+                            {disabled ? 'PP 0' : `PP ${pp}/${origSk.pp}`}
                           </span>
                         </div>
                       </div>

@@ -12,7 +12,9 @@
  * 8. **招牌神技**：波波熊「复仇意志」2 倍反伤（变化技固定 1 伤）、花冠鹿「制裁」扣半血、提斯坦「赎罪之境」留 1 血。
  */
 
-import { getSkill, SKILLS } from '../data/skills.ts';
+import { getSkill, SKILLS, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../data/skills.ts';
+
+export { STRUGGLE_SKILL, STRUGGLE_SKILL_ID };
 import { COUNTER_STARTER, getSpecies, SPECIES, type StarterId } from '../data/sprites.ts';
 import { getTypeEffectiveness, isImmuneToStatus } from '../data/typeChart.ts';
 import {
@@ -1607,8 +1609,40 @@ export function calcCatchChance(
   return { chance, caught: false, shakes };
 }
 
+/** 返回精灵某技能的当前剩余 PP（缺失键按旧档惯例取满值，结果下限为 0） */
+export function getSkillRemainingPp(pet: SpriteInstance, skillId: string): number {
+  return Math.max(0, pet.skillPps[skillId] ?? getSkill(skillId).pp);
+}
+
+/** 精灵是否至少还有一个剩余 PP > 0 的已装备技能 */
+export function hasUsableSkillPp(pet: SpriteInstance): boolean {
+  return pet.skillIds.some((sid) => getSkillRemainingPp(pet, sid) > 0);
+}
+
+/**
+ * 校验并解析战斗中实际应施放的技能：
+ * - 全部已装备技能均为 0 PP（或无已装备技能）时，统一执行虚拟招式 `STRUGGLE_SKILL`（全力挣扎）；
+ * - 仍有可用 PP 时，拒绝未装备招式、0 PP 招式以及伪造的 `__struggle__`（返回 `null`）。
+ */
+export function resolveExecutableSkill(pet: SpriteInstance, skillId: string): SkillDef | null {
+  if (!hasUsableSkillPp(pet)) {
+    return STRUGGLE_SKILL;
+  }
+  if (skillId === STRUGGLE_SKILL_ID) {
+    return null;
+  }
+  if (!pet.skillIds.includes(skillId)) {
+    return null;
+  }
+  if (getSkillRemainingPp(pet, skillId) <= 0) {
+    return null;
+  }
+  return getSkill(skillId);
+}
+
 /**
  * 聪明但公平的 AI 选招策略：
+ * - 全部已装备技能均为 0 PP 时，统一返回 `STRUGGLE_SKILL_ID`（全力挣扎），绝不继续无限施放原招式；
  * - 优先避开免疫攻击（固定 1 伤）；
  * - 残血（< 42%）高权重考虑回复或护盾；
  * - 绝不对已中异常或天生免疫的目标重复施放纯状态技；
@@ -1627,11 +1661,11 @@ export function pickAiSkill(
   } = {},
 ): string {
   const rng = opts.rng ?? Math.random;
-  const usable = enemy.skillIds.filter((id) => (enemy.skillPps[id] ?? 1) > 0);
-  const pool = usable.length > 0 ? usable : enemy.skillIds;
-  const firstPoolSkill = pool[0];
-  if (!firstPoolSkill) return 'zhuangji';
-  if (pool.length === 1) return firstPoolSkill;
+  const usable = enemy.skillIds.filter((id) => getSkillRemainingPp(enemy, id) > 0);
+  if (usable.length === 0) return STRUGGLE_SKILL_ID;
+  const firstPoolSkill = usable[0]!;
+  if (usable.length === 1) return firstPoolSkill;
+  const pool = usable;
 
   const eMaxHp = calcStats(enemy).hp;
   const eHpRatio = enemy.hp / Math.max(1, eMaxHp);
