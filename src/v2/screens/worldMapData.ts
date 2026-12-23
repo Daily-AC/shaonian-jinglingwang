@@ -10,6 +10,7 @@
 import { SHANBEI_SCENE } from '../../data/scenery.ts';
 import { ALL_GYMS, MAPS } from '../../data/world.ts';
 import type { MapDef, MapId } from '../../data/types.ts';
+import { getNpcAssetPath } from '../../utils/npcAssetPath.ts';
 
 export interface WorldMapFeaturedVisual {
   label: string;
@@ -286,7 +287,7 @@ export const WORLD_MAP_LANDMARKS: readonly WorldMapLandmarkSpec[] = LANDMARK_LAY
     gymLeader: gym
       ? {
           name: gym.leaderName,
-          portraitPath: `./assets/npcs/${gym.npcKey}.png`,
+          portraitPath: getNpcAssetPath(gym.npcKey),
           badgeId: gym.badgeId,
           badgeName: gym.badgeName,
           badgeColor: gym.badgeColor,

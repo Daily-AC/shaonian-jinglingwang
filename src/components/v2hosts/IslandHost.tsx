@@ -21,6 +21,7 @@ import {
 import { createSpriteInstance } from '../../engine/core.ts';
 import type { BattleConfig } from '../../components/battle/types.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { getNpcAssetPath } from '../../utils/npcAssetPath.ts';
 import { safeClone } from '../../utils/safeClone.ts';
 import { lazyComponent } from '../../utils/lazyComponent.tsx';
 import { ActionPlateButton, ElementOrbBadge, getSunnyTile9SliceStyle } from '../../v2/postbattle/OpticalSprite.tsx';
@@ -68,7 +69,7 @@ function Gym({ gym, start, won }: { gym: GymDef; start: () => void; won: boolean
   return (
     <div className='tour-split'>
       <div className='tour-portrait' style={{ backgroundImage: 'url(' + assetUrl(MAPS[gym.mapId].bgImage) + ')' }}>
-        <img src={assetUrl('./assets/npcs/' + gym.npcKey + '.png')} alt={gym.leaderName} />
+        <img src={assetUrl(getNpcAssetPath(gym.npcKey))} alt={gym.leaderName} />
         <strong>{gym.leaderName} · {gym.element}系馆主</strong>
       </div>
       <div className='tour-detail'>

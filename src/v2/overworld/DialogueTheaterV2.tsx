@@ -170,7 +170,7 @@ export const DialogueTheaterV2View: React.FC<DialogueTheaterV2ViewProps> = ({
 }) => {
   const showActions = actions.length > 0;
   const isPlayerSpeaking = currentLine.npcKey === 'player';
-  const isNarration = !currentLine.npcKey || currentLine.npcKey === 'narrator';
+  const isNarration = !portraitOverridePath && (!currentLine.npcKey || currentLine.npcKey === 'narrator');
   const playerPortrait = heroPortrait ?? `./assets/v2/onboarding/trainer_${playerGender}_v2.png`;
   const companionSprite = followSpeciesId && getSpriteAssetPath(followSpeciesId, Boolean(followShiny));
   const speaker = currentLine.npcKey;

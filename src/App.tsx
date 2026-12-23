@@ -368,6 +368,7 @@ type ScreenMode = 'splash' | 'prologue' | 'login' | 'server' | 'starter' | 'worl
 
 interface PendingDialogue {
   lines: DialogueLine[];
+  portraitOverridePath?: string;
   onDone?: () => void;
   onChoice?: (choice: DialogueChoice, index: number) => void;
 }
@@ -3682,6 +3683,7 @@ export default function App() {
             ],
           },
         ],
+        portraitOverridePath: getSpriteAssetPath(ds.speciesId, Boolean(ds.isShiny)),
         onChoice: (ch) => {
           setDialogue(null);
           if (ch.value === 'fight_boss') {
@@ -8282,6 +8284,7 @@ export default function App() {
                   playerName={save.playerName}
                   followSpeciesId={resolvedFollowerSpeciesId ?? undefined}
                   followShiny={resolvedFollowerShiny}
+                  portraitOverridePath={dialogue.portraitOverridePath}
                   onChoice={dialogue.onChoice}
                   onComplete={() => {
                     const fn = dialogue.onDone;
