@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Stats } from '../../data/types.ts';
+import type { CostumeBonus, Stats } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { audio } from '../../engine/audio.ts';
@@ -51,6 +51,7 @@ export interface MegaEvoV2LiveData {
 export interface MegaEvoV2Props {
   initialCandidateId?: string;
   liveData?: MegaEvoV2LiveData;
+  costumeBonus?: CostumeBonus;
   onExit: () => void;
   onStageReady?: (info: { backend: string }) => void;
   onFallbackClassic?: (reason: string) => void;
@@ -59,6 +60,7 @@ export interface MegaEvoV2Props {
 export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   initialCandidateId,
   liveData,
+  costumeBonus,
   onExit,
   onStageReady,
   onFallbackClassic,
@@ -115,6 +117,32 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   }, [candidateId, hasLiveData, liveFromSpeciesId, liveToSpeciesId, liveSpriteName, liveLevel]);
 
   const effectiveShiny5P = hasLiveData ? liveIsShiny : fullFriendship;
+  const bonusHpPct = costumeBonus?.hpPct;
+  const bonusAtkPct = costumeBonus?.atkPct;
+  const bonusDefPct = costumeBonus?.defPct;
+  const bonusSpatkPct = costumeBonus?.spatkPct;
+  const bonusSpdefPct = costumeBonus?.spdefPct;
+  const bonusSpdPct = costumeBonus?.spdPct;
+  const resolvedCostumeBonus = useMemo<CostumeBonus | undefined>(() => {
+    if (
+      bonusHpPct === undefined &&
+      bonusAtkPct === undefined &&
+      bonusDefPct === undefined &&
+      bonusSpatkPct === undefined &&
+      bonusSpdefPct === undefined &&
+      bonusSpdPct === undefined
+    ) {
+      return undefined;
+    }
+    return {
+      hpPct: bonusHpPct,
+      atkPct: bonusAtkPct,
+      defPct: bonusDefPct,
+      spatkPct: bonusSpatkPct,
+      spdefPct: bonusSpdefPct,
+      spdPct: bonusSpdPct,
+    };
+  }, [bonusHpPct, bonusAtkPct, bonusDefPct, bonusSpatkPct, bonusSpdefPct, bonusSpdPct]);
 
   // Execute real authoritative `evolveSprite()` on a fresh pre-evolution instance to obtain exact stat deltas & skills
   const evoResult = useMemo(() => {
@@ -125,9 +153,9 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       nature: '固执',
     });
     inst.friendship = effectiveShiny5P ? 5 : 2;
-    const cpBefore = calcPetCp(inst);
-    const res = evolveSprite(inst, candidate.toSpeciesId);
-    const cpAfter = calcPetCp(inst);
+    const cpBefore = calcPetCp(inst, resolvedCostumeBonus);
+    const res = evolveSprite(inst, candidate.toSpeciesId, resolvedCostumeBonus);
+    const cpAfter = calcPetCp(inst, resolvedCostumeBonus);
     return {
       res,
       cpBefore,
@@ -137,7 +165,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       toSp: getSpecies(candidate.toSpeciesId),
       newSkillDefs: res.newSkills.map((id) => getSkill(id)),
     };
-  }, [candidate, effectiveShiny5P]);
+  }, [candidate, effectiveShiny5P, resolvedCostumeBonus]);
 
   const [equippedSkillIds, setEquippedSkillIds] = useState<string[]>(() => [
     ...evoResult.evolvedPet.skillIds,

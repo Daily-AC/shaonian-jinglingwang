@@ -6,7 +6,7 @@
  * `calcPetCp`, `calcStats`, `evolveSprite`, `expForLevel`, `getBestCounterTypes`).
  */
 
-import type { ElementType, LevelUpGain, SpriteInstance, StatKey } from '../../data/types.ts';
+import type { CostumeBonus, ElementType, LevelUpGain, SpriteInstance, StatKey } from '../../data/types.ts';
 import { ALL_SPECIES, getSpecies } from '../../data/sprites.ts';
 import { getBestCounterTypes } from '../../data/typeChart.ts';
 import {
@@ -45,7 +45,7 @@ export interface V2VictorySummary {
   pearlsGained: number;
   evPoolGained: number;
   levelUp: LevelUpGain | null;
-  costumeBonus?: import('../../data/types.ts').CostumeBonus;
+  costumeBonus?: CostumeBonus;
   captureDestination?: 'party' | 'storage';
   capturedSpeciesId?: string;
   capturedLevel?: number;
@@ -183,9 +183,10 @@ export function pickCounterRecommendation(
 export function buildDefeatSummary(
   defeatingEnemy: SpriteInstance,
   party: SpriteInstance[],
+  costumeBonus?: CostumeBonus,
 ): V2DefeatSummary {
   const rec = pickCounterRecommendation(defeatingEnemy, party);
-  const partyTotalCp = party.reduce((sum, p) => sum + calcPetCp(p), 0);
+  const partyTotalCp = party.reduce((sum, p) => sum + calcPetCp(p, costumeBonus), 0);
   return {
     defeatingEnemy,
     party,

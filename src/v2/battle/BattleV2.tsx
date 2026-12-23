@@ -2258,6 +2258,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         const defeatSummary: V2DefeatSummary = buildDefeatSummary(
           enemyFighter.instance,
           playerParty,
+          playerCostumeBonus,
         );
         return (
           <div data-v2-outcome="defeat">
