@@ -6275,7 +6275,7 @@ export class AppDatabase {
                   }
                 }
                 if (totalPower === 0) {
-                  fallbackTotalPower = calcTrainerCp(save as SaveSlot);
+                  fallbackTotalPower = computeSaveCombatPower(save as SaveSlot);
                   totalPower = fallbackTotalPower;
                 }
               }
@@ -6376,7 +6376,7 @@ export class AppDatabase {
         LIMIT ?
       `,
       )
-      .all(safeLimit * 2) as unknown as TownMirrorSqlRow[];
+      .all(safeLimit * 3) as unknown as TownMirrorSqlRow[];
 
     const seenUsers = new Set<number>();
     const out: TownMirrorCandidateRecord[] = [];

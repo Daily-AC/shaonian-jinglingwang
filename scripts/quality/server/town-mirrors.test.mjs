@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createAppServer } from '../../../server/app.ts';
 import { AppDatabase } from '../../../server/db.ts';
+import { TownMirrorPool } from '../../../server/townMirrors.ts';
 import {
   PvpRoomManager,
   PvpStore,
@@ -1133,4 +1134,226 @@ test('town-mirrors cache TTL & instant sync: 5-minute bucket cache avoids redund
   time += 60_000;
   await viewer.request('world/mirrors?mapId=shanbei');
   assert.equal(fullListCalls, beforeFull + 1);
+});
+
+test('town-mirrors R2 boundaries: authoritative buy-costume action refreshes mirror immediately, minimal stripped legacy save backfills via computeSaveCombatPower without throwing, 3-slot users do not starve LIMIT, and notifyPrivacyChanged(true) enforces dirtyUsers cap', async (t) => {
+  // --- A. Minimal stripped legacy save (missing caughtSpecies/storage/ownedCostumes & no leaderboard_scores row) ---
+  {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    const raw = db.getRawDb();
+    const reg = db.createUser({
+      username: 'minimal_legacy_u',
+      password: 'Password123!',
+      preferredQuwanId: '73000001',
+    });
+    assert.equal(reg.ok, true);
+    const updatedAt = '2026-12-24T01:00:00.000Z';
+    const minimalPayload = JSON.stringify({
+      playerName: '极简老档',
+      gender: 'F',
+      party: [{ uid: 'min_pet_1', speciesId: 'huoxintu', level: 18 }],
+    });
+    raw
+      .prepare(
+        `INSERT INTO saves (
+          user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+          pearls, badge_count, updated_at, payload_json, summary_json, dual_write_gen, row_rev
+        ) VALUES (?, 0, 1, '极简老档', '0001 源深镇', 'shanbei', 'huoxintu', 0, 0, ?, ?, NULL, 1, 1)`,
+      )
+      .run(reg.user.id, updatedAt, minimalPayload);
+    raw.prepare('DELETE FROM leaderboard_scores WHERE user_id = ?').run(reg.user.id);
+
+    const candidates = db.listTownMirrorCandidates(20);
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].userId, reg.user.id);
+    assert.equal(candidates[0].nickname, '极简老档');
+    assert.equal(candidates[0].avatar.gender, 'F');
+    assert.equal(candidates[0].avatar.followerSpeciesId, 'huoxintu');
+    assert.ok(candidates[0].totalPower > 0, 'computeSaveCombatPower must produce positive CP on minimal legacy save');
+
+    const afterRow = raw
+      .prepare('SELECT payload_json, updated_at, summary_json FROM saves WHERE user_id = ? AND slot_index = 0')
+      .get(reg.user.id);
+    assert.equal(afterRow.payload_json, minimalPayload, 'minimal legacy backfill must not alter payload_json');
+    assert.equal(afterRow.updated_at, updatedAt, 'minimal legacy backfill must not alter updated_at');
+    assert.equal(typeof afterRow.summary_json, 'string', 'minimal legacy save must successfully backfill summary_json');
+  }
+
+  // --- B. Multi-slot active users (3 slots each) do not starve safeLimit due to safeLimit * 3 ---
+  {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    const baseTs = Date.UTC(2026, 11, 24, 3, 0, 0);
+    const totalUsers = 6;
+    for (let u = 1; u <= totalUsers; u++) {
+      const reg = db.createUser({
+        username: `trislot_u_${u}`,
+        password: 'Password123!',
+        preferredQuwanId: String(74000000 + u),
+      });
+      assert.equal(reg.ok, true);
+      for (const slot of [0, 1, 2]) {
+        const s = createFreshSave(slot, `三槽${u}_${slot}`, 'M', '0001 源深镇', 'huoxintu', reg.user.quwanId);
+        s.mapId = 'shanbei';
+        s.party = [makeReadyPet('huoxintu', 20 + slot)];
+        assert.equal(db.upsertSaveSlot(reg.user.id, slot, s).ok, true);
+        // Assign strictly decreasing timestamps grouped by user so the first 4 users occupy the top 12 rows (4 * 3)
+        const ts = new Date(baseTs - (u * 10 + slot) * 1000).toISOString();
+        db.getRawDb()
+          .prepare('UPDATE saves SET updated_at = ? WHERE user_id = ? AND slot_index = ?')
+          .run(ts, reg.user.id, slot);
+      }
+    }
+    const candidates = db.listTownMirrorCandidates(totalUsers);
+    assert.equal(
+      candidates.length,
+      totalUsers,
+      `3-slot active accounts must yield all ${totalUsers} distinct candidates under LIMIT safeLimit * 3`,
+    );
+  }
+
+  // --- C. Authoritative action route (POST /api/actions/shop/buy-costume) updates cached mirror immediately ---
+  {
+    let time = Date.UTC(2026, 11, 24, 4, 0, 0);
+    const app = createAppServer({
+      dbPath: ':memory:',
+      now: () => time,
+      assetArchiveDir: null,
+      heartbeatIntervalMs: 0,
+      enforcePrivateSoloMaps: true,
+    });
+    const { url } = await app.listen(0, '127.0.0.1');
+    t.after(() => app.close());
+
+    const makeAuth = async (idx, name) => {
+      const reg = app.db.createUser({
+        username: `act_u_${idx}`,
+        password: 'Password123!',
+        preferredQuwanId: String(75000000 + idx),
+      });
+      assert.equal(reg.ok, true);
+      const session = app.db.createSession(reg.user.id);
+      const req = async (route, body, methodOverride) => {
+        const method = methodOverride ?? (body === undefined ? 'GET' : 'POST');
+        const res = await fetch(`${url}/api/${route}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${session.token}`,
+            'X-Page-Account': String(reg.user.id),
+            'Content-Type': 'application/json',
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: res.status, data: await res.json() };
+      };
+      const created = await req('save/0/create', profile(name, 'huoxintu'));
+      assert.equal(created.status, 201);
+      return { id: reg.user.id, quwanId: reg.user.quwanId, req, save: created.data.save, version: created.data.version };
+    };
+
+    const viewer = await makeAuth(1, '观察者');
+    const shopper = await makeAuth(2, '新装玩家');
+    // Give shopper enough pearls to buy 'ice_penguin' (19,500 pearls)
+    const funded = await shopper.req(
+      'save/0',
+      { save: { ...shopper.save, pearls: 50000 }, expectedVersion: shopper.version },
+      'PUT',
+    );
+    assert.equal(funded.status, 200);
+    shopper.version = funded.data.version;
+
+    let fullCalls = 0;
+    let singleCalls = 0;
+    const origList = app.db.listTownMirrorCandidates.bind(app.db);
+    const origSingle = app.db.getTownMirrorCandidateForUser.bind(app.db);
+    app.db.listTownMirrorCandidates = (...args) => {
+      fullCalls += 1;
+      return origList(...args);
+    };
+    app.db.getTownMirrorCandidateForUser = (...args) => {
+      singleCalls += 1;
+      return origSingle(...args);
+    };
+
+    // Warm 5-minute mirror cache -> shopper initially wears starter_cap
+    const beforeBuy = await viewer.req('world/mirrors?mapId=shanbei');
+    assert.equal(beforeBuy.status, 200);
+    assert.equal(beforeBuy.data.mirrors.length, 1);
+    assert.equal(beforeBuy.data.mirrors[0].avatar.costumeId, 'starter_cap');
+    assert.equal(fullCalls, 1);
+    assert.equal(singleCalls, 0);
+
+    // Shopper buys & auto-equips 'ice_penguin' via authoritative action route ONLY (no PUT /api/save/0!)
+    time += 10_000;
+    const bought = await shopper.req('actions/shop/buy-costume', {
+      slotIndex: 0,
+      expectedVersion: shopper.version,
+      costumeId: 'ice_penguin',
+      currency: 'pearls',
+    });
+    assert.equal(bought.status, 200, `buy-costume failed: ${JSON.stringify(bought.data)}`);
+
+    // Viewer immediately sees 'ice_penguin' within the same 5-minute bucket without busting full cache
+    const afterBuy = await viewer.req('world/mirrors?mapId=shanbei');
+    assert.equal(afterBuy.status, 200);
+    assert.equal(afterBuy.data.mirrors.length, 1);
+    assert.equal(afterBuy.data.mirrors[0].avatar.costumeId, 'ice_penguin');
+    assert.equal(fullCalls, 1, 'buy-costume must refresh only that user via PK lookup, not bust full pool');
+    assert.equal(singleCalls, 1);
+
+    // Failed 409 action (duplicate purchase) must NOT mark user dirty or trigger extra PK lookup
+    const dupBuy = await shopper.req('actions/shop/buy-costume', {
+      slotIndex: 0,
+      expectedVersion: bought.data.version,
+      costumeId: 'ice_penguin',
+      currency: 'pearls',
+    });
+    assert.equal(dupBuy.status, 409);
+    await viewer.req('world/mirrors?mapId=shanbei');
+    assert.equal(fullCalls, 1);
+    assert.equal(singleCalls, 1, '4xx action must not mark dirtyUsers');
+  }
+
+  // --- D. TownMirrorPool.notifyPrivacyChanged(userId, true) enforces MAX_TRACKED_DIRTY_USERS cap ---
+  {
+    let fullCalls = 0;
+    let singleCalls = 0;
+    const pool = new TownMirrorPool({
+      db: {
+        listTownMirrorCandidates: () => {
+          fullCalls += 1;
+          return [
+            {
+              userId: 2,
+              quwanId: '76000002',
+              nickname: '上限测试',
+              mapId: 'shanbei',
+              avatar: { gender: 'M', costumeId: 'starter_cap', followerSpeciesId: 'huoxintu', followerShiny: false },
+              lastActiveAt: '2026-12-24T04:00:00.000Z',
+              totalPower: 500,
+              badgeCount: 1,
+            },
+          ];
+        },
+        getTownMirrorCandidateForUser: () => {
+          singleCalls += 1;
+          return null;
+        },
+      },
+      now: () => Date.UTC(2026, 11, 24, 4, 0, 0),
+    });
+
+    // Warm pool
+    pool.sampleForMap({ mapId: 'shanbei', viewerUserId: 1, onlineUserIds: new Set(), onlineCountInMap: 1 });
+    assert.equal(fullCalls, 1);
+
+    // 512 opt-in notifications hit MAX_TRACKED_DIRTY_USERS -> must invalidate() so next read does a full refresh
+    for (let uid = 100; uid < 100 + 512; uid++) {
+      pool.notifyPrivacyChanged(uid, true);
+    }
+    pool.sampleForMap({ mapId: 'shanbei', viewerUserId: 1, onlineUserIds: new Set(), onlineCountInMap: 1 });
+    assert.equal(fullCalls, 2, 'reaching MAX_TRACKED_DIRTY_USERS via notifyPrivacyChanged(true) must trigger invalidate()');
+    assert.equal(singleCalls, 0);
+  }
 });

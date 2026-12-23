@@ -3720,6 +3720,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     }
 
     if (await handleActionsRoute(req, res, pathname)) {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        const actionUser = db.getSessionUser(extractAuthToken(req));
+        if (actionUser) {
+          townMirrors.notifyUserSaveChanged(actionUser.id);
+        }
+      }
       return;
     }
 

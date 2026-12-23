@@ -78,6 +78,9 @@ export class TownMirrorPool {
       this.optedOutImmediate.delete(userId);
       if (this.cachedAtMs !== -Infinity && this.db.getTownMirrorCandidateForUser) {
         this.dirtyUsers.add(userId);
+        if (this.dirtyUsers.size >= MAX_TRACKED_DIRTY_USERS) {
+          this.invalidate();
+        }
       } else {
         this.invalidate();
       }
