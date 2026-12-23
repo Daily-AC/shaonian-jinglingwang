@@ -178,7 +178,7 @@ test('a casual guest sees the host from side two, can play a friend match and ne
   choose('出招');
   assert.equal(key('4'), false);
   server.move('forfeit');
-  assert.match(result().textContent, /友谊赛积分1000 → 1000 \(不扣分\)/);
+  assert.match(result().textContent, /友谊赛.*1000 → 1000 \(不扣分\)/);
   assert.equal(server.store.getRating(1, casual).wins, 1);
   ui.status('disconnected');
   choose('再来一局！', result());

@@ -2,7 +2,19 @@ import type { Invitation } from '../features/lantern/trail.ts';
 import type { FestivalProgress } from '../../shared/festival.ts';
 import { makeStreetLights } from './scenes/festivalLights.ts';
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { isPrivateSoloMap, type RemotePlayerState } from '../../shared/protocol.ts';
+import {
+  isPrivateSoloMap,
+  isTownMirrorAllowedMap,
+  type RemotePlayerState,
+  type TownMirrorSnapshot,
+} from '../../shared/protocol.ts';
+import {
+  filterTownMirrors,
+  mirrorActorToRemotePlayer,
+  stepMirrorActors,
+  syncTownMirrorActors,
+  type TownMirrorActor,
+} from '../engine/townMirrorPatrol.ts';
 import type {
   AmbienceType,
   MapDef,
@@ -178,7 +190,12 @@ export interface WorldStageProps {
     };
   };
   selfPlayerId?: string | null;
-  /** 点击同图真实在线训练师回调（打开训练师名片） */
+  selfQuwanId?: string | null;
+  /** 离线活跃玩家留影列表（仅公共城镇/广场由服务端进图一次性下发，客户端本地 A* 巡游） */
+  offlineMirrors?: readonly TownMirrorSnapshot[];
+  /** 本地一键隐藏离线留影（不影响同图真实在线玩家） */
+  hideOfflineMirrors?: boolean;
+  /** 点击同图真实在线训练师或离线留影回调（打开训练师名片） */
   onClickRemotePlayer?: (player: RemotePlayerState) => void;
   /** 同图远端训练师头顶聊天气泡（按 playerId 索引） */
   remoteChatBubbles?: Record<string, { text: string; expiresAt: number }>;
@@ -914,6 +931,7 @@ type HoverTarget =
   | { kind: 'monkey' }
   | { kind: 'follower' }
   | { kind: 'remote_player'; id: string }
+  | { kind: 'offline_mirror'; id: string }
   | null;
 
 type RoadState = { px: number; py: number; facing: 'left' | 'right'; wilds: WildEntity[] };
@@ -1392,6 +1410,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   const giftSeqRef = useRef(0);
   const prevSoakActiveRef = useRef(Boolean(props.hotSpringSoak?.active));
   const remoteInterpRef = useRef<Map<string, RemoteInterpState>>(new Map());
+  const mirrorActorsRef = useRef<Map<string, TownMirrorActor>>(new Map());
   const remoteBubblesRef = useRef<Record<string, { text: string; expiresAt: number }>>({});
   const wildRespawnSeqRef = useRef(0);
   const engagedWildRef = useRef<{
@@ -1632,6 +1651,23 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           map.delete(key);
         }
       }
+
+      // 真人上线/进图互斥去重：若某留影对应的真人已在同图，立即平滑退场该留影
+      const liveQuwans = new Set<string>();
+      for (const interp of map.values()) {
+        liveQuwans.add(interp.player.quwanId);
+      }
+      const pNow = propsRef.current;
+      const filteredMirrors = filterTownMirrors(pNow.offlineMirrors ?? [], {
+        mapId: pNow.map.id,
+        selfQuwanId: pNow.selfQuwanId ?? pNow.save.quwanId,
+        liveRemoteQuwanIds: liveQuwans,
+        hideOfflineMirrors: pNow.hideOfflineMirrors || pNow.hideMode !== 0,
+      });
+      syncTownMirrorActors(mirrorActorsRef.current, filteredMirrors, pNow.map, {
+        immediateRemove: Boolean(pNow.hideOfflineMirrors || pNow.hideMode !== 0 || !isTownMirrorAllowedMap(pNow.map.id)),
+        wildPositions: stateRef.current.wilds,
+      });
     };
 
     if (!props.remoteFeed || isPrivateSoloMap(props.map.id)) {
@@ -1841,6 +1877,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     st.keys.clear();
     engagedWildRef.current = null;
     remoteInterpRef.current.clear();
+    mirrorActorsRef.current.clear();
     remoteBubblesRef.current = {};
 
     const ambientCount = map.ambience === 'none' ? 0 : 18;
@@ -1849,6 +1886,57 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       else st.particles[i].active = false;
     }
   }, [props.map.id]);
+
+  // 同步离线留影快照并预加载外观与随行精灵（必须在切图重置 effect 之后声明，防止首次挂载带非空快照被 clear 清空）
+  useEffect(() => {
+    const liveQuwans = new Set<string>();
+    for (const interp of remoteInterpRef.current.values()) {
+      if (interp.player.mapId === props.map.id) {
+        liveQuwans.add(interp.player.quwanId);
+      }
+    }
+    const filtered = filterTownMirrors(props.offlineMirrors ?? [], {
+      mapId: props.map.id,
+      selfQuwanId: props.selfQuwanId ?? props.save.quwanId,
+      liveRemoteQuwanIds: liveQuwans,
+      hideOfflineMirrors: Boolean(props.hideOfflineMirrors || props.hideMode !== 0),
+    });
+
+    for (const m of filtered) {
+      const genderKey: 'boy' | 'girl' = m.avatar.gender === 'F' ? 'girl' : 'boy';
+      const costumeId = m.avatar.costumeId || 'starter_cap';
+      if (costumeId === 'starter_cap') {
+        for (const dir of ['f', 'b'] as const) {
+          for (const frame of ['idle', 'step1', 'step2'] as const) {
+            getCachedImage(resolveHeroWalkFrame(genderKey, dir, frame));
+          }
+        }
+      } else {
+        getCachedImage(resolveHeroCostumeSprite(genderKey, costumeId));
+      }
+      if (m.avatar.followerSpeciesId) {
+        getCachedImage(getSpriteAssetPath(m.avatar.followerSpeciesId, Boolean(m.avatar.followerShiny)));
+        if (m.avatar.followerShiny) {
+          getCachedImage(getSpriteAssetPath(m.avatar.followerSpeciesId, false));
+        }
+      }
+    }
+
+    const immediateRemove = Boolean(
+      props.hideOfflineMirrors || props.hideMode !== 0 || !isTownMirrorAllowedMap(props.map.id),
+    );
+    syncTownMirrorActors(mirrorActorsRef.current, filtered, props.map, {
+      immediateRemove,
+      wildPositions: stateRef.current.wilds,
+    });
+  }, [
+    props.offlineMirrors,
+    props.hideOfflineMirrors,
+    props.hideMode,
+    props.map,
+    props.selfQuwanId,
+    props.save.quwanId,
+  ]);
 
   // 野外战斗结束返回地图后，按权重重抽被击败/收服槽位（优先刷新当前地图上未露面的精灵，保证全物种轮换）
   useEffect(() => {
@@ -2661,6 +2749,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             interp.followerFacing = interp.renderX >= interp.followerX ? 'right' : 'left';
           }
         }
+      }
+
+      // 1C. 公共城镇离线留影客户端本地 A* 巡游（零服务端移动包、绝不发假公屏气泡）
+      if (p.hideMode === 0 && !p.hideOfflineMirrors && isTownMirrorAllowedMap(p.map.id)) {
+        stepMirrorActors(mirrorActorsRef.current, dt, p.map, findWalkPath, st.time, st.wilds);
       }
 
       // 2. 自动走近后触发待办互动
@@ -3484,6 +3577,255 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         }
       }
 
+      // 公共城镇离线玩家留影（淡星光微光 + 低饱和月牙小字，悬停高亮，绝不发假气泡）
+      if (p.hideMode === 0 && !p.hideOfflineMirrors && isTownMirrorAllowedMap(p.map.id)) {
+        for (const actor of mirrorActorsRef.current.values()) {
+          const m = actor.mirror;
+          if (m.mapId !== p.map.id || actor.alpha <= 0.02) continue;
+          const isHover =
+            !actor.fadingOut &&
+            st.hover?.kind === 'offline_mirror' &&
+            st.hover.id === m.mirrorId;
+          const spriteAlpha = (isHover ? 0.98 : 0.88) * actor.alpha;
+
+          if (actor.followerSpeciesId && !actor.followerImgFailed) {
+            const fSpeciesId = actor.followerSpeciesId;
+            const fShiny = actor.followerShiny;
+            drawables.push({
+              y: actor.followerY,
+              draw: () => {
+                const primaryEntry = getCachedImage(getSpriteAssetPath(fSpeciesId, fShiny));
+                const fallbackEntry = fShiny
+                  ? getCachedImage(getSpriteAssetPath(fSpeciesId, false))
+                  : null;
+                if (
+                  primaryEntry.status === 'error' &&
+                  (!fShiny || fallbackEntry?.status === 'error')
+                ) {
+                  actor.followerImgFailed = true;
+                  return;
+                }
+
+                const rfHd = worldToHd(actor.followerX, actor.followerY);
+                ctx.save();
+                ctx.globalAlpha = spriteAlpha;
+                if (fShiny) {
+                  ctx.save();
+                  ctx.globalAlpha = 0.36 * actor.alpha;
+                  drawRoyalRainbowHalo(ctx, rfHd.x, rfHd.y, 30 * s, 11 * s, st.time);
+                  ctx.restore();
+                }
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.ellipse(rfHd.x, rfHd.y, 24 * s, 9 * s, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(216, 228, 255, 0.12)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(206, 220, 255, 0.42)';
+                ctx.lineWidth = 1.6 * s;
+                ctx.stroke();
+                ctx.restore();
+                drawContactShadow(ctx, rfHd.x, rfHd.y, 21 * s, 7.6 * s, 0.24 * actor.alpha);
+
+                const { img, filter } = resolveSpriteImage(fSpeciesId, fShiny);
+                if (img) {
+                  const sz = 96 * s;
+                  const runHop = actor.followerBob * s;
+                  const baseFlip = actor.followerFacing === 'right' ? -1 : 1;
+                  const breathe =
+                    actor.followerSpeed <= 18 ? 1 + 0.02 * Math.sin(st.time * 2.9 + 0.8) : 1;
+                  ctx.save();
+                  ctx.translate(rfHd.x, rfHd.y - runHop);
+                  ctx.scale(baseFlip, breathe);
+                  if (filter) ctx.filter = filter;
+                  ctx.drawImage(img, -sz / 2, -sz * 0.92, sz, sz);
+                  ctx.restore();
+                }
+                ctx.restore();
+              },
+            });
+          }
+
+          drawables.push({
+            y: actor.y,
+            draw: () => {
+              const rHd = worldToHd(actor.x, actor.y);
+              const rGenderKey: 'boy' | 'girl' = m.avatar.gender === 'F' ? 'girl' : 'boy';
+              const rCostume = m.avatar.costumeId || 'starter_cap';
+              const isDefault = !rCostume || rCostume === 'starter_cap';
+              const pulse = 0.5 + 0.5 * Math.sin(st.time * 2.4 + (m.seed % 17));
+
+              ctx.save();
+              ctx.globalAlpha = actor.alpha;
+
+              // 极淡星光脚底微光圈（区分实时在线蓝圈）
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(
+                rHd.x,
+                rHd.y,
+                (isHover ? 27 : 23) * s,
+                (isHover ? 10.2 : 8.5) * s,
+                0,
+                0,
+                Math.PI * 2,
+              );
+              if (isHover) {
+                ctx.fillStyle = 'rgba(255, 224, 102, 0.22)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 212, 72, 0.92)';
+                ctx.lineWidth = 2.6 * s;
+              } else {
+                ctx.fillStyle = `rgba(218, 228, 255, ${(0.08 + pulse * 0.05).toFixed(3)})`;
+                ctx.fill();
+                ctx.strokeStyle = `rgba(214, 226, 255, ${(0.42 + pulse * 0.18).toFixed(3)})`;
+                ctx.setLineDash([5 * s, 4 * s]);
+                ctx.lineWidth = 1.8 * s;
+              }
+              ctx.stroke();
+
+              // 极小四芒星点缀（淡雅星辉，绝不喧宾夺主）
+              if (!isHover) {
+                const orbitAngle = st.time * 0.9 + (m.seed % 31);
+                const sx = rHd.x + Math.cos(orbitAngle) * 23 * s;
+                const sy = rHd.y + Math.sin(orbitAngle) * 8.5 * s;
+                const starR = (2.6 + pulse * 1.1) * s;
+                ctx.setLineDash([]);
+                ctx.fillStyle = `rgba(255, 248, 214, ${(0.55 + pulse * 0.35).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.moveTo(sx, sy - starR);
+                ctx.lineTo(sx + starR * 0.32, sy - starR * 0.32);
+                ctx.lineTo(sx + starR, sy);
+                ctx.lineTo(sx + starR * 0.32, sy + starR * 0.32);
+                ctx.lineTo(sx, sy + starR);
+                ctx.lineTo(sx - starR * 0.32, sy + starR * 0.32);
+                ctx.lineTo(sx - starR, sy);
+                ctx.lineTo(sx - starR * 0.32, sy - starR * 0.32);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.restore();
+
+              drawContactShadow(ctx, rHd.x, rHd.y, 20 * s, 7.2 * s, 0.26 * actor.alpha);
+
+              // 角色本体（复用既有 3 帧行走与装扮摆动）
+              ctx.save();
+              ctx.globalAlpha = spriteAlpha;
+              if (isDefault) {
+                const frameKey = actor.moving ? WALK_SEQUENCE[actor.walkSeqIdx] : 'idle';
+                const primarySrc = resolveHeroWalkFrame(rGenderKey, actor.dirY, frameKey);
+                let drawnSrc = primarySrc;
+                let hImg = getCachedImage(primarySrc);
+                let stepMirrorX = shouldMirrorHeroWalkFrame(actor.dirY, frameKey) ? -1 : 1;
+                if (hImg.status !== 'loaded') {
+                  const fallbackSrc = resolveHeroWalkFrame(rGenderKey, 'f', 'idle');
+                  const fb = getCachedImage(fallbackSrc);
+                  if (fb.status === 'loaded') {
+                    hImg = fb;
+                    drawnSrc = fallbackSrc;
+                    stepMirrorX = 1;
+                  }
+                }
+                const drawH = 96 * s;
+                const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
+                const breatheY = actor.moving ? 1 : 1 + 0.016 * Math.sin(st.time * 2.5 + 0.7);
+                const breatheX = actor.moving ? 1 : 1 - 0.008 * Math.sin(st.time * 2.5 + 0.7);
+                const flipX = actor.facing === 'left' ? -1 : 1;
+                if (hImg.status === 'loaded') {
+                  const rect = computeHeroDrawRect(
+                    drawnSrc,
+                    hImg.img.naturalWidth,
+                    hImg.img.naturalHeight,
+                    drawH,
+                  );
+                  ctx.save();
+                  ctx.translate(rHd.x, rHd.y + bob);
+                  ctx.scale(flipX * stepMirrorX * breatheX, breatheY);
+                  ctx.drawImage(hImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
+                  ctx.restore();
+                }
+              } else {
+                const src = resolveHeroCostumeSprite(rGenderKey, rCostume);
+                const cImg = getCachedImage(src);
+                const drawH = 102 * s;
+                const flipX =
+                  rGenderKey === 'boy'
+                    ? actor.facing === 'right'
+                      ? -1
+                      : 1
+                    : actor.facing === 'left'
+                      ? -1
+                      : 1;
+                const phase = actor.walkPhase * Math.PI * 2;
+                const rot = actor.moving ? Math.sin(phase) * 0.075 : 0;
+                const hop = (actor.moving ? Math.abs(Math.sin(phase)) * 3.8 : 0) * s;
+                const sy = actor.moving
+                  ? 1 + Math.abs(Math.sin(phase)) * 0.032
+                  : 1 + 0.016 * Math.sin(st.time * 2.5 + 0.7);
+                const sx = actor.moving
+                  ? 1 - Math.abs(Math.sin(phase)) * 0.022
+                  : 1 - 0.008 * Math.sin(st.time * 2.5 + 0.7);
+                if (cImg.status === 'loaded') {
+                  const rect = computeHeroDrawRect(
+                    src,
+                    cImg.img.naturalWidth,
+                    cImg.img.naturalHeight,
+                    drawH,
+                  );
+                  ctx.save();
+                  ctx.translate(rHd.x, rHd.y - hop);
+                  ctx.rotate(rot);
+                  ctx.scale(flipX * sx, sy);
+                  ctx.drawImage(cImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
+                  ctx.restore();
+                }
+              }
+              ctx.restore();
+
+              // 低饱和克制头顶昵称 + 矢量小月牙标识（悬停高亮显示「留影 · 昵称」，落在镜像翻转变换之外）
+              const mirrorNameY = rHd.y - (isDefault ? 106 : 104) * s;
+              const labelText = isHover ? `留影 · ${m.nickname}` : m.nickname;
+              const labelFont = isHover
+                ? '800 14px "PingFang SC","Microsoft YaHei",sans-serif'
+                : '700 12.5px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.save();
+              ctx.globalAlpha = (isHover ? 1 : 0.82) * actor.alpha;
+              ctx.font = labelFont;
+              const textW = ctx.measureText(labelText).width;
+              const moonR = (isHover ? 4.4 : 3.8) * s;
+              const moonCx = rHd.x - textW / 2 - moonR * 1.9;
+              const moonCy = mirrorNameY - 4.5 * s;
+
+              // 矢量小月牙（无 emoji，清晰雅致）
+              ctx.save();
+              ctx.fillStyle = isHover ? '#FFE875' : '#D9E4FA';
+              ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+              ctx.lineWidth = 1.6 * s;
+              ctx.beginPath();
+              ctx.arc(moonCx, moonCy, moonR, 0.35 * Math.PI, 1.65 * Math.PI, false);
+              ctx.arc(moonCx + moonR * 0.55, moonCy, moonR * 0.78, 1.55 * Math.PI, 0.45 * Math.PI, true);
+              ctx.closePath();
+              ctx.stroke();
+              ctx.fill();
+              ctx.restore();
+
+              drawOutlinedText(
+                ctx,
+                labelText,
+                rHd.x + moonR * 0.55,
+                mirrorNameY,
+                isHover ? '#FFE875' : '#D5E0F2',
+                labelFont,
+                isHover ? 3.6 : 3,
+              );
+              ctx.restore();
+
+              ctx.restore();
+            },
+          });
+        }
+      }
+
       // NPC
       p.map.npcs.forEach((npc, idx) => {
         drawables.push({
@@ -4137,6 +4479,26 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         return { kind: 'remote_player', id: pickedId };
       }
     }
+    // 9.6 公共城镇离线玩家留影（排在 NPC/传送阵/实时在线真人之后，空地行走之前）
+    if (p.hideMode === 0 && !p.hideOfflineMirrors && isTownMirrorAllowedMap(p.map.id)) {
+      let pickedMirrorId: string | null = null;
+      let pickedMirrorY = -Infinity;
+      for (const actor of mirrorActorsRef.current.values()) {
+        if (actor.fadingOut || actor.mirror.mapId !== p.map.id) continue;
+        if (
+          Math.abs(x - actor.x) <= 26 &&
+          y >= actor.y - 72 &&
+          y <= actor.y + 12 &&
+          actor.y >= pickedMirrorY
+        ) {
+          pickedMirrorY = actor.y;
+          pickedMirrorId = actor.mirror.mirrorId;
+        }
+      }
+      if (pickedMirrorId) {
+        return { kind: 'offline_mirror', id: pickedMirrorId };
+      }
+    }
     // 10. 15 号公路温泉水池（传入 onOpenHotSpringModal 时弹出温泉面板）
     if (
       p.map.id === 'route15' &&
@@ -4344,6 +4706,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       if (!interp) return;
       audio.playSfx('click');
       p.onClickRemotePlayer?.(interp.player);
+      return;
+    }
+
+    if (hit.kind === 'offline_mirror') {
+      const actor = mirrorActorsRef.current.get(hit.id);
+      if (!actor || actor.fadingOut) return;
+      audio.playSfx('click');
+      p.onClickRemotePlayer?.(mirrorActorToRemotePlayer(actor));
       return;
     }
 

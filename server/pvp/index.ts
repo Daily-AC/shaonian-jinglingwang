@@ -43,6 +43,9 @@ export {
 
 export {
   FALLBACK_BOT_NICKNAME,
+  formatTownMirrorNickname,
+  convertPartyToFairBuilds,
+  buildTownMirrorSparParty,
   generateMirrorBotRoster,
   type MirrorBotRosterResult,
 } from './mirrorRoster.ts';

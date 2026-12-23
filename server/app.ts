@@ -21,6 +21,7 @@ import {
   isServerTimerKind,
   isTelemetryEventName,
   parseSlotIndex,
+  sanitizeMapId,
   sanitizeTimerRefKey,
   validateQuwanId,
   validateSaveSlotPayload,
@@ -75,6 +76,7 @@ import {
 } from './quota/index.ts';
 import { AuthoritativeActionsEngine, createActionsRouteHandler } from './actions/index.ts';
 import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
+import { TownMirrorPool } from './townMirrors.ts';
 import { createBotDiagRouteHandler } from './botDiag.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
@@ -339,6 +341,8 @@ export interface AppServerOptions {
   maxSpoolBytes?: number;
   /** Optional Bearer token override for `GET /api/internal/alerts/poll`. */
   alertsToken?: string;
+  /** Enforce strict server-side isolation on private solo maps (`home`/`manor`). Enabled in production `server/index.ts`. */
+  enforcePrivateSoloMaps?: boolean;
 }
 
 class PayloadTooLargeError extends Error {
@@ -1133,6 +1137,7 @@ export interface AppServerInstance {
   server: http.Server;
   db: AppDatabase;
   hub: WorldPresenceHub;
+  townMirrors: TownMirrorPool;
   spooler: OpsTelemetrySpooler;
   listen: (port?: number, host?: string) => Promise<{ port: number; host: string; url: string }>;
   close: () => Promise<void>;
@@ -1171,8 +1176,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const hub = new WorldPresenceHub({
     now,
     buildId,
+    enforcePrivateSoloMaps:
+      options.enforcePrivateSoloMaps ?? process.env.SNJLW_ENFORCE_PRIVATE_SOLO_MAPS === '1',
     resolveVerifiedProfile: (userId, slotIndex) => db.getVerifiedWsProfile(userId, slotIndex),
   });
+  const townMirrors = new TownMirrorPool({ db, now });
   const LEADERBOARD_CACHE_TTL_MS = 20_000;
   const leaderboardCache = new Map<
     LeaderboardKind,
@@ -1305,6 +1313,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     store: pvpStore,
     resolveUserSave: (userId, slotIndex) =>
       db.getPreferredOrLatestSaveSlot(userId, slotIndex)?.save ?? null,
+    resolveTownMirrorTarget: (quwanId) => db.getTownMirrorSparTarget(quwanId),
+    claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
     onTelemetry: (event, userId, meta) => {
       if (closed) return;
       try {
@@ -3206,6 +3216,63 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       return;
     }
 
+    if (method === 'GET' && pathname === '/api/world/mirrors') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      let mapIdRaw: string | null;
+      try {
+        mapIdRaw = new URL(req.url ?? pathname, 'http://localhost').searchParams.get('mapId');
+      } catch {
+        mapIdRaw = null;
+      }
+      const mapId = sanitizeMapId(mapIdRaw);
+      if (!mapId) {
+        sendJson(res, 400, { error: 'INVALID_MAP_ID', message: '无效的地图标识' });
+        return;
+      }
+      const onlineUserIds = hub.getOnlineUserIds();
+      const onlineInMap = hub.getMapOnlineUserIds(mapId);
+      onlineInMap.add(user.id);
+      const payload = measureSql(
+        rawDb,
+        'world.mirrors',
+        () =>
+          townMirrors.sampleForMap({
+            mapId,
+            viewerUserId: user.id,
+            onlineUserIds,
+            onlineCountInMap: onlineInMap.size,
+          }),
+        now,
+      );
+      sendJson(res, 200, payload);
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/settings/town-mirror') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const allowTownMirror = db.getUserAllowTownMirror(user.id);
+      sendJson(res, 200, { ok: true, allowTownMirror });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/settings/town-mirror') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
+      if (typeof body.allowTownMirror !== 'boolean') {
+        sendJson(res, 400, { error: 'INVALID_PAYLOAD', message: '请提供有效的留影巡游开关状态' });
+        return;
+      }
+      const updated = db.setUserAllowTownMirror(activeUser.id, body.allowTownMirror);
+      townMirrors.notifyPrivacyChanged(activeUser.id, updated);
+      sendJson(res, 200, { ok: true, allowTownMirror: updated });
+      return;
+    }
+
     const trainerCardMatch = /^\/api\/trainer\/([^/]+)$/.exec(pathname);
     if (method === 'GET' && trainerCardMatch?.[1]) {
       const user = requireActiveSession(req, res);
@@ -3958,6 +4025,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     server,
     db,
     hub,
+    townMirrors,
     spooler: opsSpooler,
     listen,
     close,

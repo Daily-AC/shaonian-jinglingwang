@@ -460,6 +460,11 @@ export interface SettingsModalProps {
   onToggleRetroDateEgg?: () => void;
   onToggleAutoHealAfterBattle?: () => void;
   onToggleV2Battle?: () => void;
+  allowTownMirror?: boolean;
+  allowTownMirrorBusy?: boolean;
+  onToggleAllowTownMirror?: () => void;
+  hideOfflineMirrors?: boolean;
+  onToggleHideOfflineMirrors?: () => void;
   onExportSave: () => void;
   onReturnLogin: () => void;
   onOpenMuseum?: () => void;
@@ -512,6 +517,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleRetroDateEgg,
   onToggleAutoHealAfterBattle,
   onToggleV2Battle,
+  allowTownMirror: allowTownMirrorProp,
+  allowTownMirrorBusy = false,
+  onToggleAllowTownMirror,
+  hideOfflineMirrors: hideOfflineMirrorsProp,
+  onToggleHideOfflineMirrors,
   onReturnLogin,
   onOpenUpdates,
   onOpenFeedback,
@@ -529,6 +539,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [localHotSpringSpeed, setLocalHotSpringSpeed] = useState<'fast30s' | 'classic10m'>(
     hotSpringSpeedProp ?? 'fast30s',
   );
+  const [localAllowTownMirror, setLocalAllowTownMirror] = useState(allowTownMirrorProp ?? true);
+  const [localHideOfflineMirrors, setLocalHideOfflineMirrors] = useState(hideOfflineMirrorsProp ?? false);
   const [localFs, setLocalFs] = useState(() => Boolean(document.fullscreenElement));
   const [netSnap, setNetSnap] = useState<AssetRouterSnapshot>(() => getAssetRouterSnapshot());
   const [probingNet, setProbingNet] = useState(false);
@@ -661,6 +673,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const activeAutoHeal = autoHealProp ?? localAutoHeal;
   const activeCalendarMode = calendarModeProp ?? localCalendarMode;
   const activeHotSpringSpeed = hotSpringSpeedProp ?? localHotSpringSpeed;
+  const activeAllowTownMirror = allowTownMirrorProp ?? localAllowTownMirror;
+  const activeHideOfflineMirrors = hideOfflineMirrorsProp ?? localHideOfflineMirrors;
   const activeFs = isFullscreenProp ?? localFs;
 
   const emitAudio = (patch: Partial<AudioSettingsPatch>) => {
@@ -839,6 +853,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <DeskButton aria-pressed={theaterMode} onClick={() => { if (!theaterMode) onToggleTheater(); }}>暗边外框</DeskButton>
             </div>
             <div>{switchButton('新手引导提示', '新手引导提示', activeGuide, onToggleGuideHints ?? (() => setLocalGuide(!activeGuide)))}</div>
+            <div>
+              {switchButton(
+                '允许我的留影在城镇巡游（接受离线切磋）',
+                allowTownMirrorBusy ? '城镇留影巡游（保存中…）' : '允许我的留影在城镇巡游',
+                activeAllowTownMirror,
+                onToggleAllowTownMirror ?? (() => setLocalAllowTownMirror(!activeAllowTownMirror)),
+              )}
+              {switchButton(
+                '隐藏城镇离线留影',
+                '隐藏城镇离线留影',
+                activeHideOfflineMirrors,
+                onToggleHideOfflineMirrors ?? (() => setLocalHideOfflineMirrors(!activeHideOfflineMirrors)),
+              )}
+            </div>
+            <p>开启留影巡游后，你离线时形象会在公共城镇缓步巡游并接受切磋，零排位分影响且不消耗任何资源；关闭后立即退场。</p>
             <div role="group" aria-label="纪年显示">
               <DeskButton aria-pressed={activeCalendarMode === 'quwan' && !activeRetro} onClick={() => changeDate('quwan214')}>趣丸历 214年</DeskButton>
               <DeskButton aria-pressed={activeCalendarMode === 'quwan' && activeRetro} onClick={() => changeDate('quwan213')}>213 复古</DeskButton>

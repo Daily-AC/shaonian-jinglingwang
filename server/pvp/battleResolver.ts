@@ -21,6 +21,7 @@ import type {
   PvpShieldSnapshot,
   PvpSkillSnapshot,
   PvpTurnEvent,
+  TownMirrorSparRule,
 } from '../../shared/protocol.ts';
 import {
   STATUS_META,
@@ -61,6 +62,7 @@ export interface PvpSideState {
   mustSwitch: boolean;
   pendingAction: SubmittedAction | null;
   isBot?: boolean;
+  isTownMirror?: boolean;
   botSourceNickname?: string;
   botDifficulty?: PvpBotDifficulty;
 }
@@ -81,6 +83,9 @@ export interface PvpBattleState {
   p2: PvpSideState;
   winnerUserId: number | null;
   endReason: PvpMatchEndReason | null;
+  isTownMirror?: boolean;
+  mirrorTargetQuwanId?: string;
+  mirrorRule?: TownMirrorSparRule;
 }
 
 export interface TurnResolutionResult {
@@ -142,6 +147,7 @@ export function createSideState(params: {
   rating: number;
   party: readonly SpriteInstance[];
   isBot?: boolean;
+  isTownMirror?: boolean;
   botSourceNickname?: string;
   botDifficulty?: PvpBotDifficulty;
 }): PvpSideState {
@@ -176,6 +182,7 @@ export function createSideState(params: {
     mustSwitch: false,
     pendingAction: null,
     ...(params.isBot ? { isBot: true } : {}),
+    ...(params.isTownMirror ? { isTownMirror: true } : {}),
     ...(params.botSourceNickname ? { botSourceNickname: params.botSourceNickname } : {}),
     ...(params.botDifficulty ? { botDifficulty: params.botDifficulty } : {}),
   };
@@ -432,6 +439,7 @@ function buildPlayerSnapshot(s: PvpSideState): PvpPlayerSnapshot {
     },
     party: s.party.map((pet, idx) => buildPublicPetSnapshot(pet, s.statuses[idx] ?? 'none')),
     ...(s.isBot ? { isBot: true } : {}),
+    ...(s.isTownMirror ? { isTownMirror: true } : {}),
     ...(s.botSourceNickname ? { botSourceNickname: s.botSourceNickname } : {}),
     ...(s.botDifficulty ? { botDifficulty: s.botDifficulty } : {}),
   };
@@ -468,6 +476,9 @@ export function buildBattleSnapshot(
     winnerUserId: state.winnerUserId,
     endReason: state.endReason,
     ...(botSideState ? { isBotMatch: true } : {}),
+    ...(state.isTownMirror ? { isTownMirror: true } : {}),
+    ...(state.mirrorTargetQuwanId ? { mirrorTargetQuwanId: state.mirrorTargetQuwanId } : {}),
+    ...(state.mirrorRule ? { mirrorRule: state.mirrorRule } : {}),
     ...(botSideState?.botSourceNickname
       ? { botSourceNickname: botSideState.botSourceNickname }
       : {}),

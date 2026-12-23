@@ -20,7 +20,6 @@ import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import {
   CrownStrip,
   GhibliEmptySlot,
-  GhibliFrame,
   UiIcon,
 } from '../../components/FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon, WeatherBadge } from '../../components/Icons.tsx';
@@ -49,14 +48,11 @@ import type {
 } from './pvpClient.ts';
 import {
   PVP_BATTLE_STAT_SHORT,
-  formatBotDifficultyLabel,
-  formatDurationZh,
-  formatEndReason,
-  formatMatchRatingNote,
   formatShieldLabel,
   hpBarColor,
   stripBotPrefix,
 } from './pvpCopy.ts';
+import { PvpSettlementPlate } from './PvpSettlementPlate.tsx';
 import '../../styles/pvp-ghibli.css';
 import '../../styles/battle-feel-2013.css';
 
@@ -410,7 +406,11 @@ const SideTopHud: React.FC<{
               className="pvp-gh-trainer-tag pvp-gh-trainer-tag--opp"
               title={`${player.nickname} · 积分 ${player.rating}`}
             >
-              {player.isBot && <span className="pvp-gh-bot-chip">【镜像AI】</span>}
+              {player.isBot && (
+                <span className="pvp-gh-bot-chip">
+                  {player.isTownMirror ? '【城镇留影】' : '【镜像AI】'}
+                </span>
+              )}
               {player.isBot ? stripBotPrefix(player.nickname) : `对手 · ${player.nickname}`}
             </span>
           </>
@@ -1839,7 +1839,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                     onReturnToLobby();
                   }}
                 >
-                  返回竞技场
+                  {snapshot.isTownMirror ? '返回城镇' : '返回竞技场'}
                 </button>
               )}
             </div>
@@ -1847,116 +1847,16 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         </div>
       </div>
 
-      {/* Match End Result Overlay (inline status layer, solid scrim, warm parchment GhibliFrame) */}
+      {/* Commercial Hand-Painted Match End Settlement Plate */}
       {lastMatchEnd && resultState && (
-        <div className="pvp-gh-result-scrim" role="status" aria-live="polite" aria-label="对战结算">
-          <div className="pvp-gh-result-box">
-            <GhibliFrame variant="wood_parchment" parchmentSurface showRivets>
-              <div className="pvp-gh-result-inner">
-                <div className="pvp-gh-result-crest">
-                  <HandPaintedIcon
-                    name={resultState.isWinner ? 'trophy' : resultState.isDraw ? 'star' : 'heart'}
-                    size={38}
-                  />
-                </div>
-                <div className="pvp-gh-result-title">
-                  {resultState.isDraw
-                    ? '势均力敌 · 平局！'
-                    : resultState.isWinner
-                      ? '对战大胜利！'
-                      : '惜败一局，加油！'}
-                </div>
-                <div className="pvp-gh-result-reason">
-                  {formatEndReason(lastMatchEnd.reason, resultState.isWinner, resultState.isDraw)}
-                </div>
-
-                {lastMatchEnd.isBotMatch && (
-                  <div className="pvp-gh-bot-summary" aria-label="镜像AI对手信息">
-                    <span className="pvp-gh-bot-chip">【镜像AI】</span>
-                    <span>
-                      {lastMatchEnd.botSourceNickname
-                        ? `复制自 ${lastMatchEnd.botSourceNickname} 的阵容`
-                        : '联盟守门员'}
-                      {' · '}
-                      {formatBotDifficultyLabel(lastMatchEnd.botDifficulty)}
-                    </span>
-                  </div>
-                )}
-
-                <div className="pvp-gh-result-stats">
-                  <div className="pvp-gh-result-tile">
-                    <span className="pvp-gh-result-k">回合与用时</span>
-                    <span className="pvp-gh-result-v pvp-gh-num">
-                      {lastMatchEnd.turns} 回合 · {formatDurationZh(lastMatchEnd.durationMs)}
-                    </span>
-                  </div>
-                  <div className="pvp-gh-result-tile">
-                    <span className="pvp-gh-result-k">
-                      {lastMatchEnd.mode === 'ranked_fair'
-                        ? `${lastMatchEnd.season} 排位积分`
-                        : '友谊赛积分'}
-                    </span>
-                    <span
-                      className={[
-                        'pvp-gh-result-v pvp-gh-num',
-                        !lastMatchEnd.isFriendRoom &&
-                        lastMatchEnd.mode === 'ranked_fair' &&
-                        lastMatchEnd.ratingDelta > 0
-                          ? 'pvp-gh-result-v--up'
-                          : !lastMatchEnd.isFriendRoom &&
-                              lastMatchEnd.mode === 'ranked_fair' &&
-                              lastMatchEnd.ratingDelta < 0
-                            ? 'pvp-gh-result-v--down'
-                            : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                    >
-                      {lastMatchEnd.ratingBefore} → {lastMatchEnd.ratingAfter}
-                      {lastMatchEnd.mode === 'casual_free'
-                        ? ' (不扣分)'
-                        : lastMatchEnd.isFriendRoom
-                          ? ' (不计分)'
-                          : ` (${lastMatchEnd.ratingDelta >= 0 ? `+${lastMatchEnd.ratingDelta}` : lastMatchEnd.ratingDelta})`}
-                    </span>
-                  </div>
-                </div>
-                {(() => {
-                  const note = formatMatchRatingNote(lastMatchEnd);
-                  return note ? <div className="pvp-gh-result-note">{note}</div> : null;
-                })()}
-
-                <div className="pvp-gh-result-actions">
-                  {onPlayAgain && (
-                    <button
-                      type="button"
-                      className="pvp-gh-btn pvp-gh-btn--gold"
-                      style={{ flex: 1, height: 48, fontSize: 17 }}
-                      onClick={() => {
-                        audio.playSfx('cardSnap');
-                        onPlayAgain();
-                      }}
-                    >
-                      <HandPaintedIcon name="sword" size={18} />
-                      再来一局！
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="pvp-gh-btn pvp-gh-btn--wood"
-                    style={{ flex: 1, height: 48, fontSize: 17 }}
-                    onClick={() => {
-                      audio.playSfx('uiClose');
-                      onReturnToLobby();
-                    }}
-                  >
-                    返回竞技场
-                  </button>
-                </div>
-              </div>
-            </GhibliFrame>
-          </div>
-        </div>
+        <PvpSettlementPlate
+          snapshot={snapshot}
+          lastMatchEnd={lastMatchEnd}
+          isWinner={resultState.isWinner}
+          isDraw={resultState.isDraw}
+          onRematch={onPlayAgain}
+          onClose={onReturnToLobby}
+        />
       )}
     </div>
   );

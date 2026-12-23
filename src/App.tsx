@@ -142,12 +142,14 @@ import {
   fetchPlayerMails,
   fetchSaveSlotBinary,
   fetchSaves,
+  fetchTownMirrors,
   isApiError,
   logoutAccount,
   markServerMailRead,
   onServerBuildChanged,
   onSessionReplaced,
   startServerTimer,
+  updateTownMirrorSetting,
   type AuthoritativeActionBridge,
   type ClaimServerMailResponse,
   type ClaimServerMailUpdatedSlot,
@@ -190,7 +192,11 @@ import type {
   StoryBattleHook,
   StoryEpisode,
   StoryProgressState,
+  TownMirrorSnapshot,
+  TownMirrorSparRewardInfo,
+  TownMirrorSparRule,
 } from '../shared/protocol.ts';
+import { isTownMirrorAllowedMap } from '../shared/protocol.ts';
 import { applyAuthoritativeOverrides } from '../shared/saveCodec/codec.ts';
 import { TELEMETRY_CODES, TELEMETRY_FLAGS } from '../shared/telemetryTaxonomy.ts';
 import {
@@ -453,6 +459,7 @@ function loadUiPrefs(): {
   retroDateEgg: boolean;
   autoHealAfterBattle: boolean;
   v2BattleEnabled: boolean;
+  hideOfflineMirrors: boolean;
 } {
   try {
     const raw = localStorage.getItem(PREF_STORAGE_KEY);
@@ -464,6 +471,7 @@ function loadUiPrefs(): {
         retroDateEgg: boolean;
         autoHealAfterBattle: boolean;
         v2BattleEnabled: boolean;
+        hideOfflineMirrors: boolean;
       }>;
       return {
         theaterMode: Boolean(p.theaterMode),
@@ -472,6 +480,7 @@ function loadUiPrefs(): {
         retroDateEgg: Boolean(p.retroDateEgg),
         autoHealAfterBattle: Boolean(p.autoHealAfterBattle),
         v2BattleEnabled: p.v2BattleEnabled !== false,
+        hideOfflineMirrors: Boolean(p.hideOfflineMirrors),
       };
     }
   } catch {
@@ -484,6 +493,7 @@ function loadUiPrefs(): {
     retroDateEgg: false,
     autoHealAfterBattle: false,
     v2BattleEnabled: true,
+    hideOfflineMirrors: false,
   };
 }
 
@@ -998,6 +1008,13 @@ export default function App() {
     }
     return initialPrefs.v2BattleEnabled;
   });
+  const [hideOfflineMirrors, setHideOfflineMirrors] = useState<boolean>(
+    initialPrefs.hideOfflineMirrors,
+  );
+  const [allowTownMirror, setAllowTownMirror] = useState<boolean>(true);
+  const [allowTownMirrorBusy, setAllowTownMirrorBusy] = useState<boolean>(false);
+  const [townMirrors, setTownMirrors] = useState<TownMirrorSnapshot[]>([]);
+  const appliedMirrorRewardRoomsRef = useRef<Set<string>>(new Set());
   const autoHealAfterBattleRef = useRef<boolean>(autoHealAfterBattle);
   autoHealAfterBattleRef.current = autoHealAfterBattle;
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -1112,12 +1129,62 @@ export default function App() {
           retroDateEgg,
           autoHealAfterBattle,
           v2BattleEnabled,
+          hideOfflineMirrors,
         }),
       );
     } catch {
       // ignore
     }
-  }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg, autoHealAfterBattle, v2BattleEnabled]);
+  }, [
+    theaterMode,
+    timerEnabled,
+    shakeEnabled,
+    retroDateEgg,
+    autoHealAfterBattle,
+    v2BattleEnabled,
+    hideOfflineMirrors,
+  ]);
+
+  // Sync user's server-side town mirror privacy flag whenever authUser changes
+  useEffect(() => {
+    if (!authUser) {
+      setAllowTownMirror(true);
+      setTownMirrors([]);
+      return;
+    }
+    setAllowTownMirror(authUser.allowTownMirror !== false);
+  }, [authUser]);
+
+  // Fetch static town offline mirrors once per public map entry (zero periodic WS movement packets)
+  useEffect(() => {
+    const mapId = save?.mapId;
+    if (
+      screen !== 'world' ||
+      !authUser ||
+      sessionLock ||
+      hideOfflineMirrors ||
+      !mapId ||
+      !isTownMirrorAllowedMap(mapId)
+    ) {
+      setTownMirrors([]);
+      return undefined;
+    }
+    let cancelled = false;
+    void fetchTownMirrors(mapId)
+      .then((res) => {
+        if (!cancelled) {
+          setTownMirrors(res.mirrors);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTownMirrors([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [screen, authUser?.id, sessionLock, hideOfflineMirrors, save?.mapId]);
 
   // Responsive full-bleed scaling (native 1280x720 HD stage + mobile safe-area / visualViewport)
   useEffect(() => {
@@ -1666,8 +1733,17 @@ export default function App() {
   ]);
 
   // Silent 10s playtime persistence (side-effect free outside setSave updater!)
+  // Paused while PVP modal is open so background lazy saves cannot race server-authored town-mirror reward credits.
   useEffect(() => {
-    if (screen !== 'world' || sessionLock || connectionLost || !saveRef.current) return;
+    if (
+      screen !== 'world' ||
+      sessionLock ||
+      connectionLost ||
+      activeModal?.kind === 'pvp' ||
+      !saveRef.current
+    ) {
+      return;
+    }
     const id = window.setInterval(() => {
       if (
         sessionLockRef.current ||
@@ -1694,7 +1770,7 @@ export default function App() {
       }
     }, 10000);
     return () => window.clearInterval(id);
-  }, [screen, activeSlotIdx, sessionLock, connectionLost, saveSync, putMemorySlot]);
+  }, [screen, activeSlotIdx, sessionLock, connectionLost, activeModal?.kind, saveSync, putMemorySlot]);
 
   const enqueueRewardCelebration = useCallback((payload: RewardCelebrationPayload) => {
     if (!payload.entries.length) return;
@@ -2481,6 +2557,56 @@ export default function App() {
     [runRealPreload],
   );
 
+  const handleSparOfflineMirror = useCallback(
+    (target: { quwanId: string; nickname: string; rule: TownMirrorSparRule }) => {
+      audio.playSfx('click');
+      setDialogue(null);
+      const openArena = () => {
+        setActiveModal({
+          kind: 'pvp',
+          initialTab: 'match',
+          initialMode: target.rule === 'fair_100' ? 'ranked_fair' : 'casual_free',
+          autoMirrorSparTarget: target,
+        });
+      };
+      if (!isPackMarkedReady('multiplayer')) {
+        runRealPreload({
+          pack: 'all',
+          title: '正在准备留影切磋舞台…',
+          subtitle: '先准备好对战画面资源，随后立即进入切磋！',
+          extraPaths: ['./assets/maps/battle_pvp_arena_ghibli.jpg'],
+          isMultiplayerGate: true,
+          onReady: openArena,
+        });
+        return;
+      }
+      openArena();
+    },
+    [runRealPreload],
+  );
+
+  const handleToggleAllowTownMirror = useCallback(async () => {
+    if (!authUserRef.current || allowTownMirrorBusy) return;
+    const nextValue = !allowTownMirror;
+    setAllowTownMirrorBusy(true);
+    try {
+      const res = await updateTownMirrorSetting(nextValue);
+      setAllowTownMirror(res.allowTownMirror);
+      setAuthUser((prev) => (prev ? { ...prev, allowTownMirror: res.allowTownMirror } : prev));
+      showToast(
+        res.allowTownMirror
+          ? '已开启城镇留影巡游，离线时你的留影会在公共城镇巡游并接受切磋。'
+          : '已关闭城镇留影巡游，你的留影已立即从所有城镇退场。',
+        2800,
+      );
+    } catch {
+      audio.playSfx('errorBuzz');
+      showToast('更新留影巡游设置失败，请稍后再试。', 2400);
+    } finally {
+      setAllowTownMirrorBusy(false);
+    }
+  }, [allowTownMirror, allowTownMirrorBusy, showToast]);
+
   const handleSlotPearlsCredited = useCallback(
     (receipt: ClaimServerMailUpdatedSlot, award: SlotCredit) => {
       const cur = saveRef.current;
@@ -2493,6 +2619,79 @@ export default function App() {
     },
     [saveSync, putMemorySlot],
   );
+
+  const handleTownMirrorReward = useCallback(
+    (roomId: string, reward: TownMirrorSparRewardInfo) => {
+      if (
+        sessionLockRef.current ||
+        reward.pearlsGranted <= 0 ||
+        !reward.updatedSlot ||
+        appliedMirrorRewardRoomsRef.current.has(roomId)
+      ) {
+        return;
+      }
+      const seen = appliedMirrorRewardRoomsRef.current;
+      seen.add(roomId);
+      if (seen.size > 32) {
+        const oldest = seen.values().next().value;
+        if (oldest !== undefined) seen.delete(oldest);
+      }
+      const receipt = reward.updatedSlot;
+      const award: SlotCredit = { pearls: reward.pearlsGranted, stamps: 0 };
+      const epoch = slotEntryEpochRef.current;
+      void saveSync
+        .applyExternalSlotCredit(
+          receipt,
+          award,
+          () => {
+            if (sessionLockRef.current || epoch !== slotEntryEpochRef.current) return null;
+            return saveRef.current;
+          },
+          (next) => {
+            if (sessionLockRef.current || epoch !== slotEntryEpochRef.current) return;
+            saveRef.current = next;
+            setSave(next);
+            putMemorySlot(next);
+          },
+        )
+        .then((outcome) => {
+          if (outcome !== 'stale_or_mismatch') return;
+          const current = saveRef.current;
+          if (
+            !current ||
+            sessionLockRef.current ||
+            epoch !== slotEntryEpochRef.current ||
+            current.slotIndex !== receipt.slotIndex
+          ) {
+            return;
+          }
+          const known = saveSync.getSnapshot().versions[current.slotIndex];
+          if (known !== undefined && receipt.version > known) {
+            // A version was missed (e.g. concurrent write on another device): flush through
+            // the standard version-checked path so conflict reconciliation handles it safely.
+            void saveSync.flushSave({ ...current });
+          }
+        });
+    },
+    [saveSync, putMemorySlot],
+  );
+
+  // Sync server-credited pearls & save version immediately when a town-mirror spar awards daily pearls
+  useEffect(() => {
+    return pvpController.subscribe((snap) => {
+      const end = snap.lastMatchEnd;
+      const reward = end?.townMirrorReward;
+      if (
+        !end?.isTownMirror ||
+        !reward ||
+        reward.pearlsGranted <= 0 ||
+        !reward.updatedSlot
+      ) {
+        return;
+      }
+      handleTownMirrorReward(end.roomId, reward);
+    });
+  }, [pvpController, handleTownMirrorReward]);
 
   const runCredit = useCallback(
     async <T extends ClaimServerMailResponse | BlessFriendHomeResponse>(
@@ -7203,6 +7402,9 @@ export default function App() {
                 captureGuideSpeciesId={captureGuideSpeciesId}
                 remoteFeed={authUser && !PRIVATE_SOLO_MAPS.has(save.mapId) ? mpClient : undefined}
                 selfPlayerId={mpSnap.selfPlayerId}
+                selfQuwanId={authUser?.quwanId || save.quwanId}
+                offlineMirrors={authUser && isTownMirrorAllowedMap(save.mapId) ? townMirrors : undefined}
+                hideOfflineMirrors={hideOfflineMirrors}
                 onClickRemotePlayer={handleClickRemotePlayer}
                 remoteChatBubbles={mpSnap.remoteChatBubbles}
                 onPortal={p => p.lockedHint
@@ -8472,6 +8674,17 @@ export default function App() {
                   onToggleShake={() => setShakeEnabled((v) => !v)}
                   onToggleGuideHints={() => (guidesSkipped ? handleRestartGuides() : handleSkipGuides())}
                   onToggleRetroDateEgg={() => setRetroDateEgg((v) => !v)}
+                  allowTownMirror={allowTownMirror}
+                  allowTownMirrorBusy={allowTownMirrorBusy}
+                  onToggleAllowTownMirror={authUser ? () => void handleToggleAllowTownMirror() : undefined}
+                  hideOfflineMirrors={hideOfflineMirrors}
+                  onToggleHideOfflineMirrors={() => {
+                    setHideOfflineMirrors((prev) => {
+                      const next = !prev;
+                      showToast(next ? '已隐藏城镇离线留影' : '已恢复显示城镇离线留影', 2000);
+                      return next;
+                    });
+                  }}
                   onToggleAutoHealAfterBattle={() => {
                     setAutoHealAfterBattle((prev) => {
                       const next = !prev;
@@ -8597,6 +8810,7 @@ export default function App() {
                   initialTab={activeModal.initialTab}
                   autoJoinRoomCode={activeModal.autoJoinRoomCode}
                   autoCreateFriendTarget={activeModal.autoCreateFriendTarget}
+                  autoMirrorSparTarget={activeModal.autoMirrorSparTarget}
                   v2BattleEnabled={v2BattleEnabled}
                   screenShakeEnabled={shakeEnabled}
                   onFallbackClassic={() => setV2BattleEnabled(false)}
@@ -8605,6 +8819,7 @@ export default function App() {
                       await saveSync.flushSave(saveRef.current).catch(() => false);
                     }
                   }}
+                  onTownMirrorReward={handleTownMirrorReward}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8759,6 +8974,11 @@ export default function App() {
                   fallbackNickname={activeModal.nickname}
                   isAuthenticated={Boolean(authUser)}
                   localSaveFallback={save}
+                  allowTownMirrorSelf={allowTownMirror}
+                  allowTownMirrorBusy={allowTownMirrorBusy}
+                  onToggleAllowTownMirrorSelf={
+                    authUser ? () => void handleToggleAllowTownMirror() : undefined
+                  }
                   onOpenCostume={() =>
                     openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
                   }
@@ -8766,6 +8986,7 @@ export default function App() {
                   onToast={showToast}
                   onVisitHome={(quwanId) => handleVisitFriendHome(quwanId, activeModal.nickname)}
                   onChallengeDuel={handleChallengeFriendDuel}
+                  onSparOfflineMirror={handleSparOfflineMirror}
                   onFriendsChanged={() => {
                     if (!authUser) return;
                     void fetchFriends()

@@ -47,6 +47,40 @@ export function isPrivateSoloMap(mapId: string | null | undefined): boolean {
   return typeof mapId === 'string' && PRIVATE_SOLO_MAPS.has(mapId as MapId);
 }
 
+/** Single-player challenge / sanctuary maps where offline town mirrors are never spawned. */
+export const TOWN_MIRROR_EXCLUDED_MAPS: ReadonlySet<MapId> = new Set<MapId>([
+  'home',
+  'manor',
+  'gym_victory',
+  'gym_forest',
+  'gym_steel',
+  'gym_wave',
+  'gym_fighter',
+  'gym_bug',
+  'shenshou',
+  'longdong',
+]);
+
+export function isTownMirrorAllowedMap(mapId: string | null | undefined): mapId is MapId {
+  return (
+    typeof mapId === 'string' &&
+    VALID_MAP_IDS.has(mapId as MapId) &&
+    !TOWN_MIRROR_EXCLUDED_MAPS.has(mapId as MapId)
+  );
+}
+
+export const TOWN_MIRROR_TARGET_TOTAL = 4;
+export const TOWN_MIRROR_MAX_MIRRORS = 3;
+export const TOWN_MIRROR_DAILY_REWARD_LIMIT = 3;
+export const TOWN_MIRROR_REWARD_PEARLS = 120;
+
+export type TownMirrorSparRule = 'original' | 'fair_100';
+
+export const VALID_TOWN_MIRROR_SPAR_RULES: ReadonlySet<TownMirrorSparRule> = new Set([
+  'original',
+  'fair_100',
+]);
+
 // ==================== Auth & Save REST DTOs ====================
 
 export interface AuthUser {
@@ -54,6 +88,8 @@ export interface AuthUser {
   quwanId: string;
   username: string;
   displayName: string;
+  /** Whether this trainer allows their offline mirror to patrol public towns (default true). */
+  allowTownMirror?: boolean;
 }
 
 export interface SaveSlotPartyPreviewItem {
@@ -396,6 +432,57 @@ export interface RemotePlayerState {
   avatar: RemoteAvatar;
   seq: number;
   updatedAt: number;
+  /** True only for client-local offline mirror patrols (never present on live WS peers). */
+  isOfflineMirror?: boolean;
+  lastActiveAt?: string;
+  totalPower?: number;
+  badgeCount?: number;
+}
+
+export interface TownMirrorSnapshot {
+  /** Virtual identifier prefixed with `mirror_` (never collides with live `u_<id>`). */
+  mirrorId: string;
+  quwanId: string;
+  nickname: string;
+  mapId: MapId;
+  avatar: RemoteAvatar;
+  lastActiveAt: string;
+  totalPower: number;
+  badgeCount: number;
+  /** Deterministic seed for client-local A* patrol pacing and spawn slot selection. */
+  seed: number;
+}
+
+export interface TownMirrorsResponse {
+  ok: true;
+  mapId: MapId;
+  targetTotal: number;
+  onlineCount: number;
+  mirrors: TownMirrorSnapshot[];
+  serverTime: number;
+}
+
+export interface TownMirrorSettingsResponse {
+  ok: true;
+  allowTownMirror: boolean;
+}
+
+export interface TownMirrorSettingsUpdateRequest {
+  allowTownMirror: boolean;
+}
+
+export interface TownMirrorSparRewardInfo {
+  pearlsGranted: number;
+  dailyRewardedCount: number;
+  dailyRewardLimit: number;
+  targetAlreadyRewarded: boolean;
+  dailyCapReached: boolean;
+  updatedSlot?: {
+    slotIndex: 0 | 1 | 2;
+    version: number;
+    pearls: number;
+    stamps: number;
+  } | null;
 }
 
 export type ChatChannel = 'map' | 'world';
@@ -1313,6 +1400,7 @@ export type PvpRatingNote =
   | 'normal'
   | 'casual_free'
   | 'friend_room'
+  | 'town_mirror'
   | 'bot_half'
   | 'bot_cap_1300'
   | 'bot_daily_limit';
@@ -1400,6 +1488,7 @@ export interface PvpPlayerSnapshot {
   active: PvpActiveSlotState;
   party: PvpPetSnapshot[];
   isBot?: boolean;
+  isTownMirror?: boolean;
   botSourceNickname?: string;
   botDifficulty?: PvpBotDifficulty;
 }
@@ -1424,6 +1513,9 @@ export interface PvpBattleSnapshot {
   winnerUserId?: number | null;
   endReason?: PvpMatchEndReason | null;
   isBotMatch?: boolean;
+  isTownMirror?: boolean;
+  mirrorTargetQuwanId?: string;
+  mirrorRule?: TownMirrorSparRule;
   botSourceNickname?: string;
   botDifficulty?: PvpBotDifficulty;
 }
@@ -1508,6 +1600,15 @@ export type PvpClientWsMessage =
   | {
       type: 'pvp_reconnect';
       roomId?: string;
+    }
+  | {
+      type: 'pvp_mirror_spar';
+      targetQuwanId: string;
+      rule: TownMirrorSparRule;
+      party?: SpriteInstance[];
+      fairBuilds?: PvpFairBuildEntry[];
+      nickname?: string;
+      slotIndex?: 0 | 1 | 2;
     };
 
 export type PvpServerWsMessage =
@@ -1597,6 +1698,10 @@ export type PvpServerWsMessage =
       ratingDelta: number;
       ratingNote?: PvpRatingNote;
       isBotMatch?: boolean;
+      isTownMirror?: boolean;
+      mirrorTargetQuwanId?: string;
+      mirrorRule?: TownMirrorSparRule;
+      townMirrorReward?: TownMirrorSparRewardInfo;
       botSourceNickname?: string;
       botDifficulty?: PvpBotDifficulty;
       isFriendRoom?: boolean;
@@ -1625,6 +1730,7 @@ export interface PvpMatchRecord {
   durationMs: number;
   createdAt: string;
   isBot?: boolean;
+  isTownMirror?: boolean;
   isFriendRoom?: boolean;
   botNickname?: string;
 }
@@ -2234,6 +2340,8 @@ export interface TrainerPublicCard {
   serverName: string;
   online: boolean;
   currentMapId: MapId | null;
+  lastActiveAt?: string | null;
+  allowTownMirror?: boolean;
   friendshipStatus: 'self' | 'none' | 'friends' | 'pending_out' | 'pending_in';
   partyPreview: TrainerPartyPreview[];
 }

@@ -8,7 +8,12 @@ import type { SaveSlot } from '../../data/types.ts';
 import { sendDuelInviteApi } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { pageAccountHeaders } from '../../engine/pageAccount.ts';
-import type { PvpFairBuildEntry, PvpMode } from '../../../shared/protocol.ts';
+import type {
+  PvpFairBuildEntry,
+  PvpMode,
+  TownMirrorSparRewardInfo,
+  TownMirrorSparRule,
+} from '../../../shared/protocol.ts';
 import { PvpBattleV2 } from './PvpBattleV2.tsx';
 import { PvpBattleView } from './PvpBattleView.tsx';
 import { PvpFairTeamBuilder } from './PvpFairTeamBuilder.tsx';
@@ -48,6 +53,8 @@ export interface PvpArenaModalProps {
   autoJoinRoomCode?: string;
   /** Optional friend target to auto-create a friend room and dispatch duel invite. */
   autoCreateFriendTarget?: { quwanId: string; nickname: string } | null;
+  /** Optional offline town mirror target to immediately start a zero-rating mirror spar. */
+  autoMirrorSparTarget?: { quwanId: string; nickname: string; rule: TownMirrorSparRule } | null;
   /** Use the unified V2 PixiJS+GSAP battle stage for live PVP (matches PVE setting; defaults on). */
   v2BattleEnabled?: boolean;
   /** Respect the player's screen shake setting during PVP hits. */
@@ -56,6 +63,8 @@ export interface PvpArenaModalProps {
   onFallbackClassic?: () => void;
   /** Flush pending local save to cloud before starting casual_free PVP so server reads latest EVs/party. */
   onFlushSaveBeforePvp?: () => Promise<void>;
+  /** Synchronize server-credited town-mirror spar rewards (works for both shared and standalone controllers). */
+  onTownMirrorReward?: (roomId: string, reward: TownMirrorSparRewardInfo) => void;
   onToast?: (msg: string) => void;
   onClose: () => void;
 }
@@ -88,10 +97,12 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   initialTab = 'match',
   autoJoinRoomCode: invitationCode,
   autoCreateFriendTarget: invitationTarget = null,
+  autoMirrorSparTarget: mirrorSparProp = null,
   v2BattleEnabled = true,
   screenShakeEnabled = true,
   onFallbackClassic,
   onFlushSaveBeforePvp,
+  onTownMirrorReward,
   onToast,
   onClose,
 }) => {
@@ -104,6 +115,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const sameAccount = currentUserId === openingUserId;
   const autoJoinRoomCode = sameAccount ? invitationCode : undefined;
   const autoCreateFriendTarget = sameAccount ? invitationTarget : null;
+  const autoMirrorSparTarget = sameAccount ? mirrorSparProp : null;
   const cleanedAutoJoinCode = useMemo(
     () =>
       autoJoinRoomCode
@@ -139,6 +151,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   saveRef.current = save;
   const onFlushSaveBeforePvpRef = useRef(onFlushSaveBeforePvp);
   onFlushSaveBeforePvpRef.current = onFlushSaveBeforePvp;
+  const onTownMirrorRewardRef = useRef(onTownMirrorReward);
+  onTownMirrorRewardRef.current = onTownMirrorReward;
   const onToastRef = useRef(onToast);
   onToastRef.current = onToast;
 
@@ -155,6 +169,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const actionBusyRef = useRef(false);
   const autoCreateFiredRef = useRef<string | null>(null);
   const autoJoinFiredRef = useRef<string | null>(null);
+  const autoMirrorSparFiredRef = useRef<string | null>(null);
   const joinInputRef = useRef<HTMLInputElement | null>(null);
 
   // Leaderboard state
@@ -174,7 +189,21 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
 
-  useEffect(() => controller.subscribe(setState), [controller]);
+  useEffect(() => {
+    return controller.subscribe((next) => {
+      setState(next);
+      const end = next.lastMatchEnd;
+      const reward = end?.townMirrorReward;
+      if (
+        end?.isTownMirror &&
+        reward &&
+        reward.pearlsGranted > 0 &&
+        reward.updatedSlot
+      ) {
+        onTownMirrorRewardRef.current?.(end.roomId, reward);
+      }
+    });
+  }, [controller]);
 
   // Wait only for this visit's initial read. Starting a game never grants
   // permission to overwrite a preset with a default or cached lineup.
@@ -413,6 +442,57 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     [buildPayload, controller, prepareLineup],
   );
 
+  const handleStartMirrorSpar = useCallback(
+    (target: { quwanId: string; nickname: string; rule: TownMirrorSparRule }) => {
+      if (saveRef.current.party.length === 0) {
+        onToastRef.current?.('随身背包还没有出战精灵，先去带上伙伴吧！');
+        return;
+      }
+      if (controller.getState().connectionStatus !== 'connected') {
+        onToastRef.current?.('现在是离线状态，登录联网后就能与留影切磋啦！');
+        return;
+      }
+      const targetMode: PvpMode = target.rule === 'fair_100' ? 'ranked_fair' : 'casual_free';
+      return prepareLineup('casual_free', () => {
+        audio.playSfx('turnBanner');
+        const latestSave = saveRef.current;
+        controller.startTownMirrorSpar({
+          targetQuwanId: target.quwanId,
+          rule: target.rule,
+          party: clampCasualPartyForPvp(latestSave.party),
+          nickname: latestSave.playerName,
+          slotIndex: latestSave.slotIndex,
+        });
+        setMode(targetMode);
+      });
+    },
+    [controller, prepareLineup],
+  );
+
+  // Auto-launch town offline mirror spar once when opened from an offline trainer's card
+  useEffect(() => {
+    if (!autoMirrorSparTarget) return;
+    if (
+      state.connectionStatus !== 'connected' ||
+      state.view !== 'lobby' ||
+      state.createdRoom ||
+      state.queuedMode
+    ) {
+      return;
+    }
+    const sig = `${autoMirrorSparTarget.quwanId}:${autoMirrorSparTarget.rule}`;
+    if (autoMirrorSparFiredRef.current === sig) return;
+    autoMirrorSparFiredRef.current = sig;
+    void handleStartMirrorSpar(autoMirrorSparTarget);
+  }, [
+    autoMirrorSparTarget,
+    handleStartMirrorSpar,
+    state.connectionStatus,
+    state.createdRoom,
+    state.queuedMode,
+    state.view,
+  ]);
+
   const handleJoinRoom = useCallback(
     (overrideCode?: string) => {
       const targetCode = (overrideCode ?? joinCode)
@@ -532,7 +612,24 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   // Full-bleed 1280x720 colosseum when inside a live PVP battle (V2 PixiJS+GSAP unified with PVE, classic fallback)
   if (isInBattle && state.snapshot) {
+    const snapIsMirror = Boolean(state.snapshot.isTownMirror);
+    const handleReturnFromBattle = () => {
+      controller.returnToLobby();
+      if (snapIsMirror && autoMirrorSparTarget) {
+        onClose();
+      }
+    };
     const handlePlayAgain = () => {
+      if (snapIsMirror && state.snapshot?.mirrorTargetQuwanId && state.snapshot?.mirrorRule) {
+        const replayTarget = {
+          quwanId: state.snapshot.mirrorTargetQuwanId,
+          nickname: state.snapshot.botSourceNickname ?? '留影',
+          rule: state.snapshot.mirrorRule,
+        };
+        controller.returnToLobby();
+        void handleStartMirrorSpar(replayTarget);
+        return;
+      }
       const lastMode = state.snapshot?.mode ?? mode;
       controller.returnToLobby();
       setFriendOpen(false);
@@ -556,7 +653,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
           screenShakeEnabled={screenShakeEnabled}
           onAction={(action, idx) => controller.submitAction(action, idx)}
           onReconnect={() => controller.requestReconnect(state.snapshot?.roomId)}
-          onReturnToLobby={() => controller.returnToLobby()}
+          onReturnToLobby={handleReturnFromBattle}
           onPlayAgain={handlePlayAgain}
           onClearError={() => controller.clearError()}
           onStageError={() => {
@@ -581,7 +678,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         screenShakeEnabled={screenShakeEnabled}
         onAction={(action, idx) => controller.submitAction(action, idx)}
         onReconnect={() => controller.requestReconnect(state.snapshot?.roomId)}
-        onReturnToLobby={() => controller.returnToLobby()}
+        onReturnToLobby={handleReturnFromBattle}
         onPlayAgain={handlePlayAgain}
         onClearError={() => controller.clearError()}
       />
@@ -834,7 +931,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                       {m.p1Nickname} 对战 {m.p2Nickname}
                       <small>
                         {MODE_DISPLAY[m.mode].title}
-                        {m.isBot && ' · 【镜像AI】'}
+                        {m.isTownMirror ? ' · 【城镇留影】' : m.isBot ? ' · 【镜像AI】' : ''}
                         {m.isFriendRoom && ' · 好友约战'}
                         {' · '}
                         {m.turns} 回合 · {formatDurationZh(m.durationMs)}

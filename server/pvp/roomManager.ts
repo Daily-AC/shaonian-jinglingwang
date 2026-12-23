@@ -8,6 +8,8 @@ import type {
   PvpMode,
   PvpRatingNote,
   PvpServerWsMessage,
+  TownMirrorSparRewardInfo,
+  TownMirrorSparRule,
 } from '../../shared/protocol.ts';
 import {
   PVP_BOT_DAILY_RATED_LIMIT,
@@ -38,16 +40,21 @@ import {
   resolveBattleStep,
   validatePlayerAction,
 } from './battleResolver.ts';
-import { generateMirrorBotRoster } from './mirrorRoster.ts';
+import {
+  buildTownMirrorSparParty,
+  convertPartyToFairBuilds,
+  generateMirrorBotRoster,
+} from './mirrorRoster.ts';
 import {
   isPvpClientMessageType,
   parsePvpClientMessage,
   peekIsPvpRawMessage,
 } from './protocol.ts';
-import { validateRoster, validateSubmissionPayload } from './roster.ts';
+import { validateFairBuilds, validateRoster, validateSubmissionPayload } from './roster.ts';
 import {
   PVP_DEFAULT_RATING,
   PVP_DEFAULT_SEASON,
+  getBeijingDayRangeIso,
   isBotUserId,
   type PvpStore,
 } from './store.ts';
@@ -105,6 +112,20 @@ export interface PvpRoomManagerOptions {
   idFactory?: () => string;
   codeFactory?: () => string;
   resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
+  resolveTownMirrorTarget?: (quwanId: string) => {
+    userId: number;
+    quwanId: string;
+    nickname: string;
+    allowTownMirror: boolean;
+    party: SpriteInstance[];
+  } | null;
+  claimTownMirrorReward?: (params: {
+    challengerUserId: number;
+    targetUserId: number;
+    matchId: string;
+    rewardDate: string;
+    slotIndex?: 0 | 1 | 2;
+  }) => TownMirrorSparRewardInfo;
   onTelemetry?: (
     event: PvpTelemetryEvent,
     userId: number,
@@ -132,6 +153,7 @@ interface QueueEntry {
   botOfferSent?: boolean;
   botOfferDeclined?: boolean;
   isBot?: boolean;
+  isTownMirror?: boolean;
   botSourceNickname?: string;
   botDifficulty?: PvpBotDifficulty;
 }
@@ -158,6 +180,11 @@ interface ActiveRoomRecord {
   /** Independent RNG isolated from battle settlement RNG. */
   botRng: (() => number) | null;
   botConsecutiveSwitches: number;
+  isTownMirror?: boolean;
+  mirrorTargetUserId?: number;
+  mirrorTargetQuwanId?: string;
+  mirrorRule?: TownMirrorSparRule;
+  challengerSlotIndex?: 0 | 1 | 2;
 }
 
 export function createSystemScheduler(): PvpScheduler {
@@ -285,6 +312,8 @@ export class PvpRoomManager {
   private readonly idFactory: () => string;
   private readonly codeFactory: () => string;
   private readonly resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
+  private readonly resolveTownMirrorTarget?: PvpRoomManagerOptions['resolveTownMirrorTarget'];
+  private readonly claimTownMirrorReward?: PvpRoomManagerOptions['claimTownMirrorReward'];
   private readonly onTelemetry?: PvpRoomManagerOptions['onTelemetry'];
   private nextBotUserId = -1;
 
@@ -325,6 +354,8 @@ export class PvpRoomManager {
     this.idFactory = options.idFactory ?? (() => `pvp_${crypto.randomUUID()}`);
     this.codeFactory = options.codeFactory ?? defaultGenerateCode;
     this.resolveUserSave = options.resolveUserSave;
+    this.resolveTownMirrorTarget = options.resolveTownMirrorTarget;
+    this.claimTownMirrorReward = options.claimTownMirrorReward;
     this.onTelemetry = options.onTelemetry;
   }
 
@@ -488,7 +519,8 @@ export class PvpRoomManager {
     if (
       msg.type === 'pvp_queue_join' ||
       msg.type === 'pvp_room_create' ||
-      msg.type === 'pvp_room_join'
+      msg.type === 'pvp_room_join' ||
+      msg.type === 'pvp_mirror_spar'
     ) {
       const slotIndex = msg.slotIndex ?? extractRawSlotIndex(raw);
       if (slotIndex !== undefined) {
@@ -523,6 +555,9 @@ export class PvpRoomManager {
         return true;
       case 'pvp_reconnect':
         this.onReconnect(conn, msg.roomId);
+        return true;
+      case 'pvp_mirror_spar':
+        this.onMirrorSpar(conn, msg);
         return true;
     }
   }
@@ -942,6 +977,155 @@ export class PvpRoomManager {
     this.broadcastQueueStatus(mode);
   }
 
+  private onMirrorSpar(
+    conn: ConnectionRecord,
+    msg: Extract<PvpClientWsMessage, { type: 'pvp_mirror_spar' }>,
+  ): void {
+    if (!this.ensureNotBusy(conn)) return;
+
+    if (!this.resolveTownMirrorTarget) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'MIRROR_UNAVAILABLE',
+        message: '城镇留影切磋暂未开放',
+      });
+      return;
+    }
+
+    const target = this.resolveTownMirrorTarget(msg.targetQuwanId);
+    if (!target) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'TRAINER_NOT_FOUND',
+        message: '未找到这位训练师的留影档案',
+      });
+      return;
+    }
+
+    if (target.userId === conn.userId) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'CANNOT_SPAR_SELF',
+        message: '不能与自己的留影切磋哦～',
+      });
+      return;
+    }
+
+    if (!target.allowTownMirror) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'MIRROR_DISABLED',
+        message: '这位训练师已关闭城镇留影巡游与切磋',
+      });
+      return;
+    }
+
+    const mode: PvpMode = msg.rule === 'fair_100' ? 'ranked_fair' : 'casual_free';
+    let challengerParty: SpriteInstance[];
+    let challengerNickname: string;
+
+    if (msg.rule === 'fair_100') {
+      if (Array.isArray(msg.fairBuilds) && msg.fairBuilds.length > 0) {
+        const resolved = this.resolveValidatedEntryRoster(conn, 'ranked_fair', msg);
+        if (!resolved.ok) return;
+        challengerParty = resolved.party;
+        challengerNickname = resolved.nickname;
+      } else {
+        const save = this.resolveUserSave ? this.resolveUserSave(conn.userId, msg.slotIndex) : null;
+        const sourceParty =
+          save && Array.isArray(save.party) && save.party.length > 0
+            ? save.party
+            : Array.isArray(msg.party)
+              ? msg.party
+              : [];
+        const converted = convertPartyToFairBuilds(sourceParty);
+        const check = validateFairBuilds(converted);
+        if (!check.ok || check.normalizedParty.length === 0) {
+          this.sendToUser(conn.userId, {
+            type: 'pvp_error',
+            code: 'NO_SAVE_ROSTER',
+            message: '请先准备好至少 1 只随身精灵再来切磋哦～',
+          });
+          return;
+        }
+        challengerParty = check.normalizedParty;
+        challengerNickname = save?.playerName?.trim()
+          ? sanitizeNickname(save.playerName, conn.displayName)
+          : msg.nickname
+            ? sanitizeNickname(msg.nickname)
+            : conn.displayName;
+      }
+    } else {
+      const resolved = this.resolveValidatedEntryRoster(conn, 'casual_free', msg);
+      if (!resolved.ok) return;
+      challengerParty = resolved.party;
+      challengerNickname = resolved.nickname;
+    }
+
+    if (this.userQueuedMode.has(conn.userId)) {
+      this.removeFromQueue(conn.userId, 'cancelled', true);
+    }
+
+    const nowMs = this.scheduler.now();
+    const humanRating = this.lookupRating(conn.userId, mode);
+    const botUserId = this.allocateBotUserId();
+    const roomId = this.idFactory();
+    const baseSeed = this.seedFactory(roomId, conn.userId, botUserId);
+    const rosterRng = createSeededRng((baseSeed ^ 0x6b2f93d1) >>> 0);
+
+    const mirrorRoster = buildTownMirrorSparParty({
+      targetParty: target.party,
+      targetNickname: target.nickname,
+      rule: msg.rule,
+      humanRating,
+      rng: rosterRng,
+    });
+    if (mirrorRoster.party.length === 0) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'MIRROR_ROSTER_EMPTY',
+        message: '对方留影暂时没有可出战的精灵阵容',
+      });
+      return;
+    }
+
+    const humanEntry: QueueEntry = {
+      userId: conn.userId,
+      quwanId: conn.quwanId,
+      nickname: challengerNickname,
+      mode,
+      rating: humanRating,
+      party: challengerParty,
+      queuedAt: nowMs,
+    };
+
+    // HARD ISOLATION: virtual negative botUserId is used for p2; target.userId is NEVER placed in userActiveRoom
+    const mirrorEntry: QueueEntry = {
+      userId: botUserId,
+      quwanId: target.quwanId,
+      nickname: mirrorRoster.nickname,
+      mode,
+      rating: humanRating,
+      party: mirrorRoster.party,
+      queuedAt: nowMs,
+      isBot: true,
+      isTownMirror: true,
+      botSourceNickname: target.nickname,
+      botDifficulty: mirrorRoster.difficulty,
+    };
+
+    this.startActiveRoom(mode, humanEntry, mirrorEntry, null, roomId, {
+      botSide: 'p2',
+      difficulty: mirrorRoster.difficulty,
+      sourceNickname: target.nickname,
+      isTownMirror: true,
+      mirrorTargetUserId: target.userId,
+      mirrorTargetQuwanId: target.quwanId,
+      mirrorRule: msg.rule,
+      challengerSlotIndex: msg.slotIndex,
+    });
+  }
+
   private allocateUniqueRoomCode(): string {
     for (let attempt = 0; attempt < 24; attempt++) {
       const code = this.codeFactory().toUpperCase();
@@ -1118,6 +1302,11 @@ export class PvpRoomManager {
       botSide: PvpSide;
       difficulty: PvpBotDifficulty;
       sourceNickname?: string;
+      isTownMirror?: boolean;
+      mirrorTargetUserId?: number;
+      mirrorTargetQuwanId?: string;
+      mirrorRule?: TownMirrorSparRule;
+      challengerSlotIndex?: 0 | 1 | 2;
     },
   ): void {
     const nowMs = this.scheduler.now();
@@ -1144,6 +1333,7 @@ export class PvpRoomManager {
         rating: p1Entry.rating,
         party: p1Entry.party,
         isBot: p1Entry.isBot,
+        isTownMirror: p1Entry.isTownMirror,
         botSourceNickname: p1Entry.botSourceNickname,
         botDifficulty: p1Entry.botDifficulty,
       }),
@@ -1155,11 +1345,17 @@ export class PvpRoomManager {
         rating: p2Entry.rating,
         party: p2Entry.party,
         isBot: p2Entry.isBot,
+        isTownMirror: p2Entry.isTownMirror,
         botSourceNickname: p2Entry.botSourceNickname,
         botDifficulty: p2Entry.botDifficulty,
       }),
       winnerUserId: null,
       endReason: null,
+      ...(botConfig?.isTownMirror ? { isTownMirror: true } : {}),
+      ...(botConfig?.mirrorTargetQuwanId
+        ? { mirrorTargetQuwanId: botConfig.mirrorTargetQuwanId }
+        : {}),
+      ...(botConfig?.mirrorRule ? { mirrorRule: botConfig.mirrorRule } : {}),
     };
 
     const room: ActiveRoomRecord = {
@@ -1174,6 +1370,17 @@ export class PvpRoomManager {
       // Physically separate AI decision RNG from battle settlement RNG
       botRng: botConfig ? createSeededRng((seed ^ 0x9e3779b9) >>> 0) : null,
       botConsecutiveSwitches: 0,
+      ...(botConfig?.isTownMirror ? { isTownMirror: true } : {}),
+      ...(botConfig?.mirrorTargetUserId !== undefined
+        ? { mirrorTargetUserId: botConfig.mirrorTargetUserId }
+        : {}),
+      ...(botConfig?.mirrorTargetQuwanId
+        ? { mirrorTargetQuwanId: botConfig.mirrorTargetQuwanId }
+        : {}),
+      ...(botConfig?.mirrorRule ? { mirrorRule: botConfig.mirrorRule } : {}),
+      ...(botConfig?.challengerSlotIndex !== undefined
+        ? { challengerSlotIndex: botConfig.challengerSlotIndex }
+        : {}),
     };
 
     this.activeRooms.set(roomId, room);
@@ -1479,6 +1686,7 @@ export class PvpRoomManager {
     const nowMs = this.scheduler.now();
     const durationMs = Math.max(0, nowMs - state.startedAt);
     const isBotMatch = room.botSide !== null;
+    const isTownMirror = Boolean(room.isTownMirror);
     const isFriendRoom = state.roomCode !== null;
     const botSideState = room.botSide ? getSide(state, room.botSide) : null;
 
@@ -1488,12 +1696,15 @@ export class PvpRoomManager {
     let p2Before = state.p2.rating;
     let p2After = state.p2.rating;
     let p2Delta = 0;
-    let ratingNote: PvpRatingNote | undefined = isFriendRoom
-      ? 'friend_room'
-      : state.mode === 'casual_free'
-        ? 'casual_free'
-        : undefined;
+    let ratingNote: PvpRatingNote | undefined = isTownMirror
+      ? 'town_mirror'
+      : isFriendRoom
+        ? 'friend_room'
+        : state.mode === 'casual_free'
+          ? 'casual_free'
+          : undefined;
     let dailyBotRatedUsed: number | undefined;
+    let townMirrorReward: TownMirrorSparRewardInfo | undefined;
 
     if (this.store) {
       const saved = this.store.recordMatchAndUpdateRatings({
@@ -1507,6 +1718,7 @@ export class PvpRoomManager {
         durationMs,
         createdAt: new Date(nowMs).toISOString(),
         ...(isBotMatch ? { isBot: true } : {}),
+        ...(isTownMirror ? { isTownMirror: true } : {}),
         ...(isFriendRoom ? { isFriendRoom: true } : {}),
         ...(botSideState ? { botNickname: botSideState.nickname, botRating: botSideState.rating } : {}),
       });
@@ -1520,6 +1732,33 @@ export class PvpRoomManager {
       if (saved.dailyBotRatedUsed !== undefined) dailyBotRatedUsed = saved.dailyBotRatedUsed;
       state.p1.rating = p1After;
       state.p2.rating = p2After;
+    }
+
+    // Light encouragement reward ONLY for genuinely completed town-mirror spars
+    // (ko / draw with >= 1 turn while the challenger is still connected — never on
+    // forfeit, cancel, disconnect_timeout, or background auto-timeout after disconnect).
+    const isCompletedTownMirrorMatch =
+      (reason === 'ko' || reason === 'draw') &&
+      state.turn >= 1 &&
+      state.p1.connected;
+    if (
+      isTownMirror &&
+      room.mirrorTargetUserId !== undefined &&
+      this.claimTownMirrorReward &&
+      isCompletedTownMirrorMatch
+    ) {
+      try {
+        const rewardDate = getBeijingDayRangeIso(nowMs).dayKey;
+        townMirrorReward = this.claimTownMirrorReward({
+          challengerUserId: state.p1.userId,
+          targetUserId: room.mirrorTargetUserId,
+          matchId: state.roomId,
+          rewardDate,
+          slotIndex: room.challengerSlotIndex,
+        });
+      } catch {
+        // Never fail match finalization if reward credit hits a transient error
+      }
     }
 
     const snapP1 = buildBattleSnapshot(state, 'p1', nowMs);
@@ -1536,6 +1775,10 @@ export class PvpRoomManager {
     const extraEndFields = {
       ...(ratingNote ? { ratingNote } : {}),
       ...(isBotMatch ? { isBotMatch: true } : {}),
+      ...(isTownMirror ? { isTownMirror: true } : {}),
+      ...(room.mirrorTargetQuwanId ? { mirrorTargetQuwanId: room.mirrorTargetQuwanId } : {}),
+      ...(room.mirrorRule ? { mirrorRule: room.mirrorRule } : {}),
+      ...(townMirrorReward ? { townMirrorReward } : {}),
       ...(room.botSourceNickname ? { botSourceNickname: room.botSourceNickname } : {}),
       ...(room.botDifficulty ? { botDifficulty: room.botDifficulty } : {}),
       ...(isFriendRoom ? { isFriendRoom: true } : {}),

@@ -229,3 +229,137 @@ test('ordinary freeze, release and observer removal leave no background write or
   assert.equal(states.length, seen);
   assert.equal(sent.length, 1);
 });
+
+test('applyExternalSlotCredit reconciles Race A (WS arrives before in-flight HTTP 409) without raising conflict or losing pearls', async (t) => {
+  const { sync, sent, replies, save } = cloud(t);
+  const gate = Promise.withResolvers();
+  replies.push(gate.promise, success(6));
+
+  let current = { ...save(500), playSeconds: 90 };
+  const conflictStatuses = [];
+  sync.subscribe((snap) => {
+    if (snap.status === 'conflict') conflictStatuses.push(snap.conflict);
+  });
+
+  // 1. Background save starts at expectedVersion=4 (simulating 10s playSeconds lazy flush)
+  const inFlightSave = sync.flushSaveNow(current);
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].expected, 4);
+
+  // 2. Server commits town-mirror +120 pearls first (4 -> 5), and WS receipt arrives before HTTP 409 returns
+  const creditPromise = sync.applyExternalSlotCredit(
+    { slotIndex: 0, version: 5, pearls: 620, stamps: current.stamps },
+    { pearls: 120, stamps: 0 },
+    () => current,
+    (next) => {
+      current = next;
+    },
+  );
+
+  // 3. In-flight HTTP save hits server and returns 409 VERSION_CONFLICT (serverVersion=5)
+  gate.resolve(conflict({ ...save(620), playSeconds: 80 }, 5));
+  assert.equal(await inFlightSave, false);
+  assert.equal(await creditPromise, 'applied');
+  await settle();
+
+  // Zero conflict modal flashed, pearls merged, and follow-up save flushed cleanly at expectedVersion=5 -> 6
+  assert.equal(conflictStatuses.length, 0);
+  assert.equal(sync.hasConflict(), false);
+  assert.equal(current.pearls, 620);
+  assert.equal(current.playSeconds, 90);
+  assert.equal(sync.getSnapshot().versions[0], 6);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].expected, 5);
+  assert.equal(sent[1].save.pearls, 620);
+  assert.equal(sent[1].save.playSeconds, 90);
+});
+
+test('applyExternalSlotCredit reconciles Race A reverse (HTTP 409 arrives before WS receipt) and auto-clears self-caused credit conflict', async (t) => {
+  const { sync, sent, replies, save } = cloud(t);
+  let current = { ...save(500), playSeconds: 120 };
+  replies.push(conflict({ ...save(620), playSeconds: 110 }, 5), success(6));
+
+  // 1. HTTP save fails with 409 (serverVersion=5) milliseconds before WS pvp_match_end arrives
+  assert.equal(await sync.flushSaveNow(current), false);
+  assert.equal(sync.hasConflict(), true);
+
+  // 2. WS receipt arrives proving 4 -> 5 was solely this server-authored +120 pearl credit
+  const outcome = await sync.applyExternalSlotCredit(
+    { slotIndex: 0, version: 5, pearls: 620, stamps: current.stamps },
+    { pearls: 120, stamps: 0 },
+    () => current,
+    (next) => {
+      current = next;
+    },
+  );
+  await settle();
+
+  assert.equal(outcome, 'applied');
+  assert.equal(sync.hasConflict(), false);
+  assert.equal(current.pearls, 620);
+  assert.equal(current.playSeconds, 120);
+  assert.equal(sync.getSnapshot().versions[0], 6);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].expected, 5);
+  assert.equal(sent[1].save.pearls, 620);
+});
+
+test('applyExternalSlotCredit reconciles Race B (HTTP 200 lands 4->5, WS version 6 arrives before HTTP 200 returns)', async (t) => {
+  const { sync, sent, replies, save } = cloud(t);
+  const gate = Promise.withResolvers();
+  replies.push(gate.promise, success(7));
+
+  let current = { ...save(500), playSeconds: 70 };
+  const inFlightSave = sync.flushSaveNow(current);
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].expected, 4);
+
+  // WS arrives with version 6 BEFORE HTTP 200 (version 5) settles
+  const creditPromise = sync.applyExternalSlotCredit(
+    { slotIndex: 0, version: 6, pearls: 620, stamps: current.stamps },
+    { pearls: 120, stamps: 0 },
+    () => current,
+    (next) => {
+      current = next;
+    },
+  );
+
+  // HTTP 200 returns version 5 -> queued credit wakes up, sees known=5 & receipt=6, adopts version 6!
+  gate.resolve(success(5));
+  assert.equal(await inFlightSave, true);
+  assert.equal(await creditPromise, 'applied');
+
+  assert.equal(sync.hasConflict(), false);
+  assert.equal(current.pearls, 620);
+  assert.equal(sync.getSnapshot().versions[0], 6);
+
+  // Subsequent save cleanly uses expectedVersion=6 -> 7 with pearls preserved
+  current = { ...current, playSeconds: 80 };
+  assert.equal(await sync.flushSaveNow(current), true);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].expected, 6);
+  assert.equal(sent[1].save.pearls, 620);
+});
+
+test('applyExternalSlotCredit never auto-clears a real cross-device 409 conflict when versions skipped', async (t) => {
+  const { sync, replies, save } = cloud(t);
+  let current = { ...save(500), playSeconds: 60 };
+  // Another device bumped 4 -> 5, then a mirror reward bumped 5 -> 6
+  replies.push(conflict({ ...save(999), playSeconds: 60 }, 5));
+  assert.equal(await sync.flushSaveNow(current), false);
+  assert.equal(sync.hasConflict(), true);
+
+  const outcome = await sync.applyExternalSlotCredit(
+    { slotIndex: 0, version: 6, pearls: 1119, stamps: current.stamps },
+    { pearls: 120, stamps: 0 },
+    () => current,
+    (next) => {
+      current = next;
+    },
+  );
+  assert.equal(outcome, 'stale_or_mismatch');
+  assert.equal(sync.hasConflict(), true, 'real cross-device conflict must remain intact');
+  assert.equal(current.pearls, 500);
+});
