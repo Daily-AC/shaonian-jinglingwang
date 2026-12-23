@@ -14,6 +14,7 @@ import { SettingsModal } from '../../../src/components/QuizAndMuseumModals.tsx';
 import { PvpBattleView } from '../../../src/features/pvp/PvpBattleView.tsx';
 import { act, one } from '../dom.mjs';
 import { button, choose, fresh, game, text, tick } from '../menus/kit.mjs';
+import { world } from '../world/scene.mjs';
 import { rig } from './bench.mjs';
 
 function makeMirror(idx, mapId = 'shanbei') {
@@ -198,6 +199,12 @@ test('OnlineTrainerCardModal shows honest 离线留影 meta, rule chooser for �
   assert.ok(button('与留影切磋'));
   assert.ok(button('加为好友'));
   assert.ok(button('参观小屋'));
+  const portraitImg = one('.isle-portrait[data-large="true"] img:last-child');
+  assert.match(
+    portraitImg.getAttribute('src') ?? '',
+    /\/assets\/v2\/onboarding\/trainer_girl_v2\.png/,
+    'default offline mirror trainer card must display V2 original portrait',
+  );
 
   choose('与留影切磋');
   assert.ok(button('公平 100 级同步（推荐）'));
@@ -599,4 +606,71 @@ test('PvpArenaModal forwards townMirrorReward via onTownMirrorReward even when u
     pearls: 620,
     stamps: 10,
   });
+});
+
+test('WorldStage renders offline town mirrors with V2 vertical aspect ratio, mirrored back-steps, and zero legacy/b_step2 requests', (t) => {
+  const mirrorBoy = makeMirror(1, 'shanbei');
+  const mirrorGirl = makeMirror(2, 'shanbei');
+  const mirrorCostume = {
+    ...makeMirror(3, 'shanbei'),
+    avatar: { ...makeMirror(3, 'shanbei').avatar, costumeId: 'cute_duck' },
+  };
+  const b = world(t, {
+    map: MAPS.shanbei,
+    settings: {
+      offlineMirrors: [mirrorBoy, mirrorGirl, mirrorCostume],
+      hideOfflineMirrors: false,
+    },
+  });
+
+  const walkDims = {
+    './assets/v2/overworld/hero_boy_v2_f_idle.png': [172, 340],
+    './assets/v2/overworld/hero_boy_v2_f_step1.png': [180, 340],
+    './assets/v2/overworld/hero_boy_v2_f_step2.png': [166, 340],
+    './assets/v2/overworld/hero_boy_v2_b_idle.png': [156, 340],
+    './assets/v2/overworld/hero_boy_v2_b_step1.png': [173, 340],
+    './assets/v2/overworld/hero_girl_v2_f_idle.png': [170, 340],
+    './assets/v2/overworld/hero_girl_v2_f_step1.png': [189, 340],
+    './assets/v2/overworld/hero_girl_v2_f_step2.png': [178, 340],
+    './assets/v2/overworld/hero_girl_v2_b_idle.png': [159, 340],
+    './assets/v2/overworld/hero_girl_v2_b_step1.png': [169, 340],
+  };
+  for (const [src, img] of b.requests.entries()) {
+    const dims = walkDims[src];
+    if (dims) {
+      img.naturalWidth = dims[0];
+      img.naturalHeight = dims[1];
+    } else if (src.includes('costumes/') || src.includes('trainer_')) {
+      img.naturalWidth = 320;
+      img.naturalHeight = 320;
+    }
+  }
+
+  // Advance frames so mirrors fade in and render on canvas.
+  b.tick(20);
+
+  const boyIdleCalls = b.art('./assets/v2/overworld/hero_boy_v2_f_idle.png');
+  assert.ok(boyIdleCalls.length >= 1, 'male offline mirror must render with V2 boy walk frame');
+  const [, , , boyW, boyH] = boyIdleCalls[0];
+  assert.ok(
+    Math.abs(boyW - boyH * (172 / 340)) < 1e-6,
+    `male offline mirror must keep slim V2 aspect ratio, got ${boyW}x${boyH}`,
+  );
+
+  // Every V2 hero walk draw call on screen (player + offline mirrors) must preserve slim vertical aspect ratio.
+  for (const [src, [natW, natH]] of Object.entries(walkDims)) {
+    for (const [, , , drawW, drawH] of b.art(src)) {
+      assert.ok(
+        Math.abs(drawW - drawH * (natW / natH)) < 1e-6,
+        `V2 walk sprite ${src} stretched: expected width ${drawH * (natW / natH)}, got ${drawW}`,
+      );
+    }
+  }
+
+  // Zero missing b_step2 or legacy hero walk/portrait requests.
+  for (const reqPath of b.requests.keys()) {
+    assert.equal(reqPath.includes('b_step2'), false, `must never request missing b_step2: ${reqPath}`);
+    assert.equal(reqPath.includes('npcs/walk/hero_'), false, `must never request legacy walk frame: ${reqPath}`);
+    assert.equal(reqPath.includes('npcs/hero_'), false, `must never request legacy portrait: ${reqPath}`);
+  }
 });

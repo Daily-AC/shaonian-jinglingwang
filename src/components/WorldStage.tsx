@@ -3713,11 +3713,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               ctx.globalAlpha = spriteAlpha;
               if (isDefault) {
                 const frameKey = actor.moving ? WALK_SEQUENCE[actor.walkSeqIdx] : 'idle';
-                const src = resolveHeroWalkFrame(rGenderKey, actor.dirY, frameKey);
-                let hImg = getCachedImage(src);
+                const primarySrc = resolveHeroWalkFrame(rGenderKey, actor.dirY, frameKey);
+                let drawnSrc = primarySrc;
+                let hImg = getCachedImage(primarySrc);
+                let stepMirrorX = shouldMirrorHeroWalkFrame(actor.dirY, frameKey) ? -1 : 1;
                 if (hImg.status !== 'loaded') {
-                  const fb = getCachedImage(resolveHeroWalkFrame(rGenderKey, 'f', 'idle'));
-                  if (fb.status === 'loaded') hImg = fb;
+                  const fallbackSrc = resolveHeroWalkFrame(rGenderKey, 'f', 'idle');
+                  const fb = getCachedImage(fallbackSrc);
+                  if (fb.status === 'loaded') {
+                    hImg = fb;
+                    drawnSrc = fallbackSrc;
+                    stepMirrorX = 1;
+                  }
                 }
                 const drawH = 96 * s;
                 const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
@@ -3725,10 +3732,16 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 const breatheX = actor.moving ? 1 : 1 - 0.008 * Math.sin(st.time * 2.5 + 0.7);
                 const flipX = actor.facing === 'left' ? -1 : 1;
                 if (hImg.status === 'loaded') {
+                  const rect = computeHeroDrawRect(
+                    drawnSrc,
+                    hImg.img.naturalWidth,
+                    hImg.img.naturalHeight,
+                    drawH,
+                  );
                   ctx.save();
                   ctx.translate(rHd.x, rHd.y + bob);
-                  ctx.scale(flipX * breatheX, breatheY);
-                  ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
+                  ctx.scale(flipX * stepMirrorX * breatheX, breatheY);
+                  ctx.drawImage(hImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
                   ctx.restore();
                 }
               } else {
@@ -3753,18 +3766,24 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                   ? 1 - Math.abs(Math.sin(phase)) * 0.022
                   : 1 - 0.008 * Math.sin(st.time * 2.5 + 0.7);
                 if (cImg.status === 'loaded') {
+                  const rect = computeHeroDrawRect(
+                    src,
+                    cImg.img.naturalWidth,
+                    cImg.img.naturalHeight,
+                    drawH,
+                  );
                   ctx.save();
                   ctx.translate(rHd.x, rHd.y - hop);
                   ctx.rotate(rot);
                   ctx.scale(flipX * sx, sy);
-                  ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
+                  ctx.drawImage(cImg.img, rect.dx, rect.dy, rect.drawW, rect.drawH);
                   ctx.restore();
                 }
               }
               ctx.restore();
 
-              // 低饱和克制头顶昵称 + 矢量小月牙标识（悬停高亮显示「留影 · 昵称」）
-              const mirrorNameY = rHd.y - (isDefault ? 96 : 102) * s;
+              // 低饱和克制头顶昵称 + 矢量小月牙标识（悬停高亮显示「留影 · 昵称」，落在镜像翻转变换之外）
+              const mirrorNameY = rHd.y - (isDefault ? 106 : 104) * s;
               const labelText = isHover ? `留影 · ${m.nickname}` : m.nickname;
               const labelFont = isHover
                 ? '800 14px "PingFang SC","Microsoft YaHei",sans-serif'
@@ -4468,7 +4487,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         if (actor.fadingOut || actor.mirror.mapId !== p.map.id) continue;
         if (
           Math.abs(x - actor.x) <= 26 &&
-          y >= actor.y - 68 &&
+          y >= actor.y - 72 &&
           y <= actor.y + 12 &&
           actor.y >= pickedMirrorY
         ) {
