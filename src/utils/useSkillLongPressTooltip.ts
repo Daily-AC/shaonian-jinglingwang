@@ -48,6 +48,8 @@ export interface UseSkillLongPressTooltipResult<K> {
   getButtonProps: (key: K, onActivate: () => void) => SkillButtonInteractionProps;
 }
 
+const EMPTY_RESET_DEPS: readonly unknown[] = [];
+
 export function useSkillLongPressTooltip<K extends string | number>(
   options: UseSkillLongPressTooltipOptions<K> = {},
 ): UseSkillLongPressTooltipResult<K> {
@@ -57,7 +59,7 @@ export function useSkillLongPressTooltip<K extends string | number>(
     onHoverEnter,
     onLongPressOpen,
     onActiveKeyChange,
-    resetDeps = [],
+    resetDeps = EMPTY_RESET_DEPS,
   } = options;
   const [tipState, setTipState] = useState<SkillTooltipState<K>>({
     activeKey: null,
@@ -173,15 +175,20 @@ export function useSkillLongPressTooltip<K extends string | number>(
   }, [dismiss, tipState.activeKey, tipState.source]);
 
   // Reset timers and tooltip state whenever battle turn / pet / tab / lock state changes.
-  const hasMountedResetRef = useRef(false);
+  const prevResetDepsRef = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
-    if (!hasMountedResetRef.current) {
-      hasMountedResetRef.current = true;
+    const prev = prevResetDepsRef.current;
+    if (prev === null) {
+      prevResetDepsRef.current = [...resetDeps];
       return;
     }
+    const changed =
+      prev.length !== resetDeps.length ||
+      resetDeps.some((dep, idx) => !Object.is(dep, prev[idx]));
+    if (!changed) return;
+    prevResetDepsRef.current = [...resetDeps];
     dismiss();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, resetDeps);
+  }, [dismiss, resetDeps]);
 
   // Guaranteed cleanup on unmount (and StrictMode remount safety).
   useEffect(() => {
