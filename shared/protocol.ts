@@ -2447,6 +2447,23 @@ export interface GlobalLeaderboardResponse {
   myRank: LeaderboardEntry | null;
 }
 
+/**
+ * Canonical outer `ORDER BY` keys for `GET /api/leaderboards?kind=pokedex`
+ * after per-account best-slot deduplication in `AppDatabase.getGlobalLeaderboardSnapshot`.
+ */
+export const POKEDEX_LEADERBOARD_RANK_KEYS = [
+  'caught_count DESC',
+  'badge_count DESC',
+  'user_id ASC',
+] as const;
+
+/**
+ * Player-facing plain-language explanation of the exact tie-break order on the
+ * global Pokedex leaderboard (`caught_count DESC, badge_count DESC, user_id ASC`).
+ */
+export const POKEDEX_LEADERBOARD_TIEBREAK_COPY =
+  '同分规则：图鉴数相同时，徽章多的靠前；徽章也相同，较早注册的训练师靠前。';
+
 // ==================== v0.4.6 Phase 3B: Authoritative Economy, Gacha & Pet Actions ====================
 
 export interface AuthoritativeActionRequestBase {
