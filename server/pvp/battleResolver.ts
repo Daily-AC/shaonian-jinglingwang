@@ -33,6 +33,7 @@ import {
   checkPreActionStatus,
   createDefaultStages,
   getEffectiveSpeed,
+  STRUGGLE_SKILL,
   getSkill,
   getSpecies,
   isImmuneToStatus,
@@ -114,20 +115,6 @@ const VOLATILE_STATUSES: ReadonlySet<StatusEffect> = new Set<StatusEffect>([
   'bind',
   'leech',
 ]);
-
-/** Virtual 0-PP fallback attack used strictly when all equipped moves have 0 PP left. */
-const STRUGGLE_SKILL: SkillDef = {
-  id: '__struggle__',
-  name: '全力挣扎',
-  type: '普',
-  category: '物理',
-  power: 45,
-  accuracy: 999,
-  pp: 1,
-  recoil: 0.35,
-  description: '招式次数耗尽时的背水一击，会承受反冲伤害。',
-  vfx: 'impact',
-};
 
 /** Deterministic mulberry32 PRNG suitable for seeded reproducible simulations and matches. */
 export function createSeededRng(seed: number): () => number {

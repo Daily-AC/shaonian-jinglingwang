@@ -100,7 +100,7 @@ export const COSTUME_SPRITE_MAP: Record<string, { boy: string; girl: string }> =
   king: { boy: './assets/npcs/costumes/boy_king.png', girl: './assets/npcs/costumes/girl_king.png' },
 };
 
-/** 按服装 ID 与性别返回真实全身换装立绘路径；未穿特殊套装时返回默认主角 */
+/** 按服装 ID 与性别返回真实全身换装立绘路径；未穿特殊套装时统一返回 2013 原版风 V2 男女主立绘 */
 export function resolveHeroCostumeSprite(
   gender: 'boy' | 'girl',
   costumeId?: string | null,
@@ -115,16 +115,28 @@ export function resolveHeroCostumeSprite(
     if (lower.includes('penguin') || lower.includes('snow') || lower.includes('ice')) return COSTUME_SPRITE_MAP.penguin[gender];
     if (lower.includes('king') || lower.includes('champ') || lower.includes('crown')) return COSTUME_SPRITE_MAP.king[gender];
   }
-  return gender === 'girl' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png';
+  return gender === 'girl'
+    ? './assets/v2/onboarding/trainer_girl_v2.png'
+    : './assets/v2/onboarding/trainer_boy_v2.png';
 }
 
-/** 2013 四向斜走多帧精灵路径（统一朝右，向左时水平镜像） */
+/** 2013 原版风 V2 四向斜走多帧精灵路径（统一朝右，向左时水平镜像；背面缺 b_step2 时平滑复用 b_step1 零 404） */
 export function resolveHeroWalkFrame(
   gender: 'boy' | 'girl',
   dirY: 'f' | 'b',
   frame: 'idle' | 'step1' | 'step2',
 ): string {
-  return `./assets/npcs/walk/hero_${gender}_${dirY}_${frame}.png`;
+  const mappedFrame: 'idle' | 'step1' | 'step2' =
+    dirY === 'b' && frame === 'step2' ? 'step1' : frame;
+  return `./assets/v2/overworld/hero_${gender}_v2_${dirY}_${mappedFrame}.png`;
+}
+
+/** 背面 b_step2 复用 b_step1 时水平镜像翻转，形成自然左右交替迈步步态 */
+export function shouldMirrorHeroWalkFrame(
+  dirY: 'f' | 'b',
+  frame: 'idle' | 'step1' | 'step2',
+): boolean {
+  return dirY === 'b' && frame === 'step2';
 }
 
 /** 统一返回精灵显示图（支持真实独立残血立绘与异色图） */
@@ -1417,6 +1429,7 @@ export interface BagPickupToastProps {
   message?: string;
   className?: string;
   style?: React.CSSProperties;
+  onDismiss?: () => void;
 }
 
 export const BagPickupToast: React.FC<BagPickupToastProps> = ({
@@ -1428,17 +1441,26 @@ export const BagPickupToast: React.FC<BagPickupToastProps> = ({
   message,
   className = '',
   style,
+  onDismiss,
 }) => {
   const destLabel = destination === 'warehouse' ? '精灵仓库' : '背包';
   const destIcon: UiIconKey = destination === 'warehouse' ? 'party' : 'bag';
   const countPrefix = typeof count === 'number' && count > 1 ? `${count}个 ` : '';
+  const handleClick = onDismiss
+    ? (e: React.MouseEvent<HTMLDivElement>) => {
+        e.stopPropagation();
+        onDismiss();
+      }
+    : undefined;
 
   return (
     <div
-      className={`sn-pickup-toast ${className}`.trim()}
+      className={`sn-pickup-toast${onDismiss ? ' sn-pickup-toast--dismissible' : ''} ${className}`.trim()}
       style={style}
       role="status"
       aria-live="polite"
+      title={onDismiss ? '点击关闭' : undefined}
+      onClick={handleClick}
     >
       <span className="sn-pickup-toast__pair">
         <span className="sn-pickup-toast__slot">

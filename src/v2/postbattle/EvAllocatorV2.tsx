@@ -10,7 +10,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
-import type { SpriteInstance, StatKey } from '../../data/types.ts';
+import type { CostumeBonus, SpriteInstance, StatKey } from '../../data/types.ts';
 import {
   actionPetEvAllocate,
   type AuthoritativeActionBridge,
@@ -47,6 +47,7 @@ export interface EvAllocatorV2Props {
   party: SpriteInstance[];
   initialEvPool: number;
   initialPetIndex?: number;
+  costumeBonus?: CostumeBonus;
   standalone?: boolean;
   authoritativeAction?: AuthoritativeActionBridge;
   onToast?: (msg: string) => void;
@@ -67,6 +68,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
   party,
   initialEvPool,
   initialPetIndex = 0,
+  costumeBonus,
   standalone = false,
   authoritativeAction,
   onToast,
@@ -145,10 +147,22 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
   const activePet = draftParty[selectedIdx] ?? draftParty[0];
   const basePet = baselineParty[selectedIdx] ?? baselineParty[0];
 
-  const statsNow = useMemo(() => (activePet ? calcStats(activePet) : null), [activePet]);
-  const statsBase = useMemo(() => (basePet ? calcStats(basePet) : null), [basePet]);
-  const cpNow = useMemo(() => (activePet ? calcPetCp(activePet) : 0), [activePet]);
-  const cpBase = useMemo(() => (basePet ? calcPetCp(basePet) : 0), [basePet]);
+  const statsNow = useMemo(
+    () => (activePet ? calcStats(activePet, costumeBonus) : null),
+    [activePet, costumeBonus],
+  );
+  const statsBase = useMemo(
+    () => (basePet ? calcStats(basePet, costumeBonus) : null),
+    [basePet, costumeBonus],
+  );
+  const cpNow = useMemo(
+    () => (activePet ? calcPetCp(activePet, costumeBonus) : 0),
+    [activePet, costumeBonus],
+  );
+  const cpBase = useMemo(
+    () => (basePet ? calcPetCp(basePet, costumeBonus) : 0),
+    [basePet, costumeBonus],
+  );
   const totalEvNow = activePet ? getTotalEvs(activePet.evs) : 0;
   const totalSpent = Math.max(0, baselinePool - evPool);
 
@@ -176,7 +190,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
       if (want <= 0) return;
 
       const cloned = cloneSpriteInstance(pet);
-      const actuallyAdded = applyEv(cloned, statKey, want);
+      const actuallyAdded = applyEv(cloned, statKey, want, costumeBonus);
       if (actuallyAdded <= 0) return;
 
       const nextParty = curParty.map((p, i) => (i === selectedIdx ? cloned : p));
@@ -190,7 +204,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
       setStatusNotice(null);
       pulseShield();
     },
-    [pulseShield, selectedIdx, stepChoice],
+    [costumeBonus, pulseShield, selectedIdx, stepChoice],
   );
 
   const handleUndo = useCallback(() => {

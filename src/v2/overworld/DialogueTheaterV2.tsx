@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DialogueLine, NpcDef, NpcKey } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { getNpcAssetPath } from '../../utils/npcAssetPath.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import { getSpriteAssetPath } from '../../data/sprites.ts';
 import './DialogueTheaterV2.css';
@@ -174,9 +175,7 @@ export const DialogueTheaterV2View: React.FC<DialogueTheaterV2ViewProps> = ({
   const companionSprite = followSpeciesId && getSpriteAssetPath(followSpeciesId, Boolean(followShiny));
   const speaker = currentLine.npcKey;
   const actor = speaker && speaker !== 'player' && speaker !== 'narrator' ? speaker : npcKey;
-  const npcPortrait = portraitOverridePath ?? (actor === 'xiaowu' || actor === 'jenny'
-    ? `./assets/v2/overworld/npc_${actor}_v2.png`
-    : actor && `./assets/npcs/${actor}.png`);
+  const npcPortrait = portraitOverridePath ?? (actor ? getNpcAssetPath(actor) : undefined);
   const speakerName = currentLine.speaker;
   const rawTitle = currentLine.speakerTitle;
   const speakerTitle = rawTitle ? rawTitle.replace(/^[<《\s]+|[>》\s]+$/g, '').trim() : '';

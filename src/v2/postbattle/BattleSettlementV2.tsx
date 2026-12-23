@@ -245,7 +245,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const shownLevel = Math.round(
     model.beforePet.level + (model.afterPet.level - model.beforePet.level) * animProgress,
   );
-  const cpAfter = calcPetCp(model.afterPet);
+  const cpAfter = calcPetCp(model.afterPet, summary.costumeBonus);
 
   return (
     <div

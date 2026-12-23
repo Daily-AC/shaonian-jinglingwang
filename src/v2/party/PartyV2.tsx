@@ -20,6 +20,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { HelpCircle } from 'lucide-react';
 import type { ItemDef, SkillDef, SpriteInstance, StatKey, Stats } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
@@ -71,6 +72,7 @@ import {
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
 import { lazyComponent } from '../../utils/lazyComponent.tsx';
+import { computePetCpBreakdown } from './petCpBreakdown.ts';
 import { SpriteStorageV2 } from './SpriteStorageV2.tsx';
 import './PartyV2.css';
 
@@ -468,6 +470,10 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const [showStorage, setShowStorage] = useState(initialView === 'storage');
   const [showSixStar, setShowSixStar] = useState(false);
   const [hoverSixStar, setHoverSixStar] = useState(false);
+  const [showCpInfo, setShowCpInfo] = useState(false);
+  const [hoverCpInfo, setHoverCpInfo] = useState(false);
+  const cpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const cpPopRef = useRef<HTMLDivElement | null>(null);
   const [heroZoomed, setHeroZoomed] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [selectedSkillSlot, setSelectedSkillSlot] = useState<number>(0);
@@ -519,6 +525,9 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     () => {
       if (showAwaken) {
         setAwakenUid(null);
+      } else if (showCpInfo) {
+        setShowCpInfo(false);
+        setHoverCpInfo(false);
       } else if (showSixStar) {
         setShowSixStar(false);
       } else {
@@ -527,6 +536,21 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     },
     78,
   );
+
+  useEffect(() => {
+    if (!showCpInfo) return undefined;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (cpPopRef.current?.contains(target) || cpBtnRef.current?.contains(target)) {
+        return;
+      }
+      setShowCpInfo(false);
+      setHoverCpInfo(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [showCpInfo]);
 
   const popBadge = (text: string) => {
     const seq = Date.now();
@@ -584,6 +608,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const petName = getV2PetName(selected);
   const stats = calcStats(selected, costumeBonus);
   const cp = calcPetCp(selected, costumeBonus);
+  const cpBreakdown = computePetCpBreakdown(selected, save.equippedCostumeId);
   const expCap = expForLevel(selected.level);
   const expPct =
     selected.level >= MAX_LEVEL
@@ -900,6 +925,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
       : null;
   const nextLearnEntry = sp.learnset.find((e) => e.level > selected.level);
   const sixStarOpen = showSixStar || hoverSixStar;
+  const cpInfoOpen = showCpInfo || hoverCpInfo;
 
   return (
     <>
@@ -1154,6 +1180,8 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                         onMouseLeave={() => setHoverSixStar(false)}
                         onClick={() => {
                           audio.playSfx('click');
+                          setShowCpInfo(false);
+                          setHoverCpInfo(false);
                           setShowSixStar((v) => !v);
                         }}
                       >
@@ -1313,10 +1341,33 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                             ))}
                           </div>
                         </div>
-                        <div className="v2-pt-cp-badge">
+                        <button
+                          ref={cpBtnRef}
+                          type="button"
+                          className={`v2-pt-cp-badge v2-pt-cp-badge--btn${cpInfoOpen ? ' v2-pt-cp-badge--open' : ''}`}
+                          aria-label="查看单宠战力构成说明"
+                          aria-expanded={cpInfoOpen}
+                          aria-controls="v2-pt-cp-breakdown-pop"
+                          data-v2-cp-info-toggle="true"
+                          onPointerEnter={(e) => {
+                            if (e.pointerType === 'mouse') setHoverCpInfo(true);
+                          }}
+                          onPointerLeave={(e) => {
+                            if (e.pointerType === 'mouse') setHoverCpInfo(false);
+                          }}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setShowSixStar(false);
+                            setHoverCpInfo(false);
+                            setShowCpInfo((v) => !v);
+                          }}
+                        >
                           <span className="v2-pt-cp-lbl">战力</span>
                           <strong className="v2-pt-cp-val">{cp}</strong>
-                        </div>
+                          <span className="v2-pt-cp-q" aria-hidden="true">
+                            <HelpCircle size={13} strokeWidth={2.5} />
+                          </span>
+                        </button>
                       </div>
 
                       <div className="v2-pt-exp-row">
@@ -1370,6 +1421,127 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 
                   {/* Right Column: 4 Clean, Filled, Zero-Void Tab Views */}
                   <div className="v2-pt-detail-body" style={getSunnyTile9SliceStyle(15, 10)}>
+                    {/* Single-Pet Combat Power Breakdown Folio (Feedback #114) */}
+                    {cpInfoOpen && (
+                      <div
+                        ref={cpPopRef}
+                        id="v2-pt-cp-breakdown-pop"
+                        role="region"
+                        aria-label="单宠战力构成说明"
+                        data-v2-cp-breakdown="true"
+                        className="v2-pt-cp-pop"
+                        style={getSunnyTile9SliceStyle(14, 10)}
+                      >
+                        <div className="v2-pt-cp-pop-head">
+                          <div className="v2-pt-cp-pop-title">
+                            <strong>战力构成</strong>
+                            <span className="v2-pt-cp-pop-total">{cpBreakdown.totalCp}</span>
+                          </div>
+                          {showCpInfo && (
+                            <button
+                              type="button"
+                              className="v2-pt-chip"
+                              data-v2-cp-info-close="true"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setShowCpInfo(false);
+                                setHoverCpInfo(false);
+                              }}
+                            >
+                              <span className="v2-pt-chip-art" aria-hidden="true">
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                  alt=""
+                                  className="v2-pt-chip-cap"
+                                />
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                  alt=""
+                                  className="v2-pt-chip-mid"
+                                />
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                  alt=""
+                                  className="v2-pt-chip-cap"
+                                />
+                              </span>
+                              <span className="v2-pt-chip-txt">关闭</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="v2-pt-cp-pop-list">
+                          <div className="v2-pt-cp-row">
+                            <div className="v2-pt-cp-row-main">
+                              <span className="v2-pt-cp-row-lbl">基础能力</span>
+                              <span className="v2-pt-cp-row-sub">
+                                Lv.{selected.level} · 个体 {ivSum}/186 · {selected.nature} · 护符{' '}
+                                {cpBreakdown.equippedCharmCount}/6
+                                {cpBreakdown.charmDeltaCp > 0
+                                  ? `（含护符 +${cpBreakdown.charmDeltaCp}）`
+                                  : ''}
+                              </span>
+                            </div>
+                            <strong className="v2-pt-cp-row-val">{cpBreakdown.baseAbilityCp}</strong>
+                          </div>
+
+                          <div className="v2-pt-cp-row">
+                            <div className="v2-pt-cp-row-main">
+                              <span className="v2-pt-cp-row-lbl">努力值特训</span>
+                              <span className="v2-pt-cp-row-sub">
+                                已分配 {totalEv}/{MAX_EV_TOTAL} · 每点努力值提升 1 点战力
+                              </span>
+                            </div>
+                            <strong className="v2-pt-cp-row-val">+{cpBreakdown.evCp}</strong>
+                          </div>
+
+                          <div className="v2-pt-cp-row v2-pt-cp-row--accent">
+                            <div className="v2-pt-cp-row-main">
+                              <span className="v2-pt-cp-row-lbl">皇冠与异色</span>
+                              <span className="v2-pt-cp-row-sub">
+                                {cpBreakdown.crownGrade}品皇冠 +{cpBreakdown.crownCp}
+                                {cpBreakdown.isShiny
+                                  ? ` · 异色觉醒 +${cpBreakdown.shinyCp}`
+                                  : ' · 异色觉醒额外 +65'}
+                              </span>
+                            </div>
+                            <strong className="v2-pt-cp-row-val">
+                              +{cpBreakdown.crownAndShinyCp}
+                            </strong>
+                          </div>
+
+                          <div
+                            className={`v2-pt-cp-row${cpBreakdown.costumeDeltaCp > 0 ? ' v2-pt-cp-row--costume' : ''}`}
+                          >
+                            <div className="v2-pt-cp-row-main">
+                              <span className="v2-pt-cp-row-lbl">穿着时装</span>
+                              <span className="v2-pt-cp-row-sub">
+                                {cpBreakdown.costumeName
+                                  ? `${cpBreakdown.costumeName}（${cpBreakdown.costumeBonusLabel ?? '属性加成'}）`
+                                  : '当前未穿戴属性时装'}
+                              </span>
+                            </div>
+                            <strong className="v2-pt-cp-row-val">
+                              +{cpBreakdown.costumeDeltaCp}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div className="v2-pt-cp-pop-note">
+                          <span
+                            className={`v2-pt-cp-gender-tag${cpBreakdown.isMale ? ' v2-pt-cp-gender-tag--m' : ' v2-pt-cp-gender-tag--f'}`}
+                          >
+                            {cpBreakdown.isMale ? '♂ 雄性' : '♀ 雌性'}
+                          </span>
+                          <p className="v2-pt-cp-note-txt">
+                            {cpBreakdown.isMale
+                              ? `雄性除速度外 5 项能力各 +1，已计入基础能力（约 +${cpBreakdown.genderDeltaCp} 战力）。`
+                              : '雄性除速度外 5 项能力各 +1，同种精灵因性别不同也会有小幅战力差。'}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     {/* 2014 Six-Star Rating Checklist Overlay (click or hover stars) */}
                     {sixStarOpen && (
                       <div className="v2-pt-sixstar-pop" style={getSunnyTile9SliceStyle(14, 10)}>
@@ -2123,6 +2295,8 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                           audio.playSfx('click');
                           setTab(t.key);
                           setShowSixStar(false);
+                          setShowCpInfo(false);
+                          setHoverCpInfo(false);
                         }}
                       >
                         <span className="v2-pt-chip-art" aria-hidden="true">

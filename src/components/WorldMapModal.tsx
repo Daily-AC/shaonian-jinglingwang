@@ -6,7 +6,7 @@ import { IslandChart, MapTabs, type AtlasPage } from '../v2/island/IslandChart.t
 import { useV2FocusTrap } from '../v2/runtime/interactionGuards.ts';
 import { isIsland, TOUR_BADGES } from '../data/exp1World.ts';
 import { audio } from '../engine/audio.ts';
-import { FlashModal } from './FlashChrome.tsx';
+import { FlashModal, resolveHeroCostumeSprite } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import '../styles/wave24-2013.css';
 
@@ -325,7 +325,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   };
 
   const heroAvatarSrc = assetUrl(
-    playerGender === 'F' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png',
+    resolveHeroCostumeSprite(playerGender === 'F' ? 'girl' : 'boy'),
   );
 
   if (tour) return <div ref={root} className="v2-wmap-root" role="dialog" aria-label="世界地图" aria-modal="true">

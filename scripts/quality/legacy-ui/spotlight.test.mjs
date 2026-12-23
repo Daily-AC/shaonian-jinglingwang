@@ -14,9 +14,9 @@ const message = '先点地图，去小屋找小武。';
 
 function portrait(size) {
   const img = one('.parchment-box img');
-  assert.ok(img.src.endsWith('/assets/npcs/xiaowu.png'));
+  assert.ok(img.src.endsWith('/assets/v2/overworld/npc_xiaowu_v2.png'));
   assert.equal(img.draggable, false);
-  style(img, { objectFit:'cover', objectPosition:'50% 10%', display:'block', transform:'scale(1.22)',
+  style(img, { objectFit:'cover', objectPosition:'50% 6%', display:'block', transform:'scale(1.12)',
     width:'100%', height:'100%' });
   style(img.parentNode, { width:size + 'px', height:size + 'px', borderRadius:'50%', flexShrink:'0', overflow:'hidden' });
   assert.match(img.parentNode.style.background, /^radial-gradient/);
@@ -53,7 +53,7 @@ test('the compact guide rests above the controls and ignores pointer events unti
   patch({ speaker:'向导', onAdvance:next, subHint:'看右上角' });
   assert.equal(box.style.pointerEvents, 'auto');
   assert.equal(box.textContent, '向导' + message + '看右上角我知道了');
-  expectRender(region, '27ce43fcbe764201ff8a645ccdc59e1b2563c8e02f683839e71b3abc2b03fa45', 'wide guide with advance action');
+  expectRender(region, '7bdb82b05307a2c98af944814fe22800520bfe7e420936bab8b82c4fc3ac2aa4', 'wide guide with advance action');
   await choose('我知道了');
   await choose('跳过指引');
   assert.equal(next.mock.callCount(), 1);
@@ -88,7 +88,7 @@ test('world coordinates produce four disjoint blockers with the original target 
   assert.equal(one('img').alt, '向导');
   portrait(58);
   assert.equal(box.textContent, '向导步骤 2' + message + '点小屋下一站');
-  expectRender(one('[role=region]'), 'a3ba828ad99e0b050aadd1098bfd33e5124d2f9b5805ef8f3db7038bbcda126b', 'world target with four blockers');
+  expectRender(one('[role=region]'), '20d2eaa1a3009624bef24e2739b750f1a8d4e9665b009ae151f174aa5e35bf37', 'world target with four blockers');
   await choose('下一站');
   assert.equal(next.mock.callCount(), 1);
   patch({ subHint:undefined, onAdvance:undefined, stepBadge:undefined, allowBackdropPassThrough:true });

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ALL_SKILLS, getSkill } from '../../data/skills.ts';
+import { ALL_SKILLS, getSkill, STRUGGLE_SKILL } from '../../data/skills.ts';
 import {
   getSpecies,
   getSpriteAssetPath,
@@ -1562,7 +1562,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                     );
                   }
                   const fullDef = getSkill(sk.id);
-                  const meta = TYPE_META[sk.type];
+                  const displayType = allZeroPp ? STRUGGLE_SKILL.type : sk.type;
+                  const displayCategory = allZeroPp ? STRUGGLE_SKILL.category : sk.category;
+                  const displayDesc = allZeroPp ? STRUGGLE_SKILL.description : fullDef.description;
+                  const meta = TYPE_META[displayType];
                   const noPp = sk.pp <= 0 && !allZeroPp;
                   const picked =
                     pendingAction?.turn === snapshot.turn &&
@@ -1574,7 +1577,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                       ? getTypeEffectiveness(sk.type, oppTypes)
                       : null;
                   const powerDisplay = allZeroPp
-                    ? '50'
+                    ? String(STRUGGLE_SKILL.power)
                     : sk.power > 0
                       ? String(sk.power)
                       : fullDef.halfHp
@@ -1597,25 +1600,25 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                           background: `linear-gradient(180deg, ${meta.highlight} 0%, ${meta.cardBg} 44%, ${meta.border} 100%)`,
                         }}
                         disabled={isActionDisabled || noPp}
-                        title={fullDef.description}
+                        title={displayDesc}
                         onMouseEnter={() => audio.playSfx('uiHover')}
                         onClick={() => {
-                          lastSubmittedSkillRef.current = allZeroPp ? '全力挣扎' : sk.name;
+                          lastSubmittedSkillRef.current = allZeroPp ? STRUGGLE_SKILL.name : sk.name;
                           audio.playSfx('cardSnap');
                           onAction('skill', idx);
                         }}
                       >
                         <span className="pvp-gh-skill-left">
-                          <TypeBadge type={sk.type} size={38} fontSize={19} />
-                          <span className="pvp-gh-skill-cat">{sk.category}</span>
+                          <TypeBadge type={displayType} size={38} fontSize={19} />
+                          <span className="pvp-gh-skill-cat">{displayCategory}</span>
                         </span>
                         <span className="pvp-gh-skill-body">
                           <span className="pvp-gh-skill-name">
-                            {allZeroPp ? '全力挣扎' : sk.name}
+                            {allZeroPp ? STRUGGLE_SKILL.name : sk.name}
                           </span>
                           <span className="pvp-gh-skill-stat pvp-gh-num">
                             威力 {powerDisplay}
-                            {sk.priority > 0 ? ` · 先手` : ''}
+                            {!allZeroPp && sk.priority > 0 ? ` · 先手` : ''}
                           </span>
                           <span
                             className={`pvp-gh-skill-pp pvp-gh-num${

@@ -218,8 +218,14 @@ import { useQuotaState } from './features/quota/useQuotaState.ts';
 import { getAuthoritativeIslandClock } from './features/quota/quotaMeta.ts';
 import { audio } from './engine/audio.ts';
 import {
+  clearTransientNoticeTimer,
+  dismissTransientNotice,
+  showTransientNotice,
+} from './utils/transientNoticeTimer.ts';
+import {
   BagPickupToast,
   resolveHeroCostumeSprite,
+  resolveHeroWalkFrame,
   UI_ICONS,
   UiIcon,
   type UiIconKey,
@@ -1813,25 +1819,33 @@ export default function App() {
     }, ms);
   }, []);
 
+  const dismissPickupToast = useCallback(() => {
+    dismissTransientNotice(pickupTimerRef, setPickupToast);
+  }, []);
+
   const showPickupToast = useCallback((payload: V3PickupToastPayload, ms = 2600) => {
     const id = pickupSeqRef.current++;
-    setPickupToast({ ...payload, id });
-    audio.playSfx('pickupSweep');
-    if (pickupTimerRef.current) window.clearTimeout(pickupTimerRef.current);
-    pickupTimerRef.current = window.setTimeout(() => {
-      pickupTimerRef.current = null;
-      setPickupToast(null);
-    }, ms);
+    showTransientNotice({
+      timerRef: pickupTimerRef,
+      value: { ...payload, id },
+      durationMs: ms,
+      setValue: setPickupToast,
+      playSfx: () => audio.playSfx('pickupSweep'),
+    });
+  }, []);
+
+  const dismissUnlockBanner = useCallback(() => {
+    dismissTransientNotice(bannerTimerRef, setUnlockBanner);
   }, []);
 
   const showUnlockBanner = useCallback((text: string, ms = 2600) => {
-    setUnlockBanner(text);
-    audio.playSfx('questUnlock');
-    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
-    bannerTimerRef.current = window.setTimeout(() => {
-      bannerTimerRef.current = null;
-      setUnlockBanner(null);
-    }, ms);
+    showTransientNotice({
+      timerRef: bannerTimerRef,
+      value: text,
+      durationMs: ms,
+      setValue: setUnlockBanner,
+      playSfx: () => audio.playSfx('questUnlock'),
+    });
   }, []);
 
   useEffect(() => {
@@ -1844,14 +1858,8 @@ export default function App() {
         window.clearTimeout(lootTimerRef.current);
         lootTimerRef.current = null;
       }
-      if (pickupTimerRef.current !== null) {
-        window.clearTimeout(pickupTimerRef.current);
-        pickupTimerRef.current = null;
-      }
-      if (bannerTimerRef.current !== null) {
-        window.clearTimeout(bannerTimerRef.current);
-        bannerTimerRef.current = null;
-      }
+      clearTransientNoticeTimer(pickupTimerRef);
+      clearTransientNoticeTimer(bannerTimerRef);
     };
   }, []);
 
@@ -2095,6 +2103,14 @@ export default function App() {
     if (slot) {
       const genderKey: 'boy' | 'girl' = slot.gender === 'F' ? 'girl' : 'boy';
       out.push(resolveHeroCostumeSprite(genderKey, slot.equippedCostumeId));
+      if (!slot.equippedCostumeId || slot.equippedCostumeId === 'starter_cap') {
+        for (const dir of ['f', 'b'] as const) {
+          for (const frame of ['idle', 'step1', 'step2'] as const) {
+            const p = resolveHeroWalkFrame(genderKey, dir, frame);
+            if (!out.includes(p)) out.push(p);
+          }
+        }
+      }
       for (const pet of slot.party.slice(0, 6)) {
         out.push(getSpriteAssetPath(getDisplaySpeciesId(pet), pet.isShiny));
       }
@@ -4679,7 +4695,7 @@ export default function App() {
       const toDef = getSpecies(sp.megaTo);
       const before = calcStats(inst, activeCostumeBonus);
       const preview = { ...inst };
-      evolveSprite(preview, sp.megaTo);
+      evolveSprite(preview, sp.megaTo, activeCostumeBonus);
       const after = calcStats(preview, activeCostumeBonus);
       const delta: Stats = {
         hp: after.hp - before.hp,
@@ -4694,8 +4710,9 @@ export default function App() {
         const party = prev.party.map((p) => {
           if (p.uid !== inst.uid) return p;
           const copy = { ...p };
-          evolveSprite(copy, sp.megaTo!);
-          copy.hp = calcStats(copy, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus).hp;
+          const prevCostumeBonus = COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus;
+          evolveSprite(copy, sp.megaTo!, prevCostumeBonus);
+          copy.hp = calcStats(copy, prevCostumeBonus).hp;
           return copy;
         });
         return {
@@ -6404,7 +6421,7 @@ export default function App() {
             if (sp.megaTo) {
               const before = calcStats(target, activeCostumeBonus);
               const preview = { ...target };
-              evolveSprite(preview, sp.megaTo);
+              evolveSprite(preview, sp.megaTo, activeCostumeBonus);
               const after = calcStats(preview, activeCostumeBonus);
               setMegaCinema({
                 uid: target.uid,
@@ -6729,9 +6746,7 @@ export default function App() {
   }, [save, activeQuest]);
 
   const heroGender: 'boy' | 'girl' = save?.gender === 'F' ? 'girl' : 'boy';
-  const heroAvatarSrc = save?.equippedCostumeId && save.equippedCostumeId !== 'starter_cap'
-    ? resolveHeroCostumeSprite(heroGender, save.equippedCostumeId)
-    : `./assets/v2/onboarding/trainer_${heroGender}_v2.png`;
+  const heroAvatarSrc = resolveHeroCostumeSprite(heroGender, save?.equippedCostumeId);
 
   const evolveTarget = useMemo(() => {
     if (!evolvePromptUid || !save) return null;
@@ -8434,6 +8449,7 @@ export default function App() {
                       ? save.party.findIndex((p) => p.uid === activeModal.initialSpriteUid)
                       : 0,
                   )}
+                  costumeBonus={activeCostumeBonus}
                   authoritativeAction={authoritativeAction}
                   onToast={showToast}
                   onCommit={(updatedParty, remainingPool) => {
@@ -9105,6 +9121,7 @@ export default function App() {
                   isShiny={megaCinema.isShiny}
                   level={megaCinema.level}
                   statDelta={megaCinema.statDelta}
+                  costumeBonus={activeCostumeBonus}
                   muted={muted}
                   onClose={() => {
                     setMegaCinema(null);
@@ -9119,7 +9136,16 @@ export default function App() {
           {/* CELEBRATORY GOLDEN UNLOCK RIBBON BANNER (2-layer unbroken ink outline) */}
           {unlockBanner && (
             <div className="sn-unlock-banner-wrap" role="status" aria-live="polite">
-              <div className="sn-unlock-banner stroke-text">{unlockBanner}</div>
+              <div
+                className="sn-unlock-banner sn-unlock-banner--dismissible stroke-text"
+                title="点击关闭"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissUnlockBanner();
+                }}
+              >
+                {unlockBanner}
+              </div>
             </div>
           )}
 
@@ -9530,6 +9556,7 @@ export default function App() {
               destination={pickupToast.destination}
               iconSrc={pickupToast.iconSrc}
               message={pickupToast.message}
+              onDismiss={dismissPickupToast}
               style={{
                 bottom: activeModal
                   ? 18

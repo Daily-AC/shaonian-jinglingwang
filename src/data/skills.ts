@@ -1963,8 +1963,26 @@ export function getSkillsByType(type: ElementType): SkillDef[] {
   return SKILL_LIST.filter((s) => s.type === type);
 }
 
+/** Virtual 0-PP fallback skill ID used strictly when all equipped moves have 0 PP left. */
+export const STRUGGLE_SKILL_ID = '__struggle__' as const;
+
+/** Virtual 0-PP fallback attack shared by PvE and PvP when all equipped moves have 0 PP left. */
+export const STRUGGLE_SKILL: SkillDef = {
+  id: STRUGGLE_SKILL_ID,
+  name: '全力挣扎',
+  type: '普',
+  category: '物理',
+  power: 45,
+  accuracy: 999,
+  pp: 1,
+  recoil: 0.35,
+  description: '招式次数耗尽时的背水一击，会承受反冲伤害。',
+  vfx: 'impact',
+};
+
 /** 安全获取技能（若未找到则回退到「撞击」避免运行时崩溃） */
 export function getSkill(id: string): SkillDef {
+  if (id === STRUGGLE_SKILL_ID) return STRUGGLE_SKILL;
   const found = SKILLS[id] ?? SKILLS['zhuangji'] ?? SKILL_LIST[0];
   if (!found) throw new Error(`Missing skill fallback for ${id}`);
   return found;

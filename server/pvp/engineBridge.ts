@@ -36,5 +36,5 @@ export {
 } from '../../src/engine/core.ts';
 
 export { SPECIES, PLAYABLE_SPECIES as ALL_SPECIES, getSpecies } from '../../src/data/sprites.ts';
-export { SKILLS, ALL_SKILLS, getSkill } from '../../src/data/skills.ts';
+export { SKILLS, ALL_SKILLS, getSkill, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../../src/data/skills.ts';
 export { NATURES, getNature, CHARMS_BY_ID } from '../../src/data/world.ts';

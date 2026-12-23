@@ -18,17 +18,17 @@ function choose(skills, { enemy = actor(), player = actor(), hp = enemy.hp, targ
   ));
 }
 
-test('AI still acts when no move has PP, but uses no random draws on a single legal move', t => {
+test('AI falls back to struggle when no move has PP, and uses no random draws on a single legal move', t => {
   const enemy = actor();
   const player = actor();
   t.mock.method(Math, 'random', () => 0.2);
-  assert.equal(pickAiSkill({ ...enemy, skillIds: [] }, player, 'clear'), 'zhuangji');
+  assert.equal(pickAiSkill({ ...enemy, skillIds: [] }, player, 'clear'), '__struggle__');
   assert.equal(choose(['huohua'], {rolls: []}), 'huohua');
   // Old parties did not persist a PP entry for every equipped move.
   assert.equal(pickAiSkill({ ...enemy, skillIds: ['zhuangji', 'zhuanao'], skillPps: {zhuangji: 5} },
     player, 'clear'), 'zhuanao');
   assert.equal(pickAiSkill({ ...enemy, skillIds: ['zhuangji', 'zhuanao'], skillPps: { zhuangji: 0, zhuanao: 0 } },
-    player, 'clear'), 'zhuanao');
+    player, 'clear'), '__struggle__');
   assert.equal(choose(['zhuangji', 'zhuanao'], { rolls: [0.5, 0] }), 'zhuanao');
   assert.equal(choose(['zhuangji', 'zhuanao'], { rolls: [0.6, 0] }), 'zhuangji');
   assert.equal(choose(['hudun', 'xuqi']), 'hudun');

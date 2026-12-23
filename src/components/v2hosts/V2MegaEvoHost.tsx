@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import type { Stats } from '../../data/types.ts';
+import type { CostumeBonus, Stats } from '../../data/types.ts';
 import { MegaEvoCinema } from '../EntryScreens.tsx';
 import { MegaEvoV2 } from '../../v2/postbattle/MegaEvoV2.tsx';
 import { V2RenderErrorBoundary } from '../V2LiveModals.tsx';
@@ -11,6 +11,7 @@ export interface V2MegaEvoHostProps {
   isShiny: boolean;
   level?: number;
   statDelta: Stats;
+  costumeBonus?: CostumeBonus;
   muted: boolean;
   onClose: () => void;
 }
@@ -22,6 +23,7 @@ export const V2MegaEvoHost: React.FC<V2MegaEvoHostProps> = ({
   isShiny,
   level,
   statDelta,
+  costumeBonus,
   muted,
   onClose,
 }) => {
@@ -80,6 +82,7 @@ export const V2MegaEvoHost: React.FC<V2MegaEvoHostProps> = ({
       >
         <MegaEvoV2
           liveData={liveData}
+          costumeBonus={costumeBonus}
           onExit={onClose}
           onFallbackClassic={handleFallbackClassic}
         />

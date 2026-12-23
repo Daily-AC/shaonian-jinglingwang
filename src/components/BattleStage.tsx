@@ -1,6 +1,6 @@
 import { battleBackdrop } from '../data/scenery.ts';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { getSkill } from '../data/skills.ts';
+import { getSkill, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../data/skills.ts';
 import {
   ALL_SPECIES,
   getSpecies,
@@ -55,10 +55,13 @@ import {
   expForLevel,
   getDisplaySpeciesId,
   getEffectiveSpeed,
+  getSkillRemainingPp,
+  hasUsableSkillPp,
   isSpriteShiny,
   MAX_LEVEL,
   MAX_PARTY_SIZE,
   pickAiSkill,
+  resolveExecutableSkill,
   resolveTurnOrder,
 } from '../engine/core.ts';
 import { HD_HEIGHT, HD_WIDTH } from '../engine/stageScale.ts';
@@ -72,6 +75,7 @@ import {
 } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { getNpcAssetPath } from '../utils/npcAssetPath.ts';
 import {
   canChooseGentleStrike,
   cycleBattleSpeed,
@@ -1827,10 +1831,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       const sk: SkillDef = getSkill(skillId);
       const tMeta = TYPE_META[sk.type];
-      const curPp = attacker.skillPps[sk.id] ?? sk.pp;
-      if (curPp > 0) {
-        attacker.skillPps[sk.id] = curPp - 1;
-        syncTeams();
+      if (sk.id !== STRUGGLE_SKILL_ID) {
+        const curPp = getSkillRemainingPp(attacker, sk.id);
+        if (curPp > 0) {
+          attacker.skillPps[sk.id] = curPp - 1;
+          syncTeams();
+        }
       }
       setLogText(`【${atkName}】使出了「${sk.name}」！`);
 
@@ -2047,10 +2053,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           if (spareActor && attacker.hp - recoil < 1) {
             recoil = Math.max(0, attacker.hp - 1);
           }
-          attacker.hp = Math.max(0, attacker.hp - recoil);
-          syncTeams();
-          pushPopup(side, `-${recoil}`, 'weak', 20);
-          checkLowHpTransition(side);
+          if (recoil > 0) {
+            attacker.hp = Math.max(0, attacker.hp - recoil);
+            syncTeams();
+            pushPopup(side, `-${recoil}`, 'weak', 20);
+            if (defender.hp > 0 && attacker.hp > 0) {
+              setLogText(`【${atkName}】承受了 ${recoil} 点反冲伤害！`);
+            }
+            checkLowHpTransition(side);
+          }
         }
         checkLowHpTransition(defSide);
 
@@ -2331,6 +2342,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const pCur = pTeamRef.current[pIdxRef.current];
       const eCur = eTeamRef.current[eIdxRef.current];
       if (!pCur || !eCur) return;
+      const resolvedPlayerSkill = resolveExecutableSkill(pCur, skillId);
+      if (!resolvedPlayerSkill) {
+        audio.playSfx('errorBuzz');
+        return;
+      }
+      const actualPlayerSid = resolvedPlayerSkill.id;
       const gentle = takeGentle();
       audio.playSfx('cardSnap');
       setPhase('busy');
@@ -2350,7 +2367,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const eSpd = getEffectiveSpeed(eCur, eStagesRef.current, eStatusRef.current);
         const order = resolveTurnOrder(
           pSpd,
-          getSkill(skillId).priority ?? 0,
+          resolvedPlayerSkill.priority ?? 0,
           eSpd,
           getSkill(aiSid).priority ?? 0,
           tieToggleRef.current,
@@ -2364,12 +2381,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const seq: Array<{ side: 'player' | 'enemy'; sid: string }> =
           order.first === 'A'
             ? [
-                { side: 'player', sid: skillId },
+                { side: 'player', sid: actualPlayerSid },
                 { side: 'enemy', sid: aiSid },
               ]
             : [
                 { side: 'enemy', sid: aiSid },
-                { side: 'player', sid: skillId },
+                { side: 'player', sid: actualPlayerSid },
               ];
 
         for (const step of seq) {
@@ -2744,8 +2761,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (prev <= 1) {
           window.clearInterval(id);
           const pCur = pTeamRef.current[pIdxRef.current];
-          const first = pCur?.skillIds.find((s) => (pCur.skillPps[s] ?? getSkill(s).pp) > 0) ?? pCur?.skillIds[0];
-          if (first && phaseRef.current === 'input') window.setTimeout(() => void handleUseSkill(first), 0);
+          const first = pCur?.skillIds.find((s) => getSkillRemainingPp(pCur, s) > 0) ?? STRUGGLE_SKILL_ID;
+          if (pCur && phaseRef.current === 'input') window.setTimeout(() => void handleUseSkill(first), 0);
           return 0;
         }
         return prev - 1;
@@ -2796,14 +2813,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
       if (phaseRef.current === 'input' && dockRef.current === 'skills' && ['1', '2', '3', '4'].includes(e.key)) {
         const pCur = pTeamRef.current[pIdxRef.current];
-        const sid = pCur?.skillIds[Number(e.key) - 1];
-        if (
-          sid &&
-          ((pCur.skillPps[sid] ?? getSkill(sid).pp) > 0 ||
-            pCur.skillIds.every((id) => (pCur.skillPps[id] ?? getSkill(id).pp) <= 0))
-        ) {
-          e.preventDefault();
-          void handleUseSkill(sid);
+        if (pCur) {
+          const noPpLeft = !hasUsableSkillPp(pCur);
+          const sid = pCur.skillIds[Number(e.key) - 1];
+          if (noPpLeft && (sid || Number(e.key) === 1)) {
+            e.preventDefault();
+            void handleUseSkill(STRUGGLE_SKILL_ID);
+          } else if (sid && getSkillRemainingPp(pCur, sid) > 0) {
+            e.preventDefault();
+            void handleUseSkill(sid);
+          }
         }
       }
     };
@@ -3101,15 +3120,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     opponents: enemyTeam.length,
     canThrow: canCatchNow && totalBallsLeft > 0,
   });
-  const hoveredSkill = hoveredSkillId ? getSkill(hoveredSkillId) : null;
+  const allPpsZero = !hasUsableSkillPp(activePlayer);
+  const hoveredOrigSkill = hoveredSkillId ? getSkill(hoveredSkillId) : null;
+  const hoveredSkill = hoveredOrigSkill ? (allPpsZero ? STRUGGLE_SKILL : hoveredOrigSkill) : null;
   const heroSpriteSrc = assetUrl(resolveHeroCostumeSprite(heroGender, heroCostumeId));
   const enemyPortraitRaw = config.enemyNpcKey
-    ? `./assets/npcs/${config.enemyNpcKey}.png`
+    ? getNpcAssetPath(config.enemyNpcKey)
     : getSpriteAssetPath(eDisplayId, eIsShiny);
   const enemyPortraitSrc = getDecodedImage(enemyPortraitRaw)?.currentSrc || assetUrl(enemyPortraitRaw);
   const selectedGain = mergedGains.find((g) => g.uid === selectedGainUid) ?? mergedGains[0] ?? null;
   const captureReady = tutorialMode === 'capture' && eHpRatio <= 0.55;
-  const allPpsZero = activePlayer.skillIds.every((sid) => (activePlayer.skillPps[sid] ?? getSkill(sid).pp) <= 0);
 
   const hexCount = tutorialMode === 'xiaowu' ? 1 : tutorialMode === 'capture' || isTwoHexDuel ? 2 : isThreeHexNoItems ? 3 : 4;
   // Clean non-clipping positions inside the right cedar-brass command deck (y: 18..140, inside top brass line y=10)
@@ -3472,10 +3492,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             }}
           >
             <img
-              src={assetUrl('./assets/npcs/xiaowu.png')}
+              src={assetUrl(getNpcAssetPath('xiaowu'))}
               alt="小武"
               draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top' }}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: '50% 6%',
+                transform: 'scale(1.12)',
+              }}
             />
           </div>
           <div className="parchment-box" style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, fontWeight: 900, lineHeight: 1.35 }}>
@@ -3515,10 +3541,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       {/* Opaque Skill Tooltip on Hover — clears Xiaowu Guide Bar cleanly (GAME-9) */}
       {phase === 'input' && dockMode === 'skills' && hoveredSkill && (() => {
-        const idx = Math.max(0, activePlayer.skillIds.indexOf(hoveredSkill.id));
+        const idx = hoveredSkillId ? Math.max(0, activePlayer.skillIds.indexOf(hoveredSkillId)) : 0;
         const left = Math.max(24, Math.min(720, 148 + idx * 230 - 125));
         const isDmg = hoveredSkill.category === '物理' || hoveredSkill.category === '特殊';
-        const eff = isDmg ? getTypeEffectiveness(hoveredSkill.type, eSpecies.types) : null;
+        const eff = !allPpsZero && isDmg ? getTypeEffectiveness(hoveredSkill.type, eSpecies.types) : null;
+        const tipPpCur =
+          hoveredOrigSkill && hoveredOrigSkill.id !== STRUGGLE_SKILL_ID
+            ? getSkillRemainingPp(activePlayer, hoveredOrigSkill.id)
+            : 0;
+        const tipPpMax = hoveredOrigSkill ? hoveredOrigSkill.pp : STRUGGLE_SKILL.pp;
         return (
           <div
             data-testid="battle-skill-tooltip"
@@ -3551,7 +3582,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               <span>威力 {hoveredSkill.power > 0 ? hoveredSkill.power : '无'}</span>
               <span>命中 {hoveredSkill.accuracy >= 999 || hoveredSkill.accuracy <= 0 ? '必中' : `${hoveredSkill.accuracy}%`}</span>
               <span>
-                PP {activePlayer.skillPps[hoveredSkill.id] ?? hoveredSkill.pp}/{hoveredSkill.pp}
+                PP {tipPpCur}/{tipPpMax}
               </span>
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.4, color: '#FFF7E8' }}>{hoveredSkill.description}</div>

@@ -34,12 +34,12 @@ test('the current home, both starting routes and locked destination remain disti
   assert.equal(pin('home').style.zIndex,'9');
   assert.ok(pin('home').querySelector('.w24-map-current-pulse'));
   assert.match(card().textContent,/起点小屋.*休憩养成.*当前位置/);
-  assert.match(one('img[alt=当前位置]').src,/hero_boy\.png$/);
+  assert.match(one('img[alt=当前位置]').src,/v2\/onboarding\/trainer_boy_v2\.png$/);
   assert.equal(card().style.right,'10px');
   assert.equal(all('.w24-map-card img').length,0);
-  expectRender(one('[role=dialog]'), '68703c5c81aa3c859889442aa2acaf6bb3565bfc2d513143e88cd32f479ea1cd', 'home, routes and category legend');
+  expectRender(one('[role=dialog]'), '12bbcc86173bc30582e752b4a8c320c778f47cab42f3b6f1aabce84a3fff3c3b', 'home, routes and category legend');
   patch({playerGender:'F', activeQuestMapId:'route11', lockedMapIds:['route11','eco_bamboo','eco_ice']});
-  assert.match(one('img[alt=当前位置]').src,/hero_girl\.png$/);
+  assert.match(one('img[alt=当前位置]').src,/v2\/onboarding\/trainer_girl_v2\.png$/);
   assert.equal(count('[stroke="#94A3B8"]'),2);
   assert.equal(pin('route11').ariaLabel,'11 号公路（未解锁）');
   assert.equal(pin('route11').style.cursor,'not-allowed');
@@ -48,7 +48,7 @@ test('the current home, both starting routes and locked destination remain disti
   await click(pin('route11'));
   assert.match(card().textContent,/击败上一座道馆解锁/);
   assert.ok(!findButton('立刻前往'));
-  expectRender(one('.w24-map-frame'), '444765ed79c3d020dc83f56bb360f92839085340d1520ea97359a1a9974bac67', 'locked route and disallowed links');
+  expectRender(one('.w24-map-frame'), '7469911f5eb076d1a5aa97db80faf433e7317399b9e392d6e385993682d46589', 'locked route and disallowed links');
   assert.deepEqual(b.events,[]);
   assert.ok(!b.effects.includes('warp'));
   for(const id of ['eco_bamboo','eco_ice']){
@@ -82,7 +82,7 @@ test('hover previews the wild encounter range and focuses the correct destinatio
   mouse(pin('route11'),'mouseout');
   assert.match(card().textContent,/蓝星镇.*徽章 1\/2.*馆战 Lv\.15–45.*烈焰勋章 · 已获/);
   assert.equal(all('.w24-map-sprite-chip').length,4);
-  expectRender(one('.w24-map-frame'), '96658fff49c97f6dc5eaad15638620407421ed43934ba7a7deb06cd4358de1bf', 'town with two gym badges and a selected route');
+  expectRender(one('.w24-map-frame'), 'a66455775d25b020ff6666389c8188663efe49323d6c7819bceeb9ee85932368', 'town with two gym badges and a selected route');
   await choose('立刻前往');
   assert.deepEqual(b.events,[['go','lanxing']]);
   focus(pin('chunlei'));
@@ -115,7 +115,7 @@ test('a quest can reveal an otherwise hidden gym and place markers on every side
     assert.equal(position.top,MAPS[id].worldMapPos.y+'%');
   }
   assert.ok(all('.w24-map-sprite-chip--boss').length>0);
-  expectRender(one('.w24-map-frame'), 'dd357711daeff90f814f8efa530f615f7e2af3b59257c4d798b0108b92c6464a', 'legendary mountain and boss preview');
+  expectRender(one('.w24-map-frame'), '4a00c023f66fe470d0dbc225200e1373ca949c2eaa0c56588d4947e59577d0a1', 'legendary mountain and boss preview');
   patch({currentMapId:'gym_victory',activeQuestMapId:null});
   assert.match(pin('gym_victory').ariaLabel,/当前位置/);
   assert.ok(!findButton('森林道馆'));

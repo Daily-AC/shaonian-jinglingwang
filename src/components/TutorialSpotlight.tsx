@@ -1,5 +1,6 @@
 import React from 'react';
 import { assetUrl } from '../utils/assetUrl.ts';
+import { getNpcAssetPath } from '../utils/npcAssetPath.ts';
 import { HD_HEIGHT, HD_WIDTH, worldToHd } from '../engine/stageScale.ts';
 
 const STAGE_W = HD_WIDTH;
@@ -266,15 +267,15 @@ export const TutorialSpotlight: React.FC<TutorialSpotlightProps> = ({
             }}
           >
             <img
-              src={assetUrl('./assets/npcs/xiaowu.png')}
+              src={assetUrl(getNpcAssetPath('xiaowu'))}
               alt={speaker}
               draggable={false}
               style={{
                 width: '100%',
                 height: '100%',
                 objectFit: 'cover',
-                objectPosition: '50% 10%',
-                transform: 'scale(1.22)',
+                objectPosition: '50% 6%',
+                transform: 'scale(1.12)',
                 display: 'block',
               }}
             />
@@ -400,15 +401,15 @@ export const TutorialSpotlight: React.FC<TutorialSpotlightProps> = ({
             }}
           >
             <img
-              src={assetUrl('./assets/npcs/xiaowu.png')}
+              src={assetUrl(getNpcAssetPath('xiaowu'))}
               alt={speaker}
               draggable={false}
               style={{
                 width: '100%',
                 height: '100%',
                 objectFit: 'cover',
-                objectPosition: '50% 10%',
-                transform: 'scale(1.22)',
+                objectPosition: '50% 6%',
+                transform: 'scale(1.12)',
                 display: 'block',
               }}
             />
