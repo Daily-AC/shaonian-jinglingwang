@@ -1,5 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import gsap from 'gsap';
+import { Container } from 'pixi.js';
+import {
+  disposeTimeline,
+  isLiveActionTimeline,
+  killNodeTreeTweens,
+  killTargetTweens,
+} from '../../../../src/v2/battle/battleGsapLifecycle.ts';
 import { host, attackCue, creature } from './controller.mjs';
 import { scene, settle, texture } from './scene.mjs';
 
@@ -451,4 +459,233 @@ test('applyQuality after destroy is a safe no-op', async (t) => {
   assert.doesNotThrow(() => {
     ctrl.applyQuality({ tier: 'low', reducedMotionActive: true, targetFps: 30, particleDensity: 0.25 });
   });
+});
+
+test('killTargetTweens and killNodeTreeTweens cleanly kill uninitialized single- and multi-target timeline tweens before Container.destroy', () => {
+  // 1. Single-target uninitialized timeline tweens (where GSAP 3.14/3.15 killTweensOf([node, node.scale]) leaks)
+  {
+    const wrap = new Container();
+    const child = new Container();
+    wrap.addChild(child);
+    const tl = gsap.timeline();
+    tl.to(wrap, { x: 120, y: 260, duration: 0.2 }, 0.35);
+    tl.to(wrap.scale, { x: 1.2, y: 0.8, duration: 0.1 }, 0.45);
+    tl.to(child, { rotation: 2.5, duration: 0.15 }, 0.5);
+
+    killNodeTreeTweens(wrap);
+    wrap.destroy({ children: true });
+
+    assert.doesNotThrow(() => {
+      tl.totalTime(0.4);
+      tl.totalTime(0.6);
+    });
+    disposeTimeline(tl);
+    assert.equal(isLiveActionTimeline(tl), false);
+    assert.equal(tl.getChildren().length, 0);
+  }
+
+  // 2. Uninitialized multi-target tween [node, sibling] killed safely when one target is destroyed
+  {
+    const a = new Container();
+    const b = new Container();
+    const tl = gsap.timeline();
+    tl.to([a, b], { alpha: 0, duration: 0.2 }, 0.3);
+
+    killTargetTweens(a, a.scale);
+    a.destroy({ children: true });
+
+    assert.doesNotThrow(() => {
+      tl.totalTime(0.45);
+    });
+    disposeTimeline(tl);
+    b.destroy({ children: true });
+  }
+
+  // 3. Already-initialized multi-target tween preserves sibling animation while protecting destroyed target
+  {
+    const a = new Container();
+    const b = new Container();
+    const tl = gsap.timeline();
+    tl.to([a, b], { alpha: 0, duration: 0.4 }, 0);
+    tl.totalTime(0.1);
+
+    killTargetTweens(a, a.scale);
+    a.destroy({ children: true });
+
+    assert.doesNotThrow(() => {
+      tl.totalTime(0.4);
+    });
+    assert.equal(b.alpha, 0);
+    disposeTimeline(tl);
+    b.destroy({ children: true });
+  }
+});
+
+test('skipping a missed capture mid-bounce or mid-shake cannot be resurrected by enemy hitstop or speed changes', async (t) => {
+  for (const skipSec of [0.58, 1.34, 1.98]) {
+    const { server, mount, latest, settings } = host(t);
+    const ctrl = await mount();
+    t.after(() => ctrl.destroy());
+
+    let skip;
+    let capSettled = false;
+    const capPromise = ctrl
+      .playCapture(
+        {
+          ballItemId: 'ball_normal',
+          ballAssetPath: './assets/items/ball_normal.png',
+          caught: false,
+          shakes: 2,
+          onWelcome: () => {},
+        },
+        (fn) => {
+          skip = fn;
+        },
+      )
+      .then(() => {
+        capSettled = true;
+      });
+    await settle();
+    const capTl = latest();
+    // Simulate a live, initialized timeline running on globalTimeline (production RAF order)
+    capTl.paused(false);
+    capTl.time(skipSec, false);
+    assert.equal(isLiveActionTimeline(capTl), true);
+
+    // Player skips capture mid-flight -> destroys ballWrap & settles promise
+    skip();
+    await settle();
+    await capPromise;
+    assert.equal(capSettled, true);
+    assert.equal(capTl.parent, null, 'skipped capture timeline must detach from globalTimeline');
+    assert.equal(capTl.getChildren().length, 0, 'skipped capture timeline must clear all child tweens');
+
+    // Enemy counter-attack lands and triggers hitstop (simTimeScale 1.0 -> 0.08 -> 1.0)
+    // plus player toggles 2x speed while stage ticker pumps onTick
+    let hpApplied = 0;
+    const atkPromise = ctrl.playAttack(
+      attackCue({
+        attackerSide: 'enemy',
+        defenderSide: 'player',
+        defenderHurtAssetPath: './assets/sprites/huoxintu_hurt.png',
+      }),
+      () => {
+        hpApplied++;
+      },
+    );
+    await settle();
+    const atkTl = latest();
+    atkTl.paused(false);
+    // Advance enemy attack right onto impact so BattleJuiceController.triggerHitstop fires
+    atkTl.time(0.39, false);
+    assert.equal(hpApplied, 1);
+
+    const tBase = gsap.globalTimeline.rawTime();
+    assert.doesNotThrow(() => {
+      // Tick stage through hitstop slow-down, 2x speed toggle, and recovery
+      for (const cb of server.callbacks) cb({ deltaMS: 16 });
+      settings.speed = 2;
+      for (const cb of server.callbacks) cb({ deltaMS: 16 });
+      gsap.globalTimeline.render(tBase + 0.25, false, true);
+      settings.speed = 1;
+      for (let i = 0; i < 6; i++) {
+        for (const cb of server.callbacks) cb({ deltaMS: 20 });
+      }
+      gsap.globalTimeline.render(tBase + 0.9, false, true);
+      gsap.globalTimeline.render(tBase + 1.8, false, true);
+    });
+
+    assert.equal(capTl.parent, null, 'hitstop and speed modulation must never resurrect killed capture timeline');
+    if (atkTl.parent) atkTl.progress(1, false);
+    await settle();
+    await atkPromise;
+  }
+});
+
+test('re-entering playCapture or destroying stage mid-bounce and mid-shake leaves zero errors and zero dangling timelines', async (t) => {
+  // 1. Re-entrant playCapture mid-Beat 4 drop cancels first capture cleanly before starting second
+  {
+    const { server, mount, latest, timelines } = host(t);
+    const ctrl = await mount();
+    t.after(() => ctrl.destroy());
+    const idle = timelines.filter((tl) => tl.repeat() === -1);
+
+    const cue = (caught) => ({
+      ballItemId: 'ball_normal',
+      ballAssetPath: './assets/items/ball_normal.png',
+      caught,
+      shakes: 2,
+      onWelcome: () => {},
+    });
+
+    let firstSettled = false;
+    const firstPromise = ctrl.playCapture(cue(false)).then(() => {
+      firstSettled = true;
+    });
+    await settle();
+    const firstTl = latest();
+    firstTl.paused(false);
+    firstTl.time(1.34, false);
+
+    // Re-enter playCapture while first capture is mid-drop
+    const secondPromise = ctrl.playCapture(cue(true));
+    await settle();
+    assert.equal(firstSettled, true, 'first capture promise must settle on re-entry');
+    await firstPromise;
+    assert.equal(firstTl.parent, null, 're-entry must kill previous capture timeline');
+    assert.equal(firstTl.getChildren().length, 0, 're-entry must clear previous capture timeline');
+    assert.ok(
+      idle.every((x) => x.paused()),
+      'first capture finally must not unpause idle breathing while second capture is active',
+    );
+
+    const secondTl = latest();
+    assert.notEqual(secondTl, firstTl);
+    for (const cb of server.callbacks) cb({ deltaMS: 16 });
+    secondTl.progress(1, false);
+    await settle();
+    await secondPromise;
+    assert.equal(secondTl.parent, null);
+    assert.equal(secondTl.getChildren().length, 0);
+  }
+
+  // 2. Stage destroy mid-Beat 4 drop and mid-Beat 5 shake leaves zero live timelines and survives ticker/GSAP advances
+  for (const destroyAt of [1.34, 2.02]) {
+    const { mount, latest } = host(t);
+    const ctrl = await mount();
+
+    let settled = false;
+    const p = ctrl
+      .playCapture({
+        ballItemId: 'ball_great',
+        ballAssetPath: './assets/items/ball_great.png',
+        caught: false,
+        shakes: 3,
+        onWelcome: () => {},
+      })
+      .then(() => {
+        settled = true;
+      });
+    await settle();
+    const capTl = latest();
+    capTl.paused(false);
+    capTl.time(destroyAt, false);
+
+    ctrl.destroy();
+    await settle();
+    await p;
+    assert.equal(settled, true);
+    assert.equal(capTl.parent, null);
+    assert.equal(capTl.getChildren().length, 0);
+    const remainingActionTimelines = gsap.globalTimeline
+      .getChildren(false, false, true)
+      .filter((tl) => tl.repeat() === 0);
+    assert.equal(remainingActionTimelines.length, 0, 'destroy must leave zero dangling action timelines');
+
+    const tBase = gsap.globalTimeline.rawTime();
+    assert.doesNotThrow(() => {
+      gsap.globalTimeline.render(tBase + 0.5, false, true);
+      gsap.globalTimeline.render(tBase + 2.0, false, true);
+    });
+  }
 });

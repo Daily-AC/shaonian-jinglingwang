@@ -3,7 +3,7 @@
  * onto the same pedestal without touching the roster or save.
  */
 
-import gsap from 'gsap';
+import type gsap from 'gsap';
 import {
   Container,
   Filter,
@@ -16,6 +16,7 @@ import {
 } from 'pixi.js';
 import { audio } from '../../engine/audio.ts';
 import type { V2QualityState } from '../runtime/qualityManager.ts';
+import { disposeTimeline, killNodeTreeTweens, killTargetTweens } from './battleGsapLifecycle.ts';
 import type { BattleJuiceController } from './battleJuice.ts';
 import { battleJuiceAudio } from './battleJuiceAudio.ts';
 import type { FighterVisualRef, V2BattleVfxAtlas } from './battleVfxPixi.ts';
@@ -69,14 +70,6 @@ function isFighterAlive(fighter: FighterVisualRef | null | undefined): fighter i
     !fighter.sprite.destroyed &&
     !fighter.shadow.destroyed,
   );
-}
-
-function killNodeTreeTweens(node: Container): void {
-  if (node.destroyed) return;
-  gsap.killTweensOf([node, node.scale]);
-  for (const child of node.children) {
-    killNodeTreeTweens(child);
-  }
 }
 
 // ============================================================================
@@ -310,10 +303,12 @@ function addShake(
   atSec: number,
   traumaAmount: number,
   reduced: boolean,
+  isCancelled: () => boolean,
 ): void {
   if (reduced || traumaAmount <= 0) return;
   if (ctx.juice) {
     tl.add(() => {
+      if (isCancelled()) return;
       ctx.juice?.addTrauma(traumaAmount, false);
     }, atSec);
     return;
@@ -347,9 +342,11 @@ function spawnRadialMotes(
   radius: number,
   inward: boolean,
   useAddBlend: boolean,
+  isCancelled: () => boolean,
 ): void {
   if (!ctx.juice || count <= 0) return;
   tl.add(() => {
+    if (isCancelled()) return;
     ctx.juice?.particles.spawnBurst({
       x: cx,
       y: cy,
@@ -372,6 +369,7 @@ function welcomePartner(
   at: number,
   newcomer: FighterVisualRef,
   paletteFilters: Filter[],
+  isCancelled: () => boolean,
 ) {
   const friend = ctx.getPartner();
   if (!isFighterAlive(friend) || !isFighterAlive(newcomer)) return;
@@ -390,7 +388,7 @@ function welcomePartner(
   const flight = { t: 0 };
 
   tl.add(() => {
-    if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(newcomer)) return;
+    if (isCancelled() || !isFighterAlive(newcomer)) return;
     newcomer.sprite.filters = paletteFilters;
     guest.position.set(0, -24);
     guest.scale.set(0.1);
@@ -401,7 +399,7 @@ function welcomePartner(
   tl.to(flight, {
     t: 1, duration: travelTime, ease: 'sine.inOut',
     onUpdate() {
-      if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(newcomer)) return;
+      if (isCancelled() || !isFighterAlive(newcomer)) return;
       const t = flight.t;
       const arc = 4 * t * (1 - t);
       guest.position.set(delta * t, -24 * (1 - t) - arc * 108);
@@ -440,7 +438,7 @@ function welcomePartner(
   }
   if (ctx.quality.tier !== 'low') {
     spawnRadialMotes(ctx, tl, arrival, friend.baseX, friend.baseY - 80,
-      0xffcd56, Math.round(18 * ctx.quality.particleDensity), 195, false, true);
+      0xffcd56, Math.round(18 * ctx.quality.particleDensity), 195, false, true, isCancelled);
   }
 }
 
@@ -454,6 +452,12 @@ export async function playBattleCaptureChoreography(
   if (
     ctx.signal.aborted ||
     ctx.slotSignal?.aborted ||
+    ctx.cameraRig.destroyed ||
+    ctx.cameraRoot.destroyed ||
+    ctx.cinemaLayer.destroyed ||
+    ctx.groundVfxLayer.destroyed ||
+    ctx.vfxLayer.destroyed ||
+    ctx.popupLayer.destroyed ||
     !isFighterAlive(defender) ||
     !ballTex ||
     ballTex.destroyed
@@ -504,12 +508,12 @@ export async function playBattleCaptureChoreography(
   const resetStageAndFighters = () => {
     clearLayers();
     if (!ctx.cameraRig.destroyed) {
-      gsap.killTweensOf([ctx.cameraRig, ctx.cameraRig.scale]);
+      killTargetTweens(ctx.cameraRig, ctx.cameraRig.scale);
       ctx.cameraRig.scale.set(1);
       ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
     }
     if (!ctx.cameraRoot.destroyed) {
-      gsap.killTweensOf(ctx.cameraRoot);
+      killTargetTweens(ctx.cameraRoot);
       ctx.cameraRoot.position.set(0, 0);
     }
     if (isFighterAlive(defender)) {
@@ -517,6 +521,12 @@ export async function playBattleCaptureChoreography(
     }
     for (const fighter of [defender, partner]) {
       if (!isFighterAlive(fighter)) continue;
+      killTargetTweens(
+        fighter.visualWrap,
+        fighter.visualWrap.scale,
+        fighter.shadow,
+        fighter.shadow.scale,
+      );
       fighter.visualWrap.position.set(0, 0);
       fighter.visualWrap.rotation = 0;
       fighter.visualWrap.scale.set(1);
@@ -530,6 +540,7 @@ export async function playBattleCaptureChoreography(
 
   await new Promise<void>((resolve) => {
     let done = false;
+    const isCancelled = () => done || ctx.signal.aborted || Boolean(ctx.slotSignal?.aborted);
     const cleanupListeners = () => {
       ctx.signal.removeEventListener('abort', cancel);
       ctx.slotSignal?.removeEventListener('abort', cancelSlot);
@@ -543,14 +554,14 @@ export async function playBattleCaptureChoreography(
       if (done) return;
       done = true;
       cleanupListeners();
-      tl.kill();
+      disposeTimeline(tl);
       resolve();
     };
     const cancelSlot = () => {
       if (done) return;
       done = true;
       cleanupListeners();
-      tl.kill();
+      disposeTimeline(tl);
       try {
         if (!ctx.signal.aborted) {
           resetStageAndFighters();
@@ -563,6 +574,8 @@ export async function playBattleCaptureChoreography(
       if (done) return;
       done = true;
       cleanupListeners();
+      // Always kill & clear `tl` before `clearLayers()` destroys temporary Pixi display nodes.
+      disposeTimeline(tl);
       try {
         if (!ctx.signal.aborted) {
           resetStageAndFighters();
@@ -584,7 +597,7 @@ export async function playBattleCaptureChoreography(
     ctx.onTimelineReady?.(() => {
       if (done) return;
       // Seeking through the timeline would play throw, shakes and verdict at once.
-      tl.kill();
+      // `finish()` kills & clears `tl` before destroying layer children.
       finish();
     });
     if (done) return;
@@ -598,7 +611,10 @@ export async function playBattleCaptureChoreography(
       ctx.vfxLayer.addChild(still);
       tl.to(defender.visualWrap, { alpha: 0.16, duration: 0.46 }, 0);
       tl.to(still, { alpha: 1, duration: 0.46 }, 0);
-      tl.add(() => audio.playSfx(cue.caught ? 'catchSuccess' : 'ballShake'), 0.72);
+      tl.add(() => {
+        if (isCancelled()) return;
+        audio.playSfx(cue.caught ? 'catchSuccess' : 'ballShake');
+      }, 0.72);
       tl.to(still, { alpha: 0, duration: 0.42 }, 1.12);
       return;
     }
@@ -644,7 +660,10 @@ export async function playBattleCaptureChoreography(
     // =========================================================================
     // Beat 1 (0.00s -> 0.44s): Parabolic Throw Arc to Wild Sprite Optical Center
     // =========================================================================
-    tl.add(() => audio.playSfx('ballThrow'), 0.02);
+    tl.add(() => {
+      if (isCancelled()) return;
+      audio.playSfx('ballThrow');
+    }, 0.02);
     tl.set(ballWrap, { alpha: 1 }, 0.02);
     if (comet) tl.set(comet, { alpha: 0.92 }, 0.04);
 
@@ -659,7 +678,7 @@ export async function playBattleCaptureChoreography(
         duration: 0.42,
         ease: 'power1.inOut',
         onUpdate: () => {
-          if (ctx.signal.aborted || ctx.slotSignal?.aborted || ballWrap.destroyed || ballSprite.destroyed) return;
+          if (isCancelled() || ballWrap.destroyed || ballSprite.destroyed) return;
           const u = arcState.t;
           const inv = 1 - u;
           const bx = inv * inv * startX + 2 * inv * u * ctrlX + u * u * ox;
@@ -690,10 +709,13 @@ export async function playBattleCaptureChoreography(
     // =========================================================================
     // Beat 2 (0.44s -> 0.72s): Optical-Center Hit-Stop + High Hang-Open Bounce
     // =========================================================================
-    tl.add(() => audio.playSfx('hit'), hitAt);
+    tl.add(() => {
+      if (isCancelled()) return;
+      audio.playSfx('hit');
+    }, hitAt);
     tl.to(defender.visualWrap, { alpha: 0.78, duration: 0.055 }, hitAt);
     tl.to(defender.visualWrap, { alpha: 1, duration: 0.105 }, hitAt + 0.055);
-    addShake(ctx, tl, hitAt, 0.34, !ctx.shake);
+    addShake(ctx, tl, hitAt, 0.34, !ctx.shake, isCancelled);
 
     if (ctx.vfxAtlas.chargeStar) {
       const impactStar = new Sprite(ctx.vfxAtlas.chargeStar);
@@ -721,6 +743,7 @@ export async function playBattleCaptureChoreography(
     tl.to(ballWrap.scale, { x: 1.18, y: 1.18, duration: 0.14, ease: 'back.out(2)' }, openAt - 0.04);
     tl.to(ballWrap.scale, { x: 1.06, y: 1.06, duration: 0.1 }, openAt + 0.1);
     tl.add(() => {
+      if (isCancelled()) return;
       audio.playSfx('ballOpen');
       battleJuiceAudio.play('captureBeam', { isShiny: cue.isShiny, pan: 0.35 });
     }, openAt);
@@ -763,13 +786,14 @@ export async function playBattleCaptureChoreography(
       165,
       true,
       useAddBlend,
+      isCancelled,
     );
 
     // Custom PixiJS v8 GLSL/WGSL dissolve filter + physical stretch-suction into `(hoverX, hoverY)`
     const dissolveState = { p: 0, time: 0 };
     if (dissolve) {
       tl.add(() => {
-        if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(defender)) return;
+        if (isCancelled() || !isFighterAlive(defender)) return;
         defender.sprite.filters = [...paletteFilters, dissolve.filter];
       }, openAt + 0.02);
       tl.to(
@@ -779,7 +803,10 @@ export async function playBattleCaptureChoreography(
           time: 1.4,
           duration: 0.44,
           ease: 'power2.in',
-          onUpdate: () => dissolve.setProgress(dissolveState.p, dissolveState.time),
+          onUpdate: () => {
+            if (isCancelled()) return;
+            dissolve.setProgress(dissolveState.p, dissolveState.time);
+          },
         },
         openAt + 0.02,
       );
@@ -808,7 +835,10 @@ export async function playBattleCaptureChoreography(
 
     // Sphere seals shut with heavy mass pulse
     const sealedAt = openAt + 0.5;
-    tl.add(() => audio.playSfx('click'), sealedAt);
+    tl.add(() => {
+      if (isCancelled()) return;
+      audio.playSfx('click');
+    }, sealedAt);
     tl.to(ballWrap.scale, { x: 1.24, y: 1.24, duration: 0.07, ease: 'power2.out' }, sealedAt);
     tl.to(ballWrap.scale, { x: 1, y: 1, duration: 0.09, ease: 'power2.in' }, sealedAt + 0.07);
 
@@ -839,7 +869,10 @@ export async function playBattleCaptureChoreography(
       tl.to(landDust.scale, { x: 0.72, y: 0.72, duration: 0.22, ease: 'power2.out' }, land1);
       tl.to(landDust, { alpha: 0, duration: 0.22, ease: 'power2.out' }, land1 + 0.04);
     }
-    tl.add(() => audio.playSfx('hit'), land1);
+    tl.add(() => {
+      if (isCancelled()) return;
+      audio.playSfx('hit');
+    }, land1);
     tl.to(ballWrap.scale, { x: 1.26, y: 0.74, duration: 0.045, ease: 'power2.out' }, land1);
     tl.to(ballWrap.scale, { x: 0.92, y: 1.1, duration: 0.065, ease: 'power2.out' }, land1 + 0.045);
     tl.to(ballWrap, { y: restY - 50, duration: 0.11, ease: 'power2.out' }, land1);
@@ -878,7 +911,7 @@ export async function playBattleCaptureChoreography(
     ctx.vfxLayer.addChild(arcGfx);
     const arcProg = { pct: 0, color: palette.hex };
     const drawGaugeArc = () => {
-      if (arcGfx.destroyed) return;
+      if (isCancelled() || arcGfx.destroyed) return;
       arcGfx.clear();
       const frac = Math.max(0.01, Math.min(1, arcProg.pct / 100));
       const startAng = -Math.PI / 2;
@@ -900,6 +933,7 @@ export async function playBattleCaptureChoreography(
       const pulseZoom = 1.22 + s * 0.05;
       const shakeShift = 10 + s * 4;
       tl.add(() => {
+        if (isCancelled()) return;
         audio.playSfx('ballShake');
         battleJuiceAudio.play('captureShake', { step: stepNo, pan: 0.35 });
         if (ctx.shake && !reduced) {
@@ -937,11 +971,13 @@ export async function playBattleCaptureChoreography(
     }
     const verdictAt = cursor + 0.09;
     if (ctx.popupLayer.children.length > 0) {
-      tl.to(ctx.popupLayer.children.slice(), { alpha: 0, duration: 0.13 }, verdictAt);
+      for (const child of ctx.popupLayer.children.slice()) {
+        tl.to(child, { alpha: 0, duration: 0.13 }, verdictAt);
+      }
     }
     if (cue.caught) {
       tl.add(() => {
-        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
+        if (isCancelled()) return;
         audio.playSfx('catchSuccess');
         battleJuiceAudio.play(cue.isShiny ? 'captureShinyBurst' : 'captureSuccess', {
           isShiny: cue.isShiny,
@@ -967,23 +1003,25 @@ export async function playBattleCaptureChoreography(
         drawGaugeArc();
       }, verdictAt);
       tl.to(ballWrap.scale, { x: 1.21, y: 1.21, duration: 0.085, ease: 'power2.out' }, verdictAt);
-      tl.to([ballWrap, ballShadow, arcGfx], { alpha: 0, duration: 0.15 }, verdictAt + 0.09);
+      for (const node of [ballWrap, ballShadow, arcGfx]) {
+        tl.to(node, { alpha: 0, duration: 0.15 }, verdictAt + 0.09);
+      }
       if (sealRing) {
         tl.to(sealRing.scale, { x: 0.62, y: 0.62, duration: 0.25, ease: 'power2.out' }, verdictAt);
         tl.to(sealRing, { alpha: 0, duration: 0.2 }, verdictAt + 0.1);
       }
-      welcomePartner(ctx, tl, verdictAt, defender, paletteFilters);
+      welcomePartner(ctx, tl, verdictAt, defender, paletteFilters, isCancelled);
       tl.to(dim, { alpha: 0, duration: 0.4, ease: 'power2.out' }, verdictAt + 1.01);
     } else {
       tl.add(() => {
-        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
+        if (isCancelled()) return;
         audio.playSfx('hit');
         battleJuiceAudio.play('captureBreakout', { pan: 0.35 });
         arcProg.color = 0xef4444;
         drawGaugeArc();
         if (sealRing && !sealRing.destroyed) sealRing.tint = 0xef4444;
       }, verdictAt);
-      addShake(ctx, tl, verdictAt, 0.46, !ctx.shake);
+      addShake(ctx, tl, verdictAt, 0.46, !ctx.shake, isCancelled);
 
       // Shatter crimson breakout burst (`cap_break_burst.png`) right on pedestal!
       if (ctx.captureAtlas.breakBurst) {
@@ -1002,7 +1040,9 @@ export async function playBattleCaptureChoreography(
         tl.to(sealRing.scale, { x: 0.72, y: 0.72, duration: 0.18 }, verdictAt);
         tl.to(sealRing, { alpha: 0, duration: 0.16 }, verdictAt + 0.04);
       }
-      tl.to([arcGfx, ballWrap, ballShadow], { alpha: 0, duration: 0.1 }, verdictAt);
+      for (const node of [arcGfx, ballWrap, ballShadow]) {
+        tl.to(node, { alpha: 0, duration: 0.1 }, verdictAt);
+      }
 
 
       spawnRadialMotes(
@@ -1016,12 +1056,13 @@ export async function playBattleCaptureChoreography(
         160,
         false,
         useAddBlend,
+        isCancelled,
       );
 
       // Re-materialize wild sprite explosively right back onto its exact pedestal anchor!
       const rematState = { p: 0.85, time: 0 };
       tl.add(() => {
-        if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(defender)) return;
+        if (isCancelled() || !isFighterAlive(defender)) return;
         defender.visualWrap.position.set(0, 0);
         defender.visualWrap.scale.set(0.2, 0.2);
         defender.visualWrap.alpha = 1;
@@ -1038,9 +1079,12 @@ export async function playBattleCaptureChoreography(
             time: 1.0,
             duration: 0.26,
             ease: 'power2.out',
-            onUpdate: () => dissolve.setProgress(rematState.p, rematState.time),
+            onUpdate: () => {
+              if (isCancelled()) return;
+              dissolve.setProgress(rematState.p, rematState.time);
+            },
             onComplete: () => {
-              if (ctx.signal.aborted || ctx.slotSignal?.aborted || !isFighterAlive(defender)) return;
+              if (isCancelled() || !isFighterAlive(defender)) return;
               defender.sprite.filters = paletteFilters;
             },
           },

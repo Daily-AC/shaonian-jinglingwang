@@ -1,7 +1,7 @@
 /** One combat timeline owns approach, contact, HP application and recovery.
  * Temporary effects never replace a partner's permanent shiny palette.
  */
-import gsap from 'gsap';
+import type gsap from 'gsap';
 import {
   Container,
   Graphics,
@@ -11,6 +11,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import type { V2QualityState } from '../runtime/qualityManager.ts';
+import { disposeTimeline, killNodeTreeTweens, killTargetTweens } from './battleGsapLifecycle.ts';
 import { resolveDamageTier, type BattleJuiceController } from './battleJuice.ts';
 import { resolveVfxFamily, type V2BattleAttackCue, type V2ElementVfxFamily } from './battleTypes.ts';
 
@@ -127,6 +128,12 @@ function isFighterAlive(fighter: FighterVisualRef | null | undefined): fighter i
 
 function resetFighterVisual(fighter: FighterVisualRef | null | undefined, resetFilters = false): void {
   if (!isFighterAlive(fighter)) return;
+  killTargetTweens(
+    fighter.visualWrap,
+    fighter.visualWrap.scale,
+    fighter.shadow,
+    fighter.shadow.scale,
+  );
   fighter.visualWrap.position.set(0, 0);
   fighter.visualWrap.rotation = 0;
   fighter.visualWrap.scale.set(1, 1);
@@ -141,21 +148,13 @@ function resetFighterVisual(fighter: FighterVisualRef | null | undefined, resetF
 
 function resetCameraStage(ctx: BattleVfxContext): void {
   if (!ctx.cameraRig.destroyed) {
-    gsap.killTweensOf([ctx.cameraRig, ctx.cameraRig.scale]);
+    killTargetTweens(ctx.cameraRig, ctx.cameraRig.scale);
     ctx.cameraRig.scale.set(1);
     ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
   }
   if (!ctx.cameraRoot.destroyed) {
-    gsap.killTweensOf(ctx.cameraRoot);
+    killTargetTweens(ctx.cameraRoot);
     ctx.cameraRoot.position.set(0, 0);
-  }
-}
-
-function killNodeTreeTweens(node: Container): void {
-  if (node.destroyed) return;
-  gsap.killTweensOf([node, node.scale]);
-  for (const child of node.children) {
-    killNodeTreeTweens(child);
   }
 }
 
@@ -233,6 +232,7 @@ function addCameraTraumaShake(
   if (reducedMotion || traumaAmount <= 0) return;
   if (ctx.juice) {
     tl.add(() => {
+      if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
       ctx.juice?.addTrauma(traumaAmount, cubic);
     }, atSec);
     return;
@@ -353,6 +353,7 @@ function spawnEmberParticles(
 ): void {
   if (!ctx.juice || count <= 0) return;
   tl.add(() => {
+    if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
     ctx.juice?.particles.spawnBurst({
       x,
       y,
@@ -831,6 +832,7 @@ function spawnChariot8FrameBurst(
     if (!tex) continue;
     const t = startAt + (f - startFrame) * frameDur;
     tl.add(() => {
+      if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
       if (!animSprite.destroyed && !tex.destroyed) animSprite.texture = tex;
     }, t);
   }
@@ -903,14 +905,14 @@ function attackTimeline(
     if (settled) return;
     settled = true;
     cleanupListeners();
-    tl.kill();
+    disposeTimeline(tl);
     resolve();
   };
   const cancelSlot = () => {
     if (settled) return;
     settled = true;
     cleanupListeners();
-    tl.kill();
+    disposeTimeline(tl);
     try {
       if (!ctx.signal.aborted) {
         onSlotAbort?.();
@@ -924,6 +926,8 @@ function attackTimeline(
       if (settled) return;
       settled = true;
       cleanupListeners();
+      // Kill & clear `tl` before `complete()` destroys temporary VFX display objects.
+      disposeTimeline(tl);
       try {
         if (!ctx.signal.aborted) {
           complete();
@@ -1000,6 +1004,9 @@ export async function playBattleAttackChoreography(
   if (
     ctx.signal.aborted ||
     ctx.slotSignal?.aborted ||
+    ctx.cameraRig.destroyed ||
+    ctx.cameraRoot.destroyed ||
+    ctx.vfxLayer.destroyed ||
     !isFighterAlive(attacker) ||
     !isFighterAlive(defender)
   ) {
@@ -1330,10 +1337,12 @@ export async function playBattleAttackChoreography(
         finR.alpha = 0;
         finB.alpha = 0;
         ctx.vfxLayer.addChild(finR, finB);
-        tl.set([finR, finB], { alpha: 1 }, hit3 - 0.09);
+        tl.set(finR, { alpha: 1 }, hit3 - 0.09);
+        tl.set(finB, { alpha: 1 }, hit3 - 0.09);
         tl.to(finR, { x: dx - 20, duration: 0.09, ease: 'power3.in' }, hit3 - 0.09);
         tl.to(finB, { x: dx + 20, duration: 0.09, ease: 'power3.in' }, hit3 - 0.09);
-        tl.to([finR, finB], { alpha: 0, duration: 0.24 }, hit3 + 0.24);
+        tl.to(finR, { alpha: 0, duration: 0.24 }, hit3 + 0.24);
+        tl.to(finB, { alpha: 0, duration: 0.24 }, hit3 + 0.24);
       }
       spawnAnimeSpeedlines(ctx.cinemaLayer, tl, hit3 - 0.02, dx, dy, 0xf97316, 0.48);
       spawnPedestalShock(ctx, tl, hit3, dbX, dbY, 1.16, 0xf97316);
