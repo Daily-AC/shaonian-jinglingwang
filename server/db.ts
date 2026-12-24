@@ -500,31 +500,26 @@ interface ExtractedTrainerMetrics {
   partyPreview: TrainerPartyPreview[];
 }
 
-function extractTrainerMetrics(
-  save: SaveSlot | null,
-  fallbackDisplayName: string,
-): ExtractedTrainerMetrics {
-  const safeFallbackName = sanitizeNickname(fallbackDisplayName);
-  if (!save || typeof save !== 'object') {
-    return {
-      nickname: safeFallbackName,
-      gender: 'M',
-      costumeId: 'starter_cap',
-      starterId: 'youyalu',
-      followerSpeciesId: null,
-      followerShiny: false,
-      badgeCount: 0,
-      caughtCount: 0,
-      totalPower: 0,
-      highestLevel: 0,
-      dreamTowerFloor: 0,
-      honorLevel: 0,
-      honorPoints: 0,
-      serverName: DEFAULT_SERVER_NAME,
-      partyPreview: [],
-    };
-  }
+interface SaveSummaryTrainerMetrics {
+  /** Pre-sanitized non-empty `save.playerName`, or `''` when absent/blank so caller applies `fallbackDisplayName`. */
+  playerName: string;
+  gender: 'M' | 'F';
+  costumeId: string;
+  starterId: string;
+  followerSpeciesId: string | null;
+  followerShiny: boolean;
+  badgeCount: number;
+  caughtCount: number;
+  totalPower: number;
+  highestLevel: number;
+  dreamTowerFloor: number;
+  honorLevel: number;
+  honorPoints: number;
+  serverName: string;
+  partyPreview: TrainerPartyPreview[];
+}
 
+function extractSaveSummaryTrainerMetrics(save: SaveSlot): SaveSummaryTrainerMetrics {
   const party = Array.isArray(save.party)
     ? save.party.filter((p): p is SpriteInstance => typeof p === 'object' && p !== null)
     : [];
@@ -608,7 +603,7 @@ function extractTrainerMetrics(
   });
 
   return {
-    nickname: sanitizeNickname(save.playerName, safeFallbackName),
+    playerName: sanitizeNickname(save.playerName, ''),
     gender: avatar.gender,
     costumeId: avatar.costumeId,
     starterId: typeof save.starterId === 'string' && save.starterId ? save.starterId : 'youyalu',
@@ -624,6 +619,57 @@ function extractTrainerMetrics(
     serverName: sanitizeServerName(save.serverName) ?? DEFAULT_SERVER_NAME,
     partyPreview,
   };
+}
+
+function materializeTrainerMetrics(
+  trainer: SaveSummaryTrainerMetrics,
+  fallbackDisplayName: string,
+): ExtractedTrainerMetrics {
+  const safeFallbackName = sanitizeNickname(fallbackDisplayName);
+  return {
+    nickname: trainer.playerName || safeFallbackName,
+    gender: trainer.gender,
+    costumeId: trainer.costumeId,
+    starterId: trainer.starterId,
+    followerSpeciesId: trainer.followerSpeciesId,
+    followerShiny: trainer.followerShiny,
+    badgeCount: trainer.badgeCount,
+    caughtCount: trainer.caughtCount,
+    totalPower: trainer.totalPower,
+    highestLevel: trainer.highestLevel,
+    dreamTowerFloor: trainer.dreamTowerFloor,
+    honorLevel: trainer.honorLevel,
+    honorPoints: trainer.honorPoints,
+    serverName: trainer.serverName,
+    partyPreview: trainer.partyPreview.map((pet) => ({ ...pet })),
+  };
+}
+
+function extractTrainerMetrics(
+  save: SaveSlot | null,
+  fallbackDisplayName: string,
+): ExtractedTrainerMetrics {
+  const safeFallbackName = sanitizeNickname(fallbackDisplayName);
+  if (!save || typeof save !== 'object') {
+    return {
+      nickname: safeFallbackName,
+      gender: 'M',
+      costumeId: 'starter_cap',
+      starterId: 'youyalu',
+      followerSpeciesId: null,
+      followerShiny: false,
+      badgeCount: 0,
+      caughtCount: 0,
+      totalPower: 0,
+      highestLevel: 0,
+      dreamTowerFloor: 0,
+      honorLevel: 0,
+      honorPoints: 0,
+      serverName: DEFAULT_SERVER_NAME,
+      partyPreview: [],
+    };
+  }
+  return materializeTrainerMetrics(extractSaveSummaryTrainerMetrics(save), fallbackDisplayName);
 }
 
 /** Materialized CP formula version for `leaderboard_scores` (bump whenever `calcTrainerCp` changes). */
@@ -1084,7 +1130,12 @@ interface SaveBinaryRow extends SaveFullRow {
   row_rev: number;
 }
 
+/** Schema version of `saves.summary_json` (v2 adds `cpFormulaVersion` + full `trainer` card/friend metrics). */
+export const SAVE_SUMMARY_SCHEMA_VERSION = 2;
+
 interface SaveSummaryCacheEntry {
+  schemaVersion?: number;
+  cpFormulaVersion?: number;
   version: number;
   updatedAt: string;
   deleteTag: string;
@@ -1092,6 +1143,7 @@ interface SaveSummaryCacheEntry {
   equippedCostumeId?: string;
   followUid?: string;
   partyPreview?: SaveSlotSummary['partyPreview'];
+  trainer?: SaveSummaryTrainerMetrics;
 }
 
 interface HotSaveCacheEntry {
@@ -1108,7 +1160,25 @@ const SAVE_HOT_CACHE_CAP = 128;
 const SAVE_HOT_CACHE_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB memory ceiling for 384m container
 const LEADERBOARD_BACKFILL_BATCH_SIZE = 50;
 const SAVE_SUMMARY_BACKFILL_BATCH_SIZE = 50;
+const SAVE_SUMMARY_SCAN_BATCH_SIZE = 200;
+const SAVE_SUMMARY_METRICS_CACHE_CAP = 512;
+const SAVE_SUMMARY_BATCH_QUERY_CHUNK_SIZE = 200;
 const MIRROR_NULL_SUMMARY_CACHE_CAP = 512;
+
+interface SaveSummaryIndexRow {
+  user_id: number;
+  slot_index: number;
+  version: number;
+  row_rev: number;
+  updated_at: string;
+  summary_json: string | null;
+}
+
+interface SaveSummaryMetricsCacheEntry {
+  sig: string;
+  rawSummaryJson: string | null;
+  trainer: SaveSummaryTrainerMetrics | null;
+}
 
 interface TownMirrorSqlRow {
   user_id: number;
@@ -1132,7 +1202,9 @@ interface PendingSaveSummaryBackfill {
   version: number;
   updatedAt: string;
   rowRev: number;
+  expectedSummaryJson: string | null;
   summaryJson: string;
+  trainer?: SaveSummaryTrainerMetrics;
 }
 
 interface MirrorNullSummaryCacheEntry {
@@ -1231,7 +1303,88 @@ function extractSavePreviewFields(parsed: Partial<SaveSlot>): {
   };
 }
 
-function buildSaveSummaryCacheJson(
+function isNonNegSafeInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0;
+}
+
+function isValidTrainerPartyPreview(raw: unknown): raw is TrainerPartyPreview[] {
+  if (!Array.isArray(raw) || raw.length > 6) return false;
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const p = item as Record<string, unknown>;
+    if (
+      typeof p.speciesId !== 'string' ||
+      p.speciesId.length === 0 ||
+      typeof p.nickname !== 'string' ||
+      p.nickname.length === 0 ||
+      !isNonNegSafeInt(p.level) ||
+      p.level < 1 ||
+      p.level > 100 ||
+      !isNonNegSafeInt(p.crownGrade) ||
+      p.crownGrade < 1 ||
+      p.crownGrade > 5 ||
+      typeof p.isShiny !== 'boolean'
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isValidSaveSummaryTrainerMetrics(raw: unknown): raw is SaveSummaryTrainerMetrics {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const t = raw as Record<string, unknown>;
+  return (
+    typeof t.playerName === 'string' &&
+    (t.gender === 'M' || t.gender === 'F') &&
+    typeof t.costumeId === 'string' &&
+    t.costumeId.length > 0 &&
+    typeof t.starterId === 'string' &&
+    t.starterId.length > 0 &&
+    (t.followerSpeciesId === null || typeof t.followerSpeciesId === 'string') &&
+    typeof t.followerShiny === 'boolean' &&
+    isNonNegSafeInt(t.badgeCount) &&
+    isNonNegSafeInt(t.caughtCount) &&
+    isNonNegSafeInt(t.totalPower) &&
+    isNonNegSafeInt(t.highestLevel) &&
+    t.highestLevel <= 100 &&
+    isNonNegSafeInt(t.dreamTowerFloor) &&
+    isNonNegSafeInt(t.honorLevel) &&
+    isNonNegSafeInt(t.honorPoints) &&
+    typeof t.serverName === 'string' &&
+    t.serverName.length > 0 &&
+    isValidTrainerPartyPreview(t.partyPreview)
+  );
+}
+
+function parseCurrentSaveSummaryTrainer(
+  summaryJson: string | null,
+  expectedVersion: number,
+  expectedUpdatedAt: string,
+): SaveSummaryTrainerMetrics | null {
+  if (typeof summaryJson !== 'string' || !summaryJson) return null;
+  try {
+    const parsed: unknown = JSON.parse(summaryJson);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const entry = parsed as Partial<SaveSummaryCacheEntry>;
+    if (
+      entry.schemaVersion !== SAVE_SUMMARY_SCHEMA_VERSION ||
+      entry.cpFormulaVersion !== LEADERBOARD_CP_FORMULA_VERSION ||
+      entry.version !== expectedVersion ||
+      entry.updatedAt !== expectedUpdatedAt ||
+      typeof entry.deleteTag !== 'string' ||
+      entry.deleteTag.length <= 2 ||
+      !isValidSaveSummaryTrainerMetrics(entry.trainer)
+    ) {
+      return null;
+    }
+    return entry.trainer;
+  } catch {
+    return null;
+  }
+}
+
+export function buildSaveSummaryCacheJson(
   userId: number,
   slotIndex: 0 | 1 | 2,
   version: number,
@@ -1240,13 +1393,56 @@ function buildSaveSummaryCacheJson(
   payloadJson: string,
 ): string {
   const preview = extractSavePreviewFields(save);
+  const trainer = extractSaveSummaryTrainerMetrics(save);
   const entry: SaveSummaryCacheEntry = {
+    schemaVersion: SAVE_SUMMARY_SCHEMA_VERSION,
+    cpFormulaVersion: LEADERBOARD_CP_FORMULA_VERSION,
     version,
     updatedAt,
     deleteTag: slotDeleteTag(userId, slotIndex, { version, updated_at: updatedAt, payload_json: payloadJson }),
     ...preview,
+    trainer,
   };
   return JSON.stringify(entry);
+}
+
+/**
+ * Prepare consistent dual-write columns (`payload_bin`, `state_hash`, `summary_json`) for any
+ * server-authoritative `saves` UPDATE so `tr_saves_invalidate_on_external_update` does not clear
+ * `summary_json` or binary snapshots when `dual_write_gen` increments.
+ */
+export function prepareSaveDualWriteArtifacts(
+  userId: number,
+  slotIndex: 0 | 1 | 2,
+  version: number,
+  updatedAt: string,
+  save: SaveSlot,
+  payloadJson: string,
+): {
+  payloadBin: Uint8Array | null;
+  stateHash: string | null;
+  summaryJson: string;
+} {
+  let payloadBin: Uint8Array | null;
+  let stateHash: string | null;
+  try {
+    const encoded = encodeSnapshot(save);
+    payloadBin = encoded.frame;
+    stateHash = encoded.stateHashHex;
+  } catch {
+    // Synthetic partial saves in direct DB unit tests keep payload_bin NULL safely.
+    payloadBin = null;
+    stateHash = null;
+  }
+  const summaryJson = buildSaveSummaryCacheJson(
+    userId,
+    slotIndex,
+    version,
+    updatedAt,
+    save,
+    payloadJson,
+  );
+  return { payloadBin, stateHash, summaryJson };
 }
 
 // A slot index can be reused for another character. Include the exact
@@ -1262,14 +1458,10 @@ function slotDeleteTag(userId: number, index: number, row: SaveFullRow): string 
 export class AppDatabase {
   private readonly db: DatabaseSync;
   private readonly now: () => number;
-  private readonly slotMetricsCache = new Map<
-    string,
-    { sig: string; metrics: ExtractedTrainerMetrics | null }
-  >();
+  private readonly summaryMetricsCache = new Map<string, SaveSummaryMetricsCacheEntry>();
   private readonly saveHotCache = new Map<string, HotSaveCacheEntry>();
   private readonly mirrorNullSummaryCache = new Map<string, MirrorNullSummaryCacheEntry>();
   private saveHotCacheBytes = 0;
-  private lastDirtyMetricsSeq = 0;
   private townMirrorPrefsRevision = 0;
 
   constructor(dbPath: string, now: () => number = Date.now) {
@@ -1322,39 +1514,12 @@ export class AppDatabase {
         PRIMARY KEY (user_id, slot_index)
       );
 
-      CREATE TEMP TABLE IF NOT EXISTS _save_metrics_dirty (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        slot_index INTEGER NOT NULL
-      );
-
       CREATE TABLE IF NOT EXISTS leaderboard_dirty (
         user_id INTEGER NOT NULL,
         slot_index INTEGER NOT NULL,
         dirty_seq INTEGER NOT NULL DEFAULT 1,
         PRIMARY KEY (user_id, slot_index)
       );
-
-      CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_ins
-      AFTER INSERT ON saves
-      BEGIN
-        INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
-        VALUES (NEW.user_id, NEW.slot_index);
-      END;
-
-      CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_upd
-      AFTER UPDATE OF payload_json, version, player_name, server_name, map_id, starter_id, pearls, badge_count, updated_at ON saves
-      BEGIN
-        INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
-        VALUES (NEW.user_id, NEW.slot_index);
-      END;
-
-      CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_del
-      AFTER DELETE ON saves
-      BEGIN
-        INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
-        VALUES (OLD.user_id, OLD.slot_index);
-      END;
 
       CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_ins
       AFTER INSERT ON saves
@@ -1702,6 +1867,8 @@ export class AppDatabase {
     this.db.exec(`
       CREATE INDEX IF NOT EXISTS idx_saves_updated_at
         ON saves(updated_at DESC, user_id ASC, slot_index ASC, version, row_rev, player_name, map_id, badge_count, summary_json);
+      CREATE INDEX IF NOT EXISTS idx_saves_user_summary
+        ON saves(user_id ASC, updated_at DESC, slot_index ASC, version, row_rev, player_name, map_id, badge_count, summary_json);
     `);
     this.db.exec(`
       DROP TRIGGER IF EXISTS tr_saves_invalidate_bin_on_legacy_json_update;
@@ -1803,21 +1970,20 @@ export class AppDatabase {
   }
 
   private backfillSaveSummaries(): void {
-    const hasMissing = this.db
-      .prepare('SELECT 1 FROM saves WHERE summary_json IS NULL AND slot_index IN (0, 1, 2) LIMIT 1')
-      .get();
-    if (!hasMissing) return;
-
-    const batchStmt = this.db.prepare(`
+    // Walk covering index `idx_saves_user_summary` (zero payload_json reads for rows already at current v2 schema).
+    const scanStmt = this.db.prepare(`
       SELECT
         s.user_id,
-        s.slot_index
+        s.slot_index,
+        s.version,
+        s.updated_at,
+        s.row_rev,
+        s.summary_json
       FROM saves s
-      JOIN users u ON u.id = s.user_id
-      WHERE s.slot_index IN (0, 1, 2)
-        AND s.summary_json IS NULL
-        AND (s.user_id > ? OR (s.user_id = ? AND s.slot_index > ?))
-      ORDER BY s.user_id ASC, s.slot_index ASC
+      CROSS JOIN users u ON u.id = s.user_id
+      WHERE s.user_id > ?
+        AND +s.slot_index IN (0, 1, 2)
+      ORDER BY s.user_id ASC, s.updated_at DESC, s.slot_index ASC
       LIMIT ?
     `);
     const freshRowStmt = this.db.prepare(`
@@ -1831,31 +1997,18 @@ export class AppDatabase {
       SET summary_json = ?
       WHERE user_id = ?
         AND slot_index = ?
-        AND summary_json IS NULL
         AND version = ?
         AND updated_at = ?
         AND row_rev = ?
+        AND summary_json IS ?
     `);
 
-    let lastUserId = -1;
-    let lastSlotIndex = -1;
-    for (;;) {
-      const batch = batchStmt.all(
-        lastUserId,
-        lastUserId,
-        lastSlotIndex,
-        SAVE_SUMMARY_BACKFILL_BATCH_SIZE,
-      ) as Array<{ user_id: number; slot_index: number }>;
-      if (batch.length === 0) break;
-
+    const flushKeys = (keys: Array<{ userId: number; slotIndex: 0 | 1 | 2 }>): void => {
+      if (keys.length === 0) return;
       this.db.exec('BEGIN IMMEDIATE');
       try {
-        for (const key of batch) {
-          lastUserId = key.user_id;
-          lastSlotIndex = key.slot_index;
-          const slotIdx = parseSlotIndex(key.slot_index);
-          if (slotIdx === null) continue;
-          const fresh = freshRowStmt.get(key.user_id, slotIdx) as
+        for (const key of keys) {
+          const fresh = freshRowStmt.get(key.userId, key.slotIndex) as
             | {
                 version: number;
                 updated_at: string;
@@ -1864,7 +2017,10 @@ export class AppDatabase {
                 summary_json: string | null;
               }
             | undefined;
-          if (!fresh || fresh.summary_json !== null) continue;
+          if (!fresh) continue;
+          if (parseCurrentSaveSummaryTrainer(fresh.summary_json, fresh.version, fresh.updated_at) !== null) {
+            continue;
+          }
           let parsed: SaveSlot | null = null;
           try {
             const raw = JSON.parse(fresh.payload_json) as unknown;
@@ -1876,8 +2032,8 @@ export class AppDatabase {
           }
           if (!parsed) continue;
           const summaryJson = buildSaveSummaryCacheJson(
-            key.user_id,
-            slotIdx,
+            key.userId,
+            key.slotIndex,
             fresh.version,
             fresh.updated_at,
             parsed,
@@ -1885,11 +2041,12 @@ export class AppDatabase {
           );
           updateStmt.run(
             summaryJson,
-            key.user_id,
-            slotIdx,
+            key.userId,
+            key.slotIndex,
             fresh.version,
             fresh.updated_at,
             fresh.row_rev,
+            fresh.summary_json,
           );
         }
         this.db.exec('COMMIT');
@@ -1901,8 +2058,48 @@ export class AppDatabase {
         }
         throw err;
       }
+    };
 
-      if (batch.length < SAVE_SUMMARY_BACKFILL_BATCH_SIZE) break;
+    let lastUserId = -1;
+    let pendingKeys: Array<{ userId: number; slotIndex: 0 | 1 | 2 }> = [];
+    for (;;) {
+      const scanned = scanStmt.all(
+        lastUserId,
+        SAVE_SUMMARY_SCAN_BATCH_SIZE,
+      ) as unknown as SaveSummaryIndexRow[];
+      if (scanned.length === 0) break;
+
+      let effective = scanned;
+      if (scanned.length === SAVE_SUMMARY_SCAN_BATCH_SIZE) {
+        const tailUserId = scanned[scanned.length - 1]!.user_id;
+        if (scanned[0]!.user_id < tailUserId) {
+          let cut = scanned.length;
+          while (cut > 0 && scanned[cut - 1]!.user_id === tailUserId) {
+            cut -= 1;
+          }
+          effective = scanned.slice(0, cut);
+        }
+      }
+
+      for (const row of effective) {
+        lastUserId = row.user_id;
+        const slotIdx = parseSlotIndex(row.slot_index);
+        if (slotIdx === null) continue;
+        if (parseCurrentSaveSummaryTrainer(row.summary_json, row.version, row.updated_at) !== null) {
+          continue;
+        }
+        pendingKeys.push({ userId: row.user_id, slotIndex: slotIdx });
+        if (pendingKeys.length >= SAVE_SUMMARY_BACKFILL_BATCH_SIZE) {
+          flushKeys(pendingKeys);
+          pendingKeys = [];
+        }
+      }
+
+      if (scanned.length < SAVE_SUMMARY_SCAN_BATCH_SIZE) break;
+    }
+
+    if (pendingKeys.length > 0) {
+      flushKeys(pendingKeys);
     }
   }
 
@@ -2943,18 +3140,7 @@ export class AppDatabase {
       const payloadJson = JSON.stringify(payload);
       const nextVersion = (existing?.version ?? retired) + 1;
       const nextRowRev = (existing?.row_rev ?? 0) + 1;
-      let payloadBin: Uint8Array | null = null;
-      let stateHash: string | null = null;
-      try {
-        const encoded = encodeSnapshot(payload);
-        payloadBin = encoded.frame;
-        stateHash = encoded.stateHashHex;
-      } catch {
-        // Synthetic partial saves in direct DB unit tests keep payload_bin NULL safely.
-        payloadBin = null;
-        stateHash = null;
-      }
-      const summaryJson = buildSaveSummaryCacheJson(
+      const { payloadBin, stateHash, summaryJson } = prepareSaveDualWriteArtifacts(
         userId,
         slotIndex,
         nextVersion,
@@ -3729,7 +3915,10 @@ export class AppDatabase {
         .prepare('DELETE FROM user_timers WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
       this.db.exec('COMMIT');
-      this.deleteHotSaveCache(this.hotCacheKey(userId, slotIndex));
+      const slotKey = this.hotCacheKey(userId, slotIndex);
+      this.deleteHotSaveCache(slotKey);
+      this.summaryMetricsCache.delete(slotKey);
+      this.mirrorNullSummaryCache.delete(slotKey);
       return Number(info.changes) > 0;
     } catch (err) {
       try {
@@ -4221,6 +4410,15 @@ export class AppDatabase {
             parsedSave.pearls = nextPearls;
             parsedSave.stamps = nextStamps;
             parsedSave.updatedAt = nowIso;
+            const payloadJson = JSON.stringify(parsedSave);
+            const artifacts = prepareSaveDualWriteArtifacts(
+              userId,
+              targetSlotIndex,
+              nextVersion,
+              nowIso,
+              parsedSave,
+              payloadJson,
+            );
 
             const credit = this.db
               .prepare(
@@ -4229,7 +4427,15 @@ export class AppDatabase {
                 SET version = ?,
                     pearls = ?,
                     updated_at = ?,
-                    payload_json = ?
+                    payload_json = ?,
+                    payload_bin = ?,
+                    state_hash = ?,
+                    last_write_id = NULL,
+                    last_write_hash = NULL,
+                    last_write_overrides = NULL,
+                    summary_json = ?,
+                    dual_write_gen = dual_write_gen + 1,
+                    row_rev = row_rev + 1
                 WHERE user_id = ? AND slot_index = ?
               `,
               )
@@ -4237,7 +4443,10 @@ export class AppDatabase {
                 nextVersion,
                 nextPearls,
                 nowIso,
-                JSON.stringify(parsedSave),
+                payloadJson,
+                artifacts.payloadBin,
+                artifacts.stateHash,
+                artifacts.summaryJson,
                 userId,
                 targetSlotIndex,
               );
@@ -4265,6 +4474,9 @@ export class AppDatabase {
         : (this.db.prepare('SELECT voucher_balance FROM user_quota_wallets WHERE user_id = ?')
             .get(userId) as { voucher_balance: number } | undefined)?.voucher_balance ?? 0;
       this.db.exec('COMMIT');
+      if (updatedSlot) {
+        this.deleteHotSaveCache(this.hotCacheKey(userId, updatedSlot.slotIndex));
+      }
       return { mail, newlyClaimed, updatedSlot, voucherBalance };
     } catch (err) {
       try {
@@ -4947,34 +5159,31 @@ export class AppDatabase {
     fallbackDisplayName: string,
     preferredSlotIndex?: 0 | 1 | 2,
   ): string {
-    const slot = this.getPreferredOrLatestSaveSlot(userId, preferredSlotIndex);
-    if (slot) {
-      return sanitizeNickname(slot.save.playerName, sanitizeNickname(fallbackDisplayName));
+    const safeFallback = sanitizeNickname(fallbackDisplayName);
+    const summary = this.getPreferredOrLatestSaveSummary(userId, preferredSlotIndex);
+    if (summary?.trainer) {
+      return summary.trainer.playerName || safeFallback;
     }
-    return sanitizeNickname(fallbackDisplayName);
+    return safeFallback;
   }
 
   getVerifiedWsProfile(
     userId: number,
     preferredSlotIndex?: 0 | 1 | 2,
   ): VerifiedWsProfile | null {
-    const slot = this.getPreferredOrLatestSaveSlot(userId, preferredSlotIndex);
-    if (!slot) {
+    const summary = this.getPreferredOrLatestSaveSummary(userId, preferredSlotIndex);
+    if (!summary?.trainer) {
       return null;
     }
-    const save = slot.save;
-    const party = Array.isArray(save.party) ? save.party : [];
-    const lead = party.find((p) => p && p.uid === save.followUid) ?? party[0];
-    const avatar = sanitizeAvatar({
-      gender: save.gender === 'F' ? 'F' : 'M',
-      costumeId: save.equippedCostumeId || 'starter_cap',
-      followerSpeciesId: lead ? lead.displaySpeciesId || lead.speciesId : null,
-      followerShiny: Boolean(lead?.isShiny),
-    });
     return {
-      nickname: sanitizeNickname(save.playerName),
-      avatar,
-      serverName: sanitizeServerName(save.serverName) ?? DEFAULT_SERVER_NAME,
+      nickname: summary.trainer.playerName || '小精灵师',
+      avatar: {
+        gender: summary.trainer.gender,
+        costumeId: summary.trainer.costumeId,
+        followerSpeciesId: summary.trainer.followerSpeciesId,
+        followerShiny: summary.trainer.followerShiny,
+      },
+      serverName: summary.trainer.serverName,
     };
   }
 
@@ -5022,8 +5231,10 @@ export class AppDatabase {
     const user = this.findUserByQuwanId(quwanId);
     if (!user) return null;
 
-    const latestSlot = this.getPreferredOrLatestSaveSlot(user.id);
-    const metrics = extractTrainerMetrics(latestSlot?.save ?? null, user.displayName);
+    const latestSummary = this.getPreferredOrLatestSaveSummary(user.id);
+    const metrics = latestSummary?.trainer
+      ? materializeTrainerMetrics(latestSummary.trainer, user.displayName)
+      : extractTrainerMetrics(null, user.displayName);
     const presence = presenceLookup(user.id);
     const friendshipStatus: FriendshipStatus =
       viewerUserId === null ? 'none' : this.getFriendshipStatus(viewerUserId, user.id);
@@ -5046,7 +5257,7 @@ export class AppDatabase {
       serverName: presence.online && presence.serverName ? presence.serverName : metrics.serverName,
       online: presence.online,
       currentMapId: presence.online ? presence.mapId : null,
-      lastActiveAt: latestSlot?.updatedAt ?? user.lastLoginAt ?? null,
+      lastActiveAt: latestSummary?.updatedAt ?? user.lastLoginAt ?? null,
       allowTownMirror: user.allowTownMirror,
       friendshipStatus,
       partyPreview: metrics.partyPreview,
@@ -5093,9 +5304,13 @@ export class AppDatabase {
     const friends: FriendListItem[] = [];
     const incoming: FriendRequestItem[] = [];
     const outgoing: FriendRequestItem[] = [];
+    const summariesByUser = this.getLatestSaveSummariesForUsers(rows.map((r) => r.peer_id));
 
     for (const row of rows) {
-      const metrics = this.getCachedLatestUserMetrics(row.peer_id, row.peer_display_name);
+      const trainer = summariesByUser.get(row.peer_id) ?? null;
+      const metrics = trainer
+        ? materializeTrainerMetrics(trainer, row.peer_display_name)
+        : extractTrainerMetrics(null, row.peer_display_name);
 
       if (row.status === 'accepted') {
         const presence = presenceLookup(row.peer_id);
@@ -5674,6 +5889,15 @@ export class AppDatabase {
 
           parsedSave.pearls = nextPearls;
           parsedSave.updatedAt = nowIso;
+          const payloadJson = JSON.stringify(parsedSave);
+          const artifacts = prepareSaveDualWriteArtifacts(
+            visitorUserId,
+            targetSlotIndex,
+            nextVersion,
+            nowIso,
+            parsedSave,
+            payloadJson,
+          );
 
           const credit = this.db
             .prepare(
@@ -5682,7 +5906,15 @@ export class AppDatabase {
               SET version = ?,
                   pearls = ?,
                   updated_at = ?,
-                  payload_json = ?
+                  payload_json = ?,
+                  payload_bin = ?,
+                  state_hash = ?,
+                  last_write_id = NULL,
+                  last_write_hash = NULL,
+                  last_write_overrides = NULL,
+                  summary_json = ?,
+                  dual_write_gen = dual_write_gen + 1,
+                  row_rev = row_rev + 1
               WHERE user_id = ? AND slot_index = ?
             `,
             )
@@ -5690,7 +5922,10 @@ export class AppDatabase {
               nextVersion,
               nextPearls,
               nowIso,
-              JSON.stringify(parsedSave),
+              payloadJson,
+              artifacts.payloadBin,
+              artifacts.stateHash,
+              artifacts.summaryJson,
               visitorUserId,
               targetSlotIndex,
             );
@@ -5726,6 +5961,7 @@ export class AppDatabase {
       }
 
       this.db.exec('COMMIT');
+      this.deleteHotSaveCache(this.hotCacheKey(visitorUserId, updatedSlot.slotIndex));
       return {
         ok: true,
         newlyBlessed: true,
@@ -5745,105 +5981,225 @@ export class AppDatabase {
     }
   }
 
-  private invalidateDirtySlotMetrics(): void {
-    const dirty = this.db
-      .prepare(
-        'SELECT seq, user_id, slot_index FROM temp._save_metrics_dirty WHERE seq > ? ORDER BY seq ASC',
-      )
-      .all(this.lastDirtyMetricsSeq) as Array<{
-      seq: number;
-      user_id: number;
-      slot_index: number;
-    }>;
-    if (dirty.length === 0) return;
-    for (const row of dirty) {
-      this.slotMetricsCache.delete(`${row.user_id}:${row.slot_index}`);
-      if (row.seq > this.lastDirtyMetricsSeq) {
-        this.lastDirtyMetricsSeq = row.seq;
+  private setSummaryMetricsCache(key: string, entry: SaveSummaryMetricsCacheEntry): void {
+    if (this.summaryMetricsCache.has(key)) {
+      this.summaryMetricsCache.delete(key);
+    } else if (this.summaryMetricsCache.size >= SAVE_SUMMARY_METRICS_CACHE_CAP) {
+      const oldestKey = this.summaryMetricsCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.summaryMetricsCache.delete(oldestKey);
       }
     }
-    try {
-      this.db
-        .prepare('DELETE FROM temp._save_metrics_dirty WHERE seq <= ?')
-        .run(this.lastDirtyMetricsSeq);
-    } catch {
-      // Ignore cleanup if invoked inside a read-only transaction; seq cursor already advanced.
-    }
+    this.summaryMetricsCache.set(key, entry);
   }
 
-  private getCachedSlotMetrics(
-    userId: number,
-    slotIndex: number,
-    displayName: string,
-    sig: string,
-  ): ExtractedTrainerMetrics | null {
-    this.invalidateDirtySlotMetrics();
-    const key = `${userId}:${slotIndex}`;
-    const cached = this.slotMetricsCache.get(key);
-    if (cached && cached.sig === sig) {
-      return cached.metrics;
-    }
-    const row = this.db
-      .prepare('SELECT payload_json FROM saves WHERE user_id = ? AND slot_index = ?')
-      .get(userId, slotIndex) as { payload_json: string } | undefined;
-    if (!row) {
-      this.slotMetricsCache.delete(key);
-      return null;
-    }
-    let metrics: ExtractedTrainerMetrics | null = null;
-    try {
-      const save = JSON.parse(row.payload_json) as SaveSlot;
-      metrics = extractTrainerMetrics(save, displayName);
-    } catch {
-      // Corrupt save JSON stays null and is skipped on leaderboard aggregation
-    }
-    this.slotMetricsCache.set(key, { sig, metrics });
-    return metrics;
-  }
+  private resolveTrainerSummaryFromRow(
+    row: SaveSummaryIndexRow,
+    pendingBackfills: PendingSaveSummaryBackfill[],
+  ): SaveSummaryTrainerMetrics | null {
+    const slotIdx = parseSlotIndex(row.slot_index);
+    if (slotIdx === null) return null;
 
-  private getCachedLatestUserMetrics(
-    userId: number,
-    displayName: string,
-  ): ExtractedTrainerMetrics {
-    const row = this.db
+    const cacheKey = `${row.user_id}:${slotIdx}`;
+    const sig = `${row.version}|${row.row_rev}|${row.updated_at}`;
+    const cached = this.summaryMetricsCache.get(cacheKey);
+    if (cached && cached.sig === sig && cached.rawSummaryJson === row.summary_json) {
+      // Refresh LRU recency
+      this.summaryMetricsCache.delete(cacheKey);
+      this.summaryMetricsCache.set(cacheKey, cached);
+      return cached.trainer;
+    }
+
+    const parsedFromSummary = parseCurrentSaveSummaryTrainer(
+      row.summary_json,
+      row.version,
+      row.updated_at,
+    );
+    if (parsedFromSummary !== null) {
+      this.setSummaryMetricsCache(cacheKey, {
+        sig,
+        rawSummaryJson: row.summary_json,
+        trainer: parsedFromSummary,
+      });
+      return parsedFromSummary;
+    }
+
+    // Fallback when summary_json is NULL, legacy v1 (PR #30), outdated cpFormulaVersion, or malformed.
+    const fallback = this.db
       .prepare(
-        `
-        SELECT
-          slot_index,
-          version,
-          row_rev,
-          updated_at,
-          player_name,
-          pearls,
-          badge_count,
-          length(payload_json) AS payload_len
-        FROM saves
-        WHERE user_id = ?
-        ORDER BY updated_at DESC, slot_index ASC
-        LIMIT 1
-      `,
+        'SELECT version, updated_at, row_rev, payload_json, summary_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
       )
-      .get(userId) as
+      .get(row.user_id, slotIdx) as
       | {
-          slot_index: number;
           version: number;
-          row_rev: number;
           updated_at: string;
-          player_name: string;
-          pearls: number;
-          badge_count: number;
-          payload_len: number;
+          row_rev: number;
+          payload_json: string;
+          summary_json: string | null;
         }
       | undefined;
 
-    if (!row) {
-      return extractTrainerMetrics(null, displayName);
+    if (!fallback) {
+      this.summaryMetricsCache.delete(cacheKey);
+      return null;
     }
-    const sig = `${row.version}|${row.row_rev}|${row.updated_at}|${row.payload_len}|${row.player_name}|${row.pearls}|${row.badge_count}|${displayName}`;
-    return (
-      this.getCachedSlotMetrics(userId, row.slot_index, displayName, sig) ??
-      extractTrainerMetrics(null, displayName)
+
+    const freshSig = `${fallback.version}|${fallback.row_rev}|${fallback.updated_at}`;
+    const freshParsed = parseCurrentSaveSummaryTrainer(
+      fallback.summary_json,
+      fallback.version,
+      fallback.updated_at,
     );
+    if (freshParsed !== null) {
+      this.setSummaryMetricsCache(cacheKey, {
+        sig: freshSig,
+        rawSummaryJson: fallback.summary_json,
+        trainer: freshParsed,
+      });
+      return freshParsed;
+    }
+
+    let parsedSave: SaveSlot | null = null;
+    if (typeof fallback.payload_json === 'string' && fallback.payload_json) {
+      try {
+        const raw: unknown = JSON.parse(fallback.payload_json);
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          parsedSave = raw as SaveSlot;
+        }
+      } catch {
+        parsedSave = null;
+      }
+    }
+
+    if (!parsedSave) {
+      this.setSummaryMetricsCache(cacheKey, {
+        sig: freshSig,
+        rawSummaryJson: fallback.summary_json,
+        trainer: null,
+      });
+      return null;
+    }
+
+    const trainer = extractSaveSummaryTrainerMetrics(parsedSave);
+    const summaryJson = buildSaveSummaryCacheJson(
+      row.user_id,
+      slotIdx,
+      fallback.version,
+      fallback.updated_at,
+      parsedSave,
+      fallback.payload_json,
+    );
+    pendingBackfills.push({
+      userId: row.user_id,
+      slotIndex: slotIdx,
+      version: fallback.version,
+      updatedAt: fallback.updated_at,
+      rowRev: fallback.row_rev,
+      expectedSummaryJson: fallback.summary_json,
+      summaryJson,
+      trainer,
+    });
+    // Cache under the pre-backfill rawSummaryJson too so read-only SQLite connections don't re-parse.
+    this.setSummaryMetricsCache(cacheKey, {
+      sig: freshSig,
+      rawSummaryJson: fallback.summary_json,
+      trainer,
+    });
+    return trainer;
+  }
+
+  private getPreferredOrLatestSaveSummary(
+    userId: number,
+    preferredSlotIndex?: 0 | 1 | 2,
+  ): {
+    slotIndex: 0 | 1 | 2;
+    version: number;
+    updatedAt: string;
+    trainer: SaveSummaryTrainerMetrics | null;
+  } | null {
+    let chosen: SaveSummaryIndexRow | undefined;
+    if (preferredSlotIndex === undefined) {
+      chosen = this.db
+        .prepare(
+          `
+          SELECT user_id, slot_index, version, row_rev, updated_at, summary_json
+          FROM saves
+          WHERE user_id = ?
+          ORDER BY updated_at DESC, slot_index ASC
+          LIMIT 1
+        `,
+        )
+        .get(userId) as SaveSummaryIndexRow | undefined;
+    } else {
+      const rows = this.db
+        .prepare(
+          `
+          SELECT user_id, slot_index, version, row_rev, updated_at, summary_json
+          FROM saves
+          WHERE user_id = ?
+          ORDER BY updated_at DESC, slot_index ASC
+        `,
+        )
+        .all(userId) as unknown as SaveSummaryIndexRow[];
+      chosen = rows.find((r) => r.slot_index === preferredSlotIndex) ?? rows[0];
+    }
+
+    if (!chosen) return null;
+    const slotIdx = parseSlotIndex(chosen.slot_index);
+    if (slotIdx === null) return null;
+
+    const pendingBackfills: PendingSaveSummaryBackfill[] = [];
+    const trainer = this.resolveTrainerSummaryFromRow(chosen, pendingBackfills);
+    this.flushPendingSaveSummaryBackfills(pendingBackfills);
+    return {
+      slotIndex: slotIdx,
+      version: chosen.version,
+      updatedAt: chosen.updated_at,
+      trainer,
+    };
+  }
+
+  private getLatestSaveSummariesForUsers(
+    userIds: number[],
+  ): Map<number, SaveSummaryTrainerMetrics | null> {
+    const out = new Map<number, SaveSummaryTrainerMetrics | null>();
+    if (userIds.length === 0) return out;
+
+    const uniqueIds = Array.from(new Set(userIds.filter((id) => Number.isInteger(id) && id > 0)));
+    if (uniqueIds.length === 0) return out;
+
+    const latestByUser = new Map<number, SaveSummaryIndexRow>();
+    for (let offset = 0; offset < uniqueIds.length; offset += SAVE_SUMMARY_BATCH_QUERY_CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(offset, offset + SAVE_SUMMARY_BATCH_QUERY_CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = this.db
+        .prepare(
+          `
+          SELECT user_id, slot_index, version, row_rev, updated_at, summary_json
+          FROM saves
+          WHERE user_id IN (${placeholders})
+        `,
+        )
+        .all(...chunk) as unknown as SaveSummaryIndexRow[];
+
+      for (const row of rows) {
+        const prev = latestByUser.get(row.user_id);
+        if (
+          !prev ||
+          row.updated_at > prev.updated_at ||
+          (row.updated_at === prev.updated_at && row.slot_index < prev.slot_index)
+        ) {
+          latestByUser.set(row.user_id, row);
+        }
+      }
+    }
+
+    const pendingBackfills: PendingSaveSummaryBackfill[] = [];
+    for (const [uid, row] of latestByUser) {
+      out.set(uid, this.resolveTrainerSummaryFromRow(row, pendingBackfills));
+    }
+    this.flushPendingSaveSummaryBackfills(pendingBackfills);
+    return out;
   }
 
   private syncDirtyLeaderboardScores(): void {
@@ -6145,10 +6501,10 @@ export class AppDatabase {
       SET summary_json = ?
       WHERE user_id = ?
         AND slot_index = ?
-        AND summary_json IS NULL
         AND version = ?
         AND updated_at = ?
         AND row_rev = ?
+        AND summary_json IS ?
     `);
     try {
       this.db.exec('BEGIN IMMEDIATE');
@@ -6161,9 +6517,20 @@ export class AppDatabase {
             item.version,
             item.updatedAt,
             item.rowRev,
+            item.expectedSummaryJson,
           );
           if (Number(res.changes) > 0) {
-            this.mirrorNullSummaryCache.delete(`${item.userId}:${item.slotIndex}`);
+            const key = `${item.userId}:${item.slotIndex}`;
+            this.mirrorNullSummaryCache.delete(key);
+            if (item.trainer) {
+              this.setSummaryMetricsCache(key, {
+                sig: `${item.version}|${item.rowRev}|${item.updatedAt}`,
+                rawSummaryJson: item.summaryJson,
+                trainer: item.trainer,
+              });
+            } else {
+              this.summaryMetricsCache.delete(key);
+            }
           }
         }
         this.db.exec('COMMIT');
@@ -6223,6 +6590,17 @@ export class AppDatabase {
                   followerShiny = Boolean(lead.isShiny);
                 }
               }
+            }
+            if (
+              totalPower === 0 &&
+              summary.schemaVersion === SAVE_SUMMARY_SCHEMA_VERSION &&
+              summary.cpFormulaVersion === LEADERBOARD_CP_FORMULA_VERSION &&
+              summary.trainer &&
+              typeof summary.trainer.totalPower === 'number' &&
+              Number.isFinite(summary.trainer.totalPower) &&
+              summary.trainer.totalPower > 0
+            ) {
+              totalPower = Math.floor(summary.trainer.totalPower);
             }
           }
         }
@@ -6294,6 +6672,7 @@ export class AppDatabase {
                   version: fallback.version,
                   updatedAt: fallback.updated_at,
                   rowRev: fallback.row_rev,
+                  expectedSummaryJson: null,
                   summaryJson,
                 });
               }
@@ -6427,7 +6806,7 @@ export class AppDatabase {
         LEFT JOIN leaderboard_scores l
           ON l.user_id = s.user_id AND l.slot_index = s.slot_index
         WHERE s.user_id = ?
-          AND s.slot_index IN (0, 1, 2)
+          AND +s.slot_index IN (0, 1, 2)
           AND COALESCE(p.allow_town_mirror, 1) = 1
       `,
       )
@@ -6586,6 +6965,15 @@ export class AppDatabase {
 
           parsedSave.pearls = nextPearls;
           parsedSave.updatedAt = nowIso;
+          const payloadJson = JSON.stringify(parsedSave);
+          const artifacts = prepareSaveDualWriteArtifacts(
+            params.challengerUserId,
+            targetSlotIndex,
+            nextVersion,
+            nowIso,
+            parsedSave,
+            payloadJson,
+          );
 
           const credit = this.db
             .prepare(
@@ -6593,14 +6981,25 @@ export class AppDatabase {
                SET version = ?,
                    pearls = ?,
                    updated_at = ?,
-                   payload_json = ?
+                   payload_json = ?,
+                   payload_bin = ?,
+                   state_hash = ?,
+                   last_write_id = NULL,
+                   last_write_hash = NULL,
+                   last_write_overrides = NULL,
+                   summary_json = ?,
+                   dual_write_gen = dual_write_gen + 1,
+                   row_rev = row_rev + 1
                WHERE user_id = ? AND slot_index = ?`,
             )
             .run(
               nextVersion,
               nextPearls,
               nowIso,
-              JSON.stringify(parsedSave),
+              payloadJson,
+              artifacts.payloadBin,
+              artifacts.stateHash,
+              artifacts.summaryJson,
               params.challengerUserId,
               targetSlotIndex,
             );
@@ -6637,6 +7036,9 @@ export class AppDatabase {
       }
 
       this.db.exec('COMMIT');
+      if (updatedSlot) {
+        this.deleteHotSaveCache(this.hotCacheKey(params.challengerUserId, updatedSlot.slotIndex));
+      }
       return {
         pearlsGranted: rewardPearls,
         dailyRewardedCount: usedCount + 1,
