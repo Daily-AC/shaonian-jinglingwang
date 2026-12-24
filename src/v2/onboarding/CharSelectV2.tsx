@@ -551,12 +551,20 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 aria-hidden="true"
               />
               <div className="v2-ob-party-ribbon-inner">
-                {selectedSlot ? (
+                {selectedSlot ? (() => {
+                  const partyStatsText = `${selectedSlot.badgeCount} 徽章 · ${selectedSlot.pearls.toLocaleString()} 珍珠 · ${selectedSlot.serverName}`;
+                  const partyStatsDensity =
+                    partyStatsText.length >= 26
+                      ? 'dense'
+                      : partyStatsText.length >= 22
+                        ? 'compact'
+                        : 'normal';
+                  return (
                   <>
                     <div className="v2-ob-party-info">
                       <span className="v2-ob-party-trainer">{selectedSlot.playerName}</span>
-                      <span className="v2-ob-party-stats">
-                        {selectedSlot.badgeCount} 徽章 · {selectedSlot.pearls.toLocaleString()} 珍珠 · {selectedSlot.serverName}
+                      <span className="v2-ob-party-stats" data-density={partyStatsDensity}>
+                        {partyStatsText}
                       </span>
                     </div>
                     <div className="v2-ob-party-medallions" aria-label="出战精灵小队">
@@ -582,7 +590,8 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                       ))}
                     </div>
                   </>
-                ) : (
+                  );
+                })() : (
                   <>
                     <div className="v2-ob-party-info">
                       <span className="v2-ob-party-trainer is-invite">新训练师启程</span>

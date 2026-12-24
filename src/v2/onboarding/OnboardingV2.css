@@ -1101,25 +1101,27 @@
   z-index: 0;
 }
 
-/* Measured cream band inside 726x186 sunny_party_ribbon.png: X=19.5..80.5% (142..584px), Y=20..62% (37..115px) */
+/* Measured cream band inside 726x186 sunny_party_ribbon.png: X=16..84% (116..610px), Y=28..58% (52..108px) */
 .v2-ob-party-ribbon-inner {
   position: absolute;
-  top: 40px;
-  left: 148px;
-  right: 148px;
-  height: 70px;
+  top: 48px;
+  left: 142px;
+  right: 142px;
+  height: 66px;
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .v2-ob-party-info {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .v2-ob-party-trainer {
@@ -1128,6 +1130,8 @@
   font-weight: 900;
   color: #3e1f0d;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v2-ob-party-trainer.is-invite {
@@ -1137,8 +1141,21 @@
 .v2-ob-party-stats {
   font-size: 13.5px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: #7c4d1e;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-ob-party-stats[data-density="compact"] {
+  font-size: 12.5px;
+  letter-spacing: -0.015em;
+}
+
+.v2-ob-party-stats[data-density="dense"] {
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
 }
 
 .v2-ob-party-medallions {
