@@ -1,6 +1,33 @@
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { formatHudPearls } from '../../utils/formatHudPearls.ts';
 import './OverworldV2.css';
+
+type TrainerStatsDensity = 'normal' | 'compact' | 'dense' | 'ultra';
+
+const TRAINER_STATS_PULSE_HEADROOM = 1.035;
+
+function getTrainerStatsDensity(pearlDisplay: string, badgeCount: number, isCompactUnit: boolean): TrainerStatsDensity {
+  const charLoad = pearlDisplay.length + (isCompactUnit ? 1 : 0) + String(badgeCount).length;
+  if (charLoad <= 8) return 'normal';
+  if (charLoad <= 11) return 'compact';
+  if (charLoad === 12) return 'dense';
+  return 'ultra';
+}
+
+function syncTrainerStatsFit(slotEl: HTMLElement | null, statsEl: HTMLElement | null): void {
+  if (!slotEl || !statsEl) return;
+  const availableWidth = slotEl.clientWidth;
+  const naturalWidth = statsEl.offsetWidth;
+  if (availableWidth <= 0 || naturalWidth <= 0) return;
+  const maxNaturalWidth = availableWidth / TRAINER_STATS_PULSE_HEADROOM;
+  if (naturalWidth > maxNaturalWidth) {
+    const nextFit = Math.max(0.72, Math.floor((maxNaturalWidth / naturalWidth) * 1000) / 1000);
+    statsEl.style.setProperty('--v2-stats-fit', String(nextFit));
+  } else {
+    statsEl.style.removeProperty('--v2-stats-fit');
+  }
+}
 
 // Shared illustration layer only. The host owns its scene, progression, keys and menus.
 export function ArrivalRibbon({ name, subtitle, fading, children }: {
@@ -31,6 +58,29 @@ export function TrainerBar({ playerName, avatarSrc, pearls, badgeCount, pulse, o
   pulse?: boolean;
   onOpen: () => void;
 }) {
+  const { display: pearlDisplay, exact: pearlExact, compact: isCompactUnit } = formatHudPearls(pearls);
+  const statsDensity = getTrainerStatsDensity(pearlDisplay, badgeCount, isCompactUnit);
+  const nameCompact = playerName.length >= 8;
+  const statsSlotRef = useRef<HTMLSpanElement | null>(null);
+  const statsRef = useRef<HTMLSpanElement | null>(null);
+
+  useLayoutEffect(() => {
+    syncTrainerStatsFit(statsSlotRef.current, statsRef.current);
+  }, [pearlDisplay, badgeCount, statsDensity]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fonts?.ready) {
+      void fonts.ready.then(() => {
+        if (!cancelled) syncTrainerStatsFit(statsSlotRef.current, statsRef.current);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [pearlDisplay, badgeCount, statsDensity]);
+
   return (
     <button type="button" className="v2-ow-avatar-bar" data-testid="v2-ow-trainer-bar"
       aria-label="查看训练师名片" onClick={onOpen}>
@@ -39,9 +89,26 @@ export function TrainerBar({ playerName, avatarSrc, pearls, badgeCount, pulse, o
         <img src={assetUrl(avatarSrc)} alt="" className="v2-ow-avatar-img" />
       </span>
       <span className="v2-ow-avatar-meta">
-        <span className="v2-ow-trainer-name">{playerName}</span>
-        <span className={`v2-ow-trainer-stats${pulse ? ' v2-ow-trainer-stats--pulse' : ''}`}>
-          {pearls.toLocaleString()} 珍珠 · {badgeCount} 徽章
+        <span className={`v2-ow-trainer-name${nameCompact ? ' v2-ow-trainer-name--compact' : ''}`}>
+          {playerName}
+        </span>
+        <span className="v2-ow-trainer-stats-slot" ref={statsSlotRef}>
+          <span
+            ref={statsRef}
+            className={`v2-ow-trainer-stats${pulse ? ' v2-ow-trainer-stats--pulse' : ''}`}
+            data-density={statsDensity}
+            aria-label={`${pearlExact} 珍珠，${badgeCount} 徽章`}
+          >
+            <span className="v2-ow-trainer-metric">
+              <span>{pearlDisplay}</span>
+              <span>珍珠</span>
+            </span>
+            <span className="v2-ow-trainer-sep" aria-hidden="true">·</span>
+            <span className="v2-ow-trainer-metric">
+              <span>{badgeCount}</span>
+              <span>徽章</span>
+            </span>
+          </span>
         </span>
       </span>
     </button>

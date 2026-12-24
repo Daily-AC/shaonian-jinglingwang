@@ -228,14 +228,37 @@
 }
 
 .v2-ow-trainer-name {
+  display: block;
+  max-width: 100%;
   font-size: 17px;
   line-height: 1.12;
   font-weight: 900;
   color: #3e1f0d;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-name--compact {
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+
+/* Reserve the inward bottom-right slant of sunny_avatar_bar.png so stats never touch the bevel */
+.v2-ow-trainer-stats-slot {
+  display: flex;
+  align-items: center;
+  width: calc(100% - 12px);
+  min-width: 0;
 }
 
 .v2-ow-trainer-stats {
+  --v2-stats-fit: 1;
+  --v2-stats-pulse: 1;
+  display: inline-flex;
+  align-items: baseline;
+  flex-shrink: 0;
+  width: max-content;
   font-size: 15px;
   line-height: 1.15;
   font-weight: 900;
@@ -243,12 +266,63 @@
   color: #c25e00;
   white-space: nowrap;
   transform-origin: left center;
-  transition: transform 220ms ease, color 220ms ease;
+  transform: scale(calc(var(--v2-stats-fit) * var(--v2-stats-pulse)));
+  transition: transform 220ms ease, color 220ms ease, text-shadow 220ms ease;
+}
+
+.v2-ow-trainer-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3.5px;
+}
+
+.v2-ow-trainer-sep {
+  margin: 0 4.5px;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="compact"] {
+  font-size: 13px;
+  letter-spacing: -0.015em;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="compact"] .v2-ow-trainer-metric {
+  gap: 2px;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="compact"] .v2-ow-trainer-sep {
+  margin: 0 3px;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="dense"] {
+  font-size: 12px;
+  letter-spacing: -0.02em;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="dense"] .v2-ow-trainer-metric {
+  gap: 1.5px;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="dense"] .v2-ow-trainer-sep {
+  margin: 0 2.5px;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="ultra"] {
+  font-size: 11px;
+  letter-spacing: -0.025em;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="ultra"] .v2-ow-trainer-metric {
+  gap: 1.5px;
+}
+
+.v2-ow-avatar-bar .v2-ow-trainer-stats[data-density="ultra"] .v2-ow-trainer-sep {
+  margin: 0 2px;
 }
 
 .v2-ow-trainer-stats--pulse {
-  transform: scale(1.1);
+  --v2-stats-pulse: 1.035;
   color: #e65100;
+  text-shadow: 0 0 8px rgba(255, 184, 0, 0.7);
 }
 
 /* Actionable Quest Guide Pill + Glossy Round Story Journal Medallion */
