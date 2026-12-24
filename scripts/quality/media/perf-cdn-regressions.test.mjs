@@ -193,10 +193,19 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
 
   // First call reads directly from materialized leaderboard_scores (0 JSON.parse calls!)
   const origParse = JSON.parse;
+  const rawDb = db.getRawDb();
+  const origPrepare = rawDb.prepare.bind(rawDb);
   let parseCount = 0;
+  let parsedInputs = [];
+  let preparedSqls = [];
   JSON.parse = (...args) => {
     parseCount += 1;
+    parsedInputs.push(String(args[0] ?? ''));
     return origParse(...args);
+  };
+  rawDb.prepare = (sql) => {
+    preparedSqls.push(String(sql));
+    return origPrepare(sql);
   };
   try {
     const power1 = db.getGlobalLeaderboardSnapshot('power');
@@ -209,8 +218,13 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
     const tower = db.getGlobalLeaderboardSnapshot('tower');
     const honor = db.getGlobalLeaderboardSnapshot('honor');
     assert.equal(parseCount, 0, 'Materialized leaderboard tabs must do 0 JSON.parse calls');
+
+    // respondFriendRequest already warmed u2 in the shared summaryMetricsCache via getUserDisplayNickname
+    parsedInputs = [];
+    preparedSqls = [];
     const friends = db.listFriends(u1.user.id, () => ({ online: false, mapId: null, serverName: null }));
-    assert.equal(parseCount, 1, 'First friends list populates friend metrics cache once');
+    assert.equal(parseCount, 0, 'Shared summaryMetricsCache warmed by respondFriendRequest serves listFriends with 0 JSON.parse calls');
+    assert.equal(preparedSqls.filter((s) => s.includes('payload_json')).length, 0, 'listFriends must never read payload_json');
     parseCount = 0;
     const friendsCached = db.listFriends(u1.user.id, () => ({ online: false, mapId: null, serverName: null }));
     assert.equal(parseCount, 0, 'Cached friends list must do 0 JSON.parse calls');
@@ -222,9 +236,10 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
     assert.equal(friends.friends.length, 1);
     assert.equal(friends.friends[0].nickname, '训练师乙');
 
-    // Updating u2's save updates materialized leaderboard_scores on write (0 JSON.parse on read!)
+    // Updating u2's save updates materialized leaderboard_scores and summary_json on write
     clock += 5_000;
     s2.caughtSpecies = ['youyalu', 'bobo', 'huobaotu', 'qiaoba', 'yaqi'];
+    s2.badges = ['badge_1', 'badge_2', 'badge_3'];
     s2.playerName = '冠军乙';
     db.upsertSaveSlot(u2.user.id, 0, s2, 1, 'put');
 
@@ -234,7 +249,27 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
     assert.equal(pokedex2.rows[0].userId, u2.user.id);
     assert.equal(pokedex2.rows[0].entry.caughtCount, 5);
     assert.equal(pokedex2.rows[0].entry.nickname, '冠军乙');
+
+    // Cold post-write listFriends immediately invalidates cache, parses ONLY lightweight summary_json once (zero payload_json SQL), and re-caches
+    parseCount = 0;
+    parsedInputs = [];
+    preparedSqls = [];
+    const friendsAfterSave = db.listFriends(u1.user.id, () => ({ online: false, mapId: null, serverName: null }));
+    assert.equal(parseCount, 1, 'Post-write friends list parses updated lightweight summary_json exactly once');
+    assert.equal(preparedSqls.filter((s) => s.includes('payload_json')).length, 0, 'Post-write listFriends must never read payload_json');
+    assert.ok(parsedInputs[0].includes('"schemaVersion":'), 'Post-write parse must read summary_json, not full payload_json');
+    assert.equal(parsedInputs[0].includes('"inventory"'), false, 'Post-write parse must not parse full save payload_json');
+    assert.equal(friendsAfterSave.friends.length, 1);
+    assert.equal(friendsAfterSave.friends[0].nickname, '冠军乙');
+    assert.equal(friendsAfterSave.friends[0].caughtCount, 5);
+    assert.equal(friendsAfterSave.friends[0].badgeCount, 3);
+
+    parseCount = 0;
+    const friendsAfterSaveCached = db.listFriends(u1.user.id, () => ({ online: false, mapId: null, serverName: null }));
+    assert.equal(parseCount, 0, 'Repeated post-write friends list hits summaryMetricsCache with 0 JSON.parse calls');
+    assert.equal(friendsAfterSaveCached.friends[0].nickname, '冠军乙');
   } finally {
+    rawDb.prepare = origPrepare;
     JSON.parse = origParse;
     db.close();
   }
