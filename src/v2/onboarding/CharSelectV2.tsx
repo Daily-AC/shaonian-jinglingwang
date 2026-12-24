@@ -9,13 +9,14 @@
  *   - Safe 2-step Delete confirmation plaque (`tooltip_plaque.png`) with focus trap & ESC cancel
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SaveSlotSummary, SaveSlotsTuple } from '../../../shared/protocol.ts';
 import { getSpriteAssetPath } from '../../data/sprites.ts';
 import { MAPS } from '../../data/world.ts';
 import { isApiError } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { formatHudPearls } from '../../utils/formatHudPearls.ts';
 import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2ActionLock, useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
@@ -53,6 +54,46 @@ export interface CharSelectV2Props {
 
 const RANDOM_NAMES_M = ['星焰少年', '追风小智', '炽炎翼', '苍穹骑士', '雷鸣阿泽'] as const;
 const RANDOM_NAMES_F = ['青芽少女', '星月小羽', '微光晴儿', '琉璃梦', '花语小桃'] as const;
+
+type PartyStatsDensity = 'normal' | 'compact' | 'dense';
+
+const PARTY_STATS_FIT_RESERVE_PX = 4;
+
+function computeWeightedStatsWidth(text: string): number {
+  let score = 0;
+  for (const ch of text) {
+    score += ch.charCodeAt(0) > 0x2e7f ? 1.7 : 1;
+  }
+  return score;
+}
+
+function getPartyStatsDensity(text: string, medallionCount: number): PartyStatsDensity {
+  const wLen = computeWeightedStatsWidth(text);
+  if (medallionCount <= 2) {
+    return wLen <= 46 ? 'normal' : 'compact';
+  }
+  if (medallionCount === 3) {
+    if (wLen <= 38) return 'normal';
+    if (wLen <= 43) return 'compact';
+    return 'dense';
+  }
+  if (wLen <= 33) return 'normal';
+  if (wLen <= 36.5) return 'compact';
+  return 'dense';
+}
+
+function syncPartyStatsFit(slotEl: HTMLElement | null, statsEl: HTMLElement | null): void {
+  if (!slotEl || !statsEl) return;
+  const availableWidth = slotEl.clientWidth - PARTY_STATS_FIT_RESERVE_PX;
+  const naturalWidth = statsEl.offsetWidth;
+  if (availableWidth <= 0 || naturalWidth <= 0) return;
+  if (naturalWidth > availableWidth) {
+    const nextFit = Math.max(0.68, Math.floor((availableWidth / naturalWidth) * 1000) / 1000);
+    statsEl.style.setProperty('--v2-ob-stats-fit', String(nextFit));
+  } else {
+    statsEl.style.removeProperty('--v2-ob-stats-fit');
+  }
+}
 
 const MAP_NAME_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
   Object.values(MAPS).map((m) => [m.id, m.name]),
@@ -416,6 +457,57 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   });
 
   const allEmpty = slots.every((s) => s === null);
+  const partyStatsSlotRef = useRef<HTMLSpanElement | null>(null);
+  const partyStatsRef = useRef<HTMLSpanElement | null>(null);
+
+  const selectedMedallions = selectedSlot
+    ? selectedSlot.partyPreview && selectedSlot.partyPreview.length > 0
+      ? selectedSlot.partyPreview.slice(0, 4)
+      : [{ uid: 'lead', speciesId: selectedSlot.starterId || 'huoxintu', level: 5, isShiny: false }]
+    : null;
+  const ribbonMedallionCount = selectedMedallions ? selectedMedallions.length : STARTER_INVITE_RING.length;
+  const selectedPearls = selectedSlot ? formatHudPearls(selectedSlot.pearls) : null;
+  const partyStatsText =
+    selectedSlot && selectedPearls
+      ? `${selectedSlot.badgeCount} 徽章 · ${selectedPearls.display} 珍珠 · ${selectedSlot.serverName}`
+      : allEmpty
+        ? '创建首位训练师，前往源深镇领取主宠'
+        : '源深镇三大初始伙伴等待结伴';
+  const partyStatsAriaLabel =
+    selectedSlot && selectedPearls
+      ? `${selectedSlot.badgeCount} 徽章，${selectedPearls.exact} 珍珠，${selectedSlot.serverName}`
+      : undefined;
+  const partyStatsDensity: PartyStatsDensity = selectedSlot
+    ? getPartyStatsDensity(partyStatsText, ribbonMedallionCount)
+    : 'normal';
+  const showPartyRibbon = !loadError && !loadingSlots && !(busy && !modalOpen) && !modalOpen;
+
+  useLayoutEffect(() => {
+    if (!showPartyRibbon) return;
+    syncPartyStatsFit(partyStatsSlotRef.current, partyStatsRef.current);
+  }, [showPartyRibbon, selectedIdx, partyStatsText, partyStatsDensity, ribbonMedallionCount]);
+
+  useEffect(() => {
+    if (!showPartyRibbon) return undefined;
+    let cancelled = false;
+    const recalc = () => {
+      if (!cancelled) syncPartyStatsFit(partyStatsSlotRef.current, partyStatsRef.current);
+    };
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fonts?.ready) {
+      void fonts.ready.then(recalc);
+    }
+    const slotEl = partyStatsSlotRef.current;
+    let ro: ResizeObserver | null = null;
+    if (slotEl && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(recalc);
+      ro.observe(slotEl);
+    }
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+    };
+  }, [showPartyRibbon, selectedIdx, partyStatsText, partyStatsDensity, ribbonMedallionCount]);
   const modalOverlays = (
     <>
       {/* Safe 2-Step Sunny Winged Delete Confirmation */}
@@ -551,74 +643,63 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 aria-hidden="true"
               />
               <div className="v2-ob-party-ribbon-inner">
-                {selectedSlot ? (() => {
-                  const partyStatsText = `${selectedSlot.badgeCount} 徽章 · ${selectedSlot.pearls.toLocaleString()} 珍珠 · ${selectedSlot.serverName}`;
-                  const partyStatsDensity =
-                    partyStatsText.length >= 26
-                      ? 'dense'
-                      : partyStatsText.length >= 22
-                        ? 'compact'
-                        : 'normal';
-                  return (
-                  <>
-                    <div className="v2-ob-party-info">
-                      <span className="v2-ob-party-trainer">{selectedSlot.playerName}</span>
-                      <span className="v2-ob-party-stats" data-density={partyStatsDensity}>
-                        {partyStatsText}
+                <div className="v2-ob-party-info">
+                  <span
+                    className={`v2-ob-party-trainer${selectedSlot ? (selectedSlot.playerName.length >= 10 ? ' v2-ob-party-trainer--compact' : '') : ' is-invite'}`}
+                  >
+                    {selectedSlot ? selectedSlot.playerName : '新训练师启程'}
+                  </span>
+                  <span className="v2-ob-party-stats-slot" ref={partyStatsSlotRef}>
+                    <span
+                      ref={partyStatsRef}
+                      className="v2-ob-party-stats"
+                      data-density={partyStatsDensity}
+                      aria-label={partyStatsAriaLabel}
+                    >
+                      {partyStatsText}
+                    </span>
+                  </span>
+                </div>
+                {selectedMedallions ? (
+                  <div className="v2-ob-party-medallions" aria-label="出战精灵小队">
+                    {selectedMedallions.map((mon) => (
+                      <span key={mon.uid} className="v2-ob-pet-medallion">
+                        <img
+                          src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
+                          alt=""
+                          className="v2-ob-pet-ring-bg"
+                          aria-hidden="true"
+                        />
+                        <img
+                          src={assetUrl(getSpriteAssetPath(mon.displaySpeciesId ?? mon.speciesId, Boolean(mon.isShiny)))}
+                          alt=""
+                          className="v2-ob-pet-ring-sprite"
+                          aria-hidden="true"
+                        />
+                        <span className="v2-ob-pet-lv">Lv.{mon.level}</span>
                       </span>
-                    </div>
-                    <div className="v2-ob-party-medallions" aria-label="出战精灵小队">
-                      {(selectedSlot.partyPreview && selectedSlot.partyPreview.length > 0
-                        ? selectedSlot.partyPreview.slice(0, 4)
-                        : [{ uid: 'lead', speciesId: selectedSlot.starterId || 'huoxintu', level: 5, isShiny: false }]
-                      ).map((mon) => (
-                        <span key={mon.uid} className="v2-ob-pet-medallion">
-                          <img
-                            src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
-                            alt=""
-                            className="v2-ob-pet-ring-bg"
-                            aria-hidden="true"
-                          />
-                          <img
-                            src={assetUrl(getSpriteAssetPath(mon.displaySpeciesId ?? mon.speciesId, Boolean(mon.isShiny)))}
-                            alt=""
-                            className="v2-ob-pet-ring-sprite"
-                            aria-hidden="true"
-                          />
-                          <span className="v2-ob-pet-lv">Lv.{mon.level}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </>
-                  );
-                })() : (
-                  <>
-                    <div className="v2-ob-party-info">
-                      <span className="v2-ob-party-trainer is-invite">新训练师启程</span>
-                      <span className="v2-ob-party-stats">
-                        {allEmpty ? '创建首位训练师，前往源深镇领取主宠' : '源深镇三大初始伙伴等待结伴'}
+                    ))}
+                  </div>
+                ) : (
+                  <div className="v2-ob-party-medallions" aria-label="三大初始伙伴">
+                    {STARTER_INVITE_RING.map((st) => (
+                      <span key={st.id} className="v2-ob-pet-medallion">
+                        <img
+                          src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
+                          alt=""
+                          className="v2-ob-pet-ring-bg"
+                          aria-hidden="true"
+                        />
+                        <img
+                          src={assetUrl(st.path)}
+                          alt=""
+                          className="v2-ob-pet-ring-sprite"
+                          aria-hidden="true"
+                        />
+                        <span className="v2-ob-pet-lv">{st.name}</span>
                       </span>
-                    </div>
-                    <div className="v2-ob-party-medallions" aria-label="三大初始伙伴">
-                      {STARTER_INVITE_RING.map((st) => (
-                        <span key={st.id} className="v2-ob-pet-medallion">
-                          <img
-                            src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
-                            alt=""
-                            className="v2-ob-pet-ring-bg"
-                            aria-hidden="true"
-                          />
-                          <img
-                            src={assetUrl(st.path)}
-                            alt=""
-                            className="v2-ob-pet-ring-sprite"
-                            aria-hidden="true"
-                          />
-                          <span className="v2-ob-pet-lv">{st.name}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

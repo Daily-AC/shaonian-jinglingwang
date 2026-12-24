@@ -1,20 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { formatHudPearls } from '../../utils/formatHudPearls.ts';
 import './OverworldV2.css';
 
 type TrainerStatsDensity = 'normal' | 'compact' | 'dense' | 'ultra';
 
 const TRAINER_STATS_PULSE_HEADROOM = 1.035;
-
-function formatTrainerPearls(pearls: number): { display: string; exact: string; compact: boolean } {
-  const safe = Number.isFinite(pearls) ? Math.max(0, Math.floor(pearls)) : 0;
-  const exact = safe.toLocaleString();
-  if (safe >= 1_000_000_000) {
-    const yi = (safe / 100_000_000).toFixed(2).replace(/\.?0+$/, '');
-    return { display: `${yi}亿`, exact, compact: true };
-  }
-  return { display: exact, exact, compact: false };
-}
 
 function getTrainerStatsDensity(pearlDisplay: string, badgeCount: number, isCompactUnit: boolean): TrainerStatsDensity {
   const charLoad = pearlDisplay.length + (isCompactUnit ? 1 : 0) + String(badgeCount).length;
@@ -67,7 +58,7 @@ export function TrainerBar({ playerName, avatarSrc, pearls, badgeCount, pulse, o
   pulse?: boolean;
   onOpen: () => void;
 }) {
-  const { display: pearlDisplay, exact: pearlExact, compact: isCompactUnit } = formatTrainerPearls(pearls);
+  const { display: pearlDisplay, exact: pearlExact, compact: isCompactUnit } = formatHudPearls(pearls);
   const statsDensity = getTrainerStatsDensity(pearlDisplay, badgeCount, isCompactUnit);
   const nameCompact = playerName.length >= 8;
   const statsSlotRef = useRef<HTMLSpanElement | null>(null);

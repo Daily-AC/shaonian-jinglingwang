@@ -1101,16 +1101,17 @@
   z-index: 0;
 }
 
-/* Measured cream band inside 726x186 sunny_party_ribbon.png: X=16..84% (116..610px), Y=28..58% (52..108px) */
+/* Measured arched cream band inside 726x186 sunny_party_ribbon.png:
+   X=148..578px; Y arches from [38..114] at center to [60..137] at X=148/578. */
 .v2-ob-party-ribbon-inner {
   position: absolute;
-  top: 48px;
-  left: 142px;
-  right: 142px;
-  height: 66px;
+  top: 53px;
+  left: 148px;
+  right: 148px;
+  height: 68px;
   z-index: 2;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
 }
@@ -1121,10 +1122,12 @@
   gap: 3px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
+  padding-top: 13px;
 }
 
 .v2-ob-party-trainer {
+  display: block;
+  max-width: 100%;
   font-size: 19px;
   line-height: 1.15;
   font-weight: 900;
@@ -1134,18 +1137,35 @@
   text-overflow: ellipsis;
 }
 
+.v2-ob-party-trainer--compact {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
 .v2-ob-party-trainer.is-invite {
   color: #c2520a;
 }
 
+.v2-ob-party-stats-slot {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
 .v2-ob-party-stats {
+  --v2-ob-stats-fit: 1;
+  display: inline-block;
+  flex-shrink: 0;
+  width: max-content;
   font-size: 13.5px;
+  line-height: 1.2;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #7c4d1e;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  transform-origin: left center;
+  transform: scale(var(--v2-ob-stats-fit));
 }
 
 .v2-ob-party-stats[data-density="compact"] {
@@ -1160,20 +1180,38 @@
 
 .v2-ob-party-medallions {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   flex: 0 0 auto;
 }
 
 .v2-ob-pet-medallion {
   position: relative;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 14px;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   filter: drop-shadow(0 3px 6px rgba(72, 46, 16, 0.22));
+}
+
+/* Follow the ribbon's natural downward curve from center toward right wing so
+   every medallion (1-pet, 3-starter invite, and 4/6-pet party) stays centered inside cream. */
+.v2-ob-pet-medallion:nth-last-child(4) {
+  transform: translateY(0);
+}
+
+.v2-ob-pet-medallion:nth-last-child(3) {
+  transform: translateY(2px);
+}
+
+.v2-ob-pet-medallion:nth-last-child(2) {
+  transform: translateY(6px);
+}
+
+.v2-ob-pet-medallion:nth-last-child(1) {
+  transform: translateY(11px);
 }
 
 .v2-ob-pet-ring-bg {
@@ -1189,18 +1227,18 @@
 .v2-ob-pet-ring-sprite {
   position: relative;
   z-index: 1;
-  width: 31px;
-  height: 31px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
 }
 
 .v2-ob-pet-lv {
   position: absolute;
-  bottom: -15px;
+  bottom: -14px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1;
   font-weight: 900;
   color: #3e1f0d;
