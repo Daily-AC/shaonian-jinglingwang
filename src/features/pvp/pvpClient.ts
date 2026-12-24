@@ -125,6 +125,74 @@ export type PvpClientTelemetryFn = (
   meta?: Record<string, unknown>,
 ) => void;
 
+export type PvpMatchEndResult = 'win' | 'loss' | 'draw' | 'cancelled';
+
+function resolveSelfUserId(snapshot: PvpBattleSnapshot | null | undefined): number | null {
+  if (!snapshot) return null;
+  const selfPub =
+    snapshot.yourSide === 'p1'
+      ? snapshot.p1
+      : snapshot.yourSide === 'p2'
+        ? snapshot.p2
+        : null;
+  return selfPub && typeof selfPub.userId === 'number' && Number.isFinite(selfPub.userId)
+    ? selfPub.userId
+    : null;
+}
+
+/**
+ * Derive the client-perspective match outcome (`win` / `loss` / `draw` / `cancelled`)
+ * from a `pvp_match_end` payload and its authoritative battle snapshot.
+ */
+export function resolvePvpMatchEndResult(
+  msg: Pick<
+    Extract<PvpServerWsMessage, { type: 'pvp_match_end' }>,
+    'reason' | 'winnerUserId' | 'snapshot'
+  >,
+  fallbackSnapshot?: PvpBattleSnapshot | null,
+): PvpMatchEndResult {
+  if (msg.reason === 'cancelled') return 'cancelled';
+  if (
+    msg.reason === 'draw' ||
+    msg.winnerUserId === null ||
+    msg.winnerUserId === undefined ||
+    typeof msg.winnerUserId !== 'number' ||
+    !Number.isFinite(msg.winnerUserId)
+  ) {
+    return 'draw';
+  }
+  const selfUserId = resolveSelfUserId(msg.snapshot) ?? resolveSelfUserId(fallbackSnapshot);
+  if (selfUserId === null) return 'draw';
+  return msg.winnerUserId === selfUserId ? 'win' : 'loss';
+}
+
+/**
+ * Resolve a non-negative finite integer match duration (ms).
+ * Prefers authoritative `serverDurationMs` when valid; falls back to locally tracked
+ * room start time for the same room, and never produces NaN or a negative value.
+ */
+export function resolvePvpMatchDurationMs(
+  serverDurationMs: unknown,
+  matchStartedAtMs: number | null,
+  nowMs: number,
+): number {
+  if (
+    typeof serverDurationMs === 'number' &&
+    Number.isFinite(serverDurationMs) &&
+    serverDurationMs >= 0
+  ) {
+    return Math.round(serverDurationMs);
+  }
+  if (
+    typeof matchStartedAtMs === 'number' &&
+    Number.isFinite(matchStartedAtMs) &&
+    Number.isFinite(nowMs)
+  ) {
+    return Math.max(0, Math.round(nowMs - matchStartedAtMs));
+  }
+  return 0;
+}
+
 export interface PvpLeaderboardItem extends PvpRatingRecord {
   rank: number;
   nickname: string;
@@ -376,6 +444,7 @@ export class PvpClientController {
   private readonly onTelemetry?: PvpClientTelemetryFn;
   private logSeq = 1;
   private turnResolutionSeq = 0;
+  private activeMatchTiming: { roomId: string; startedAtMs: number } | null = null;
 
   constructor(options?: { sender?: PvpClientSender; onTelemetry?: PvpClientTelemetryFn }) {
     this.sender = options?.sender ?? null;
@@ -409,6 +478,8 @@ export class PvpClientController {
     if (status === 'disconnected' && this.state.snapshot?.phase === 'active') {
       this.onTelemetry?.('pvp_disconnect', {
         roomId: this.state.snapshot.roomId,
+        mode: this.state.snapshot.mode,
+        phase: this.state.snapshot.phase,
         turn: this.state.snapshot.turn,
       });
     }
@@ -426,6 +497,7 @@ export class PvpClientController {
   }
 
   returnToLobby(): void {
+    this.activeMatchTiming = null;
     this.update({
       view: 'lobby',
       pendingLobby: null,
@@ -692,6 +764,8 @@ export class PvpClientController {
       case 'pvp_match_found': {
         const snap = msg.snapshot;
         const opp = snap.yourSide === 'p1' ? snap.p2 : snap.p1;
+        const nowMs = Date.now();
+        this.activeMatchTiming = { roomId: snap.roomId, startedAtMs: nowMs };
         this.update({
           view: 'battle',
           pendingLobby: null,
@@ -707,7 +781,7 @@ export class PvpClientController {
           lastMatchEnd: null,
           pendingAction: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
-          serverTimeOffsetMs: snap.serverTime - Date.now(),
+          serverTimeOffsetMs: snap.serverTime - nowMs,
           errorMessage: null,
           validationIssues: [],
           battleLog: [
@@ -725,6 +799,14 @@ export class PvpClientController {
       case 'pvp_snapshot': {
         const snap = msg.snapshot;
         const selfPub = snap.yourSide === 'p1' ? snap.p1 : snap.p2;
+        const nowMs = Date.now();
+        if (snap.phase === 'active') {
+          if (this.activeMatchTiming?.roomId !== snap.roomId) {
+            this.activeMatchTiming = { roomId: snap.roomId, startedAtMs: nowMs };
+          }
+        } else if (this.activeMatchTiming?.roomId === snap.roomId) {
+          this.activeMatchTiming = null;
+        }
         this.update({
           view: 'battle',
           pendingLobby: null,
@@ -740,7 +822,7 @@ export class PvpClientController {
           snapshot: snap,
           lastTurnResolution: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
-          serverTimeOffsetMs: snap.serverTime - Date.now(),
+          serverTimeOffsetMs: snap.serverTime - nowMs,
           pendingAction: selfPub.submittedAction ? this.state.pendingAction : null,
           battleLog: this.appendLogs([
             {
@@ -762,6 +844,10 @@ export class PvpClientController {
 
       case 'pvp_turn_resolved': {
         const snap = msg.snapshot;
+        const nowMs = Date.now();
+        if (snap.phase === 'active' && this.activeMatchTiming?.roomId !== snap.roomId) {
+          this.activeMatchTiming = { roomId: snap.roomId, startedAtMs: nowMs };
+        }
         const prevSnap = this.state.snapshot;
         const nextResolution: PvpTurnResolution | null =
           prevSnap && prevSnap.roomId === msg.roomId
@@ -804,7 +890,7 @@ export class PvpClientController {
           lastTurnResolution: nextResolution,
           pendingAction: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
-          serverTimeOffsetMs: snap.serverTime - Date.now(),
+          serverTimeOffsetMs: snap.serverTime - nowMs,
           battleLog: this.appendLogs(newItems),
         });
         return;
@@ -827,6 +913,21 @@ export class PvpClientController {
         return;
 
       case 'pvp_match_end': {
+        const nowMs = Date.now();
+        const priorSameRoomSnap =
+          this.state.snapshot?.roomId === msg.roomId ? this.state.snapshot : null;
+        const matchedStartMs =
+          this.activeMatchTiming && this.activeMatchTiming.roomId === msg.roomId
+            ? this.activeMatchTiming.startedAtMs
+            : null;
+        const durationMs = resolvePvpMatchDurationMs(msg.durationMs, matchedStartMs, nowMs);
+        const result = resolvePvpMatchEndResult(msg, priorSameRoomSnap);
+        const turns =
+          typeof msg.turns === 'number' && Number.isFinite(msg.turns)
+            ? Math.max(0, Math.round(msg.turns))
+            : 0;
+        this.activeMatchTiming = null;
+
         const summary: PvpMatchEndSummary = {
           roomId: msg.roomId,
           mode: msg.mode,
@@ -834,7 +935,7 @@ export class PvpClientController {
           winnerUserId: msg.winnerUserId,
           reason: msg.reason,
           turns: msg.turns,
-          durationMs: msg.durationMs,
+          durationMs,
           ratingBefore: msg.ratingBefore,
           ratingAfter: msg.ratingAfter,
           ratingDelta: msg.ratingDelta,
@@ -855,14 +956,21 @@ export class PvpClientController {
           lastMatchEnd: summary,
           pendingAction: null,
           opponentDisconnectedUntil: null,
-          serverTimeOffsetMs: msg.snapshot.serverTime - Date.now(),
+          serverTimeOffsetMs:
+            typeof msg.snapshot?.serverTime === 'number' && Number.isFinite(msg.snapshot.serverTime)
+              ? msg.snapshot.serverTime - nowMs
+              : this.state.serverTimeOffsetMs,
         });
         this.onTelemetry?.('pvp_match_end', {
           roomId: msg.roomId,
           mode: msg.mode,
           reason: msg.reason,
-          turns: msg.turns,
-          ratingDelta: msg.ratingDelta,
+          result,
+          turns,
+          durationMs,
+          ...(typeof msg.ratingDelta === 'number' && Number.isFinite(msg.ratingDelta)
+            ? { ratingDelta: msg.ratingDelta }
+            : {}),
         });
         return;
       }

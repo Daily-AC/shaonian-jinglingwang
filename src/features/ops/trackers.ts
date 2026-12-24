@@ -272,6 +272,87 @@ export function trackPvpDisconnect(
   send('pvp_disconnect', meta);
 }
 
+export type PvpClientTelemetryEventName = 'pvp_queue' | 'pvp_match_end' | 'pvp_disconnect';
+
+/**
+ * Bridge `PvpClientController.onTelemetry` events into typed ops telemetry payloads,
+ * preserving valid client-perspective fields while safely normalizing malformed values.
+ */
+export function forwardPvpClientTelemetry(
+  send: TelemetrySender,
+  event: PvpClientTelemetryEventName,
+  meta?: Record<string, unknown>,
+  breadcrumbs?: BreadcrumbTracker,
+): void {
+  const m = meta ?? {};
+  const mode: PvpMode = m.mode === 'casual_free' ? 'casual_free' : 'ranked_fair';
+  if (event === 'pvp_queue') {
+    const action: PvpQueueTelemetryInput['action'] =
+      m.action === 'cancel' ||
+      m.action === 'matched' ||
+      m.action === 'create_room' ||
+      m.action === 'join_room'
+        ? m.action
+        : 'join';
+    trackPvpQueue(
+      send,
+      {
+        action,
+        mode,
+        waitMs: typeof m.waitMs === 'number' && Number.isFinite(m.waitMs) ? m.waitMs : undefined,
+        roomId: typeof m.roomId === 'string' ? m.roomId : undefined,
+      },
+      breadcrumbs,
+    );
+  } else if (event === 'pvp_match_end') {
+    const reason: PvpMatchEndReason =
+      m.reason === 'forfeit' ||
+      m.reason === 'disconnect_timeout' ||
+      m.reason === 'draw' ||
+      m.reason === 'cancelled'
+        ? m.reason
+        : 'ko';
+    const result: PvpMatchEndTelemetryInput['result'] =
+      m.result === 'win' ||
+      m.result === 'loss' ||
+      m.result === 'draw' ||
+      m.result === 'cancelled'
+        ? m.result
+        : reason === 'cancelled'
+          ? 'cancelled'
+          : 'draw';
+    trackPvpMatchEnd(
+      send,
+      {
+        mode,
+        reason,
+        result,
+        turns: typeof m.turns === 'number' && Number.isFinite(m.turns) ? m.turns : 0,
+        durationMs:
+          typeof m.durationMs === 'number' && Number.isFinite(m.durationMs) ? m.durationMs : 0,
+        ratingDelta:
+          typeof m.ratingDelta === 'number' && Number.isFinite(m.ratingDelta)
+            ? m.ratingDelta
+            : undefined,
+      },
+      breadcrumbs,
+    );
+  } else if (event === 'pvp_disconnect') {
+    const phase: PvpRoomPhase =
+      m.phase === 'waiting' || m.phase === 'ended' ? m.phase : 'active';
+    trackPvpDisconnect(
+      send,
+      {
+        mode,
+        phase,
+        turn: typeof m.turn === 'number' && Number.isFinite(m.turn) ? m.turn : undefined,
+        reconnected: typeof m.reconnected === 'boolean' ? m.reconnected : undefined,
+      },
+      breadcrumbs,
+    );
+  }
+}
+
 export function trackQuotaHit(
   send: TelemetrySender,
   payload: QuotaHitTelemetryInput,
