@@ -12,7 +12,7 @@
  *     12-glyph hand-painted comic damage bitmap font + 3 signature ultimate hero cutouts
  */
 
-import gsap from 'gsap';
+import type gsap from 'gsap';
 import {
   ColorMatrixFilter,
   Container,
@@ -31,6 +31,12 @@ import { calcStats, getDisplaySpeciesId, isSpriteShiny } from '../../engine/core
 import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
 import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
+import {
+  disposeTimeline,
+  isLiveActionTimeline,
+  killNodeTreeTweens,
+  killTargetTweens,
+} from './battleGsapLifecycle.ts';
 import { BattleJuiceController } from './battleJuice.ts';
 import { battleJuiceAudio } from './battleJuiceAudio.ts';
 import battleVfxAtlasManifest from './battleVfxAtlasManifest.json';
@@ -211,21 +217,60 @@ export async function mountBattleStage(
     160,
   );
   const activeActionTimelines = new Set<gsap.core.Timeline>();
+  const activeActionBaseScales = new WeakMap<gsap.core.Timeline, number>();
+  const disposedActionTimelines = new WeakSet<gsap.core.Timeline>();
+  let activeChoreographyAbort: AbortController | null = null;
+  const untrackActionTimeline = (timeline: gsap.core.Timeline) => {
+    disposedActionTimelines.add(timeline);
+    activeActionTimelines.delete(timeline);
+  };
+  const beginChoreography = () => {
+    if (activeChoreographyAbort && !activeChoreographyAbort.signal.aborted) {
+      activeChoreographyAbort.abort();
+    }
+    const controller = new AbortController();
+    activeChoreographyAbort = controller;
+    return {
+      signal: controller.signal,
+      release: () => {
+        if (activeChoreographyAbort === controller) {
+          activeChoreographyAbort = null;
+        }
+      },
+    };
+  };
   // Apply playback speed & generational hitstop simTimeScale to active combat actions.
   // Real-time decision clock, idle breathing and other scenes keep their own pace.
   const actionTimeline = (vars: gsap.TimelineVars) => {
     const userOnComplete = vars.onComplete;
+    const userOnInterrupt = vars.onInterrupt;
     const timeline = createV2Timeline({
       ...vars,
       onComplete(...args: unknown[]) {
-        activeActionTimelines.delete(timeline);
+        untrackActionTimeline(timeline);
         if (typeof userOnComplete === 'function') {
           userOnComplete.apply(this, args);
         }
       },
+      onInterrupt(...args: unknown[]) {
+        untrackActionTimeline(timeline);
+        if (typeof userOnInterrupt === 'function') {
+          userOnInterrupt.apply(this, args);
+        }
+      },
     });
+    const origKill = timeline.kill.bind(timeline);
+    timeline.kill = ((...args: Parameters<gsap.core.Timeline['kill']>) => {
+      untrackActionTimeline(timeline);
+      const result = origKill(...args);
+      if (args.length === 0) {
+        timeline.clear();
+      }
+      return result;
+    }) as gsap.core.Timeline['kill'];
     activeActionTimelines.add(timeline);
     const baseScale = timeline.timeScale();
+    activeActionBaseScales.set(timeline, baseScale);
     return timeline.timeScale(baseScale * props.getPlaybackSpeed() * juice.getSimTimeScale());
   };
   // Tie transient stage timelines (switch-in, faint) to `lifetime.signal` and any
@@ -244,23 +289,21 @@ export async function mountBattleStage(
     }
     return new Promise<void>((resolve) => {
       let settled = false;
-      const finish = (cancelled: boolean) => {
+      const finish = () => {
         if (settled) return;
         settled = true;
         linked.signal.removeEventListener('abort', onAbort);
         linked.cleanup();
-        if (cancelled) {
-          activeActionTimelines.delete(tl);
-          tl.kill();
-        }
+        untrackActionTimeline(tl);
+        disposeTimeline(tl, activeActionTimelines);
         try {
           onCleanup?.();
         } finally {
           resolve();
         }
       };
-      const onAbort = () => finish(true);
-      const tl = actionTimeline({ onComplete: () => finish(false) });
+      const onAbort = () => finish();
+      const tl = actionTimeline({ onComplete: () => finish() });
       linked.signal.addEventListener('abort', onAbort, { once: true });
       build(tl);
     });
@@ -503,7 +546,7 @@ export async function mountBattleStage(
   const latestSync = new Map<'player' | 'enemy', symbol>();
 
   const rebuildBreathTimeline = (slot: ActiveSlotRuntime) => {
-    slot.breathTl?.kill();
+    disposeTimeline(slot.breathTl);
     slot.breathTl = null;
     if (destroyed || slot.visual.root.destroyed || slot.visual.sprite.destroyed) return;
     slot.visual.sprite.scale.set(slot.visual.baseScaleX, slot.visual.baseScaleY);
@@ -607,19 +650,17 @@ export async function mountBattleStage(
     if (!slot.lifetime.signal.aborted) {
       slot.lifetime.abort();
     }
-    slot.breathTl?.kill();
+    disposeTimeline(slot.breathTl);
     slot.breathTl = null;
     const { root, visualWrap, sprite, shadow } = slot.visual;
-    gsap.killTweensOf(
-      [
-        root,
-        visualWrap,
-        !visualWrap.destroyed ? visualWrap.scale : null,
-        sprite,
-        !sprite.destroyed ? sprite.scale : null,
-        shadow,
-        !shadow.destroyed ? shadow.scale : null,
-      ].filter(Boolean),
+    killTargetTweens(
+      root,
+      visualWrap,
+      !visualWrap.destroyed ? visualWrap.scale : null,
+      sprite,
+      !sprite.destroyed ? sprite.scale : null,
+      shadow,
+      !shadow.destroyed ? shadow.scale : null,
     );
     if (!root.destroyed) {
       if (root.parent && !root.parent.destroyed) {
@@ -772,7 +813,7 @@ export async function mountBattleStage(
         },
         () => {
           if (!burst.destroyed) {
-            gsap.killTweensOf([burst, burst.scale]);
+            killTargetTweens(burst, burst.scale);
             if (burst.parent && !burst.parent.destroyed) {
               burst.removeFromParent();
             }
@@ -801,15 +842,16 @@ export async function mountBattleStage(
     if (bannerLayer.destroyed) return;
     const oldChildren = bannerLayer.removeChildren();
     for (const child of oldChildren) {
+      killNodeTreeTweens(child);
       if (!child.destroyed) {
-        gsap.killTweensOf([child, child.scale]);
         child.destroy({ children: true, texture: true, textureSource: true });
       }
     }
   };
   const playTurnBanner = (label: string) => {
     if (destroyed) return;
-    turnBannerTl?.kill();
+    disposeTimeline(turnBannerTl);
+    turnBannerTl = null;
     clearBannerLayer();
 
     const banner = new Text({
@@ -830,17 +872,23 @@ export async function mountBattleStage(
     banner.alpha = 0;
     bannerLayer.addChild(banner);
 
-    turnBannerTl = createV2Timeline({
+    const bannerTl = createV2Timeline({
       onComplete: () => {
+        if (destroyed) return;
+        if (turnBannerTl === bannerTl) {
+          turnBannerTl = null;
+        }
+        disposeTimeline(bannerTl);
         clearBannerLayer();
       },
     });
-    turnBannerTl.to(banner, { alpha: 1, duration: 0.1 }, 0);
+    turnBannerTl = bannerTl;
+    bannerTl.to(banner, { alpha: 1, duration: 0.1 }, 0);
     if (!qualityState.reducedMotionActive) {
-      turnBannerTl.to(banner.scale, { x: 1.06, y: 1.06, duration: 0.18, ease: 'back.out(2.2)' }, 0);
-      turnBannerTl.to(banner.scale, { x: 1, y: 1, duration: 0.1 }, 0.18);
+      bannerTl.to(banner.scale, { x: 1.06, y: 1.06, duration: 0.18, ease: 'back.out(2.2)' }, 0);
+      bannerTl.to(banner.scale, { x: 1, y: 1, duration: 0.1 }, 0.18);
     }
-    turnBannerTl.to(banner, { alpha: 0, y: 244, duration: 0.22, ease: 'power2.in' }, 0.62);
+    bannerTl.to(banner, { alpha: 0, y: 244, duration: 0.22, ease: 'power2.in' }, 0.62);
   };
 
   const onTick = (ticker: { deltaMS: number }) => {
@@ -858,13 +906,18 @@ export async function mountBattleStage(
     cameraRoot.position.set(frame.cameraX, frame.cameraY);
     cameraRoot.rotation = frame.cameraRoll;
 
-    // 3. Modulate active battle timelines with generational hitstop simTimeScale × playback speed
-    const desiredScale = props.getPlaybackSpeed() * frame.simTimeScale;
-    for (const tl of activeActionTimelines) {
-      if (tl.isActive()) {
-        tl.timeScale(desiredScale);
-      } else {
+    // 3. Modulate active battle timelines with generational hitstop simTimeScale × playback speed.
+    // Never call `tl.timeScale(...)` on a detached/killed timeline: GSAP's `isActive()` still
+    // returns `true` via `this._dp` and `timeScale()` re-attaches killed timelines onto globalTimeline.
+    const desiredSpeed = props.getPlaybackSpeed() * frame.simTimeScale;
+    for (const tl of Array.from(activeActionTimelines)) {
+      if (disposedActionTimelines.has(tl) || !isLiveActionTimeline(tl)) {
         activeActionTimelines.delete(tl);
+        continue;
+      }
+      const desiredScale = (activeActionBaseScales.get(tl) ?? 1) * desiredSpeed;
+      if (tl.timeScale() !== desiredScale) {
+        tl.timeScale(desiredScale);
       }
     }
 
@@ -1088,9 +1141,11 @@ export async function mountBattleStage(
         onImpactApplyHp();
         return;
       }
+      const choreo = beginChoreography();
       const slotLink = createLinkedAbort([
         attackerSlot.lifetime.signal,
         defenderSlot.lifetime.signal,
+        choreo.signal,
       ]);
       startPlayerSlot?.breathTl?.pause();
       startEnemySlot?.breathTl?.pause();
@@ -1124,10 +1179,13 @@ export async function mountBattleStage(
         );
       } finally {
         slotLink.cleanup();
-        await Promise.all([
-          releaseTransientHurt('player', startPlayerSlot),
-          releaseTransientHurt('enemy', startEnemySlot),
-        ]);
+        choreo.release();
+        if (!choreo.signal.aborted) {
+          await Promise.all([
+            releaseTransientHurt('player', startPlayerSlot),
+            releaseTransientHurt('enemy', startEnemySlot),
+          ]);
+        }
       }
     },
     async playCapture(cue, onTimelineReady) {
@@ -1135,9 +1193,11 @@ export async function mountBattleStage(
       const startPlayerSlot = playerSlot;
       const startEnemySlot = enemySlot;
       if (!startEnemySlot || startEnemySlot.visual.root.destroyed) return;
+      const choreo = beginChoreography();
       const slotLink = createLinkedAbort([
         startEnemySlot.lifetime.signal,
         startPlayerSlot?.lifetime.signal,
+        choreo.signal,
       ]);
       startPlayerSlot?.breathTl?.pause();
       startEnemySlot.breathTl?.pause();
@@ -1168,7 +1228,8 @@ export async function mountBattleStage(
         );
       } finally {
         slotLink.cleanup();
-        if (!destroyed && !qualityState.reducedMotionActive) {
+        choreo.release();
+        if (!destroyed && !qualityState.reducedMotionActive && !choreo.signal.aborted) {
           if (playerSlot && !playerSlot.visual.root.destroyed) {
             playerSlot.breathTl?.resume();
           }
@@ -1201,28 +1262,27 @@ export async function mountBattleStage(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (activeChoreographyAbort && !activeChoreographyAbort.signal.aborted) {
+        activeChoreographyAbort.abort();
+      }
+      activeChoreographyAbort = null;
       lifetime.abort();
       for (const tl of Array.from(activeActionTimelines)) {
-        tl.kill();
+        untrackActionTimeline(tl);
+        disposeTimeline(tl, activeActionTimelines);
       }
       activeActionTimelines.clear();
       juice.reset();
       transientHurtSides.clear();
-      turnBannerTl?.kill();
+      disposeTimeline(turnBannerTl);
+      turnBannerTl = null;
       clearBannerLayer();
       if (!cameraRig.destroyed) {
-        gsap.killTweensOf([cameraRig, cameraRig.scale]);
+        killTargetTweens(cameraRig, cameraRig.scale);
+      } else {
+        killTargetTweens(cameraRig);
       }
-      if (!cameraRoot.destroyed) {
-        gsap.killTweensOf(cameraRoot);
-      }
-      const killTreeTweens = (node: Container) => {
-        if (node.destroyed) return;
-        gsap.killTweensOf([node, node.scale]);
-        for (const child of node.children) {
-          killTreeTweens(child);
-        }
-      };
+      killTargetTweens(cameraRoot);
       for (const layer of [
         cinemaLayer,
         groundVfxLayer,
@@ -1232,7 +1292,7 @@ export async function mountBattleStage(
         popupLayer,
         bannerLayer,
       ]) {
-        killTreeTweens(layer);
+        killNodeTreeTweens(layer);
       }
       for (const sub of slicedAtlasTextures) {
         if (!sub.destroyed) sub.destroy(false);
