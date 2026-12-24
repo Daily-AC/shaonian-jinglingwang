@@ -186,9 +186,6 @@ import { createTabLock, type TabLockController } from './engine/tabLock.ts';
 import type {
   BlessFriendHomeResponse,
   MilestoneMailRefKey,
-  PvpMatchEndReason,
-  PvpMode,
-  PvpRoomPhase,
   StoryBattleHook,
   StoryEpisode,
   StoryProgressState,
@@ -207,9 +204,7 @@ import {
 } from './engine/telemetry.ts';
 import {
   ModalTelemetryTracker,
-  trackPvpDisconnect,
-  trackPvpMatchEnd,
-  trackPvpQueue,
+  forwardPvpClientTelemetry,
   trackQuotaHit,
 } from './features/ops/trackers.ts';
 import { PvpClientController, isPvpServerMessage } from './features/pvp/pvpClient.ts';
@@ -2385,64 +2380,7 @@ export default function App() {
   if (!pvpControllerRef.current) {
     pvpControllerRef.current = new PvpClientController({
       onTelemetry: (event, meta) => {
-        const m = meta ?? {};
-        const mode: PvpMode = m.mode === 'casual_free' ? 'casual_free' : 'ranked_fair';
-        if (event === 'pvp_queue') {
-          const action =
-            m.action === 'cancel' ||
-            m.action === 'matched' ||
-            m.action === 'create_room' ||
-            m.action === 'join_room'
-              ? m.action
-              : 'join';
-          trackPvpQueue(
-            sendOpsTelemetry,
-            {
-              action,
-              mode,
-              waitMs: typeof m.waitMs === 'number' ? m.waitMs : undefined,
-              roomId: typeof m.roomId === 'string' ? m.roomId : undefined,
-            },
-            opsBreadcrumbs,
-          );
-        } else if (event === 'pvp_match_end') {
-          const reason: PvpMatchEndReason =
-            m.reason === 'forfeit' ||
-            m.reason === 'disconnect_timeout' ||
-            m.reason === 'draw' ||
-            m.reason === 'cancelled'
-              ? m.reason
-              : 'ko';
-          const result =
-            m.result === 'win' || m.result === 'loss' || m.result === 'cancelled'
-              ? m.result
-              : 'draw';
-          trackPvpMatchEnd(
-            sendOpsTelemetry,
-            {
-              mode,
-              reason,
-              result,
-              turns: typeof m.turns === 'number' ? m.turns : 0,
-              durationMs: typeof m.durationMs === 'number' ? m.durationMs : 0,
-              ratingDelta: typeof m.ratingDelta === 'number' ? m.ratingDelta : undefined,
-            },
-            opsBreadcrumbs,
-          );
-        } else if (event === 'pvp_disconnect') {
-          const phase: PvpRoomPhase =
-            m.phase === 'waiting' || m.phase === 'ended' ? m.phase : 'active';
-          trackPvpDisconnect(
-            sendOpsTelemetry,
-            {
-              mode,
-              phase,
-              turn: typeof m.turn === 'number' ? m.turn : undefined,
-              reconnected: typeof m.reconnected === 'boolean' ? m.reconnected : undefined,
-            },
-            opsBreadcrumbs,
-          );
-        }
+        forwardPvpClientTelemetry(sendOpsTelemetry, event, meta, opsBreadcrumbs);
       },
     });
   }

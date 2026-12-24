@@ -91,7 +91,18 @@ test('the live client queues, chooses a move once by keyboard and renders the re
   assert.match(result().textContent, /1000 → 984 \(-16\)/);
   assert.equal(ui.effects.at(-1), 'errorBuzz');
   assert.equal(server.store.getRating(1, ranked).losses, 1);
-  assert.equal(ui.telemetry.at(-1)[0], 'pvp_match_end');
+  assert.deepEqual(ui.telemetry.at(-1), [
+    'pvp_match_end',
+    {
+      roomId: 'test-game-1',
+      mode: ranked,
+      reason: 'forfeit',
+      result: 'loss',
+      turns: 3,
+      durationMs: 18265,
+      ratingDelta: -16,
+    },
+  ]);
   choose('返回竞技场', result());
   await tick();
   assert.equal(ui.client.getState().view, 'lobby');
@@ -110,7 +121,7 @@ test('reconnect locks input, resumes the specific room and keeps a submitted mov
   assert.match(text(), /网络暂时断开/);
   assert.ok(skills().every(item => item.disabled));
   assert.equal(key('1'), false);
-  assert.deepEqual(ui.telemetry.at(-1), ['pvp_disconnect', { roomId, turn: 1 }]);
+  assert.deepEqual(ui.telemetry.at(-1), ['pvp_disconnect', { roomId, mode: ranked, phase: 'active', turn: 1 }]);
   choose('重新同步');
   assert.deepEqual(ui.sent.at(-1), { type: 'pvp_reconnect', roomId });
   server.deliver();
