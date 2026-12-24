@@ -1107,6 +1107,43 @@ interface HotSaveCacheEntry {
 const SAVE_HOT_CACHE_CAP = 128;
 const SAVE_HOT_CACHE_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB memory ceiling for 384m container
 const LEADERBOARD_BACKFILL_BATCH_SIZE = 50;
+const SAVE_SUMMARY_BACKFILL_BATCH_SIZE = 50;
+const MIRROR_NULL_SUMMARY_CACHE_CAP = 512;
+
+interface TownMirrorSqlRow {
+  user_id: number;
+  slot_index: number;
+  version: number;
+  row_rev: number;
+  quwan_id: string;
+  player_name: string;
+  map_id: string;
+  badge_count: number;
+  updated_at: string;
+  summary_json: string | null;
+  lb_total_power: number | null;
+  lb_gender: string | null;
+  lb_costume_id: string | null;
+}
+
+interface PendingSaveSummaryBackfill {
+  userId: number;
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  updatedAt: string;
+  rowRev: number;
+  summaryJson: string;
+}
+
+interface MirrorNullSummaryCacheEntry {
+  sig: string;
+  hasParty: boolean;
+  gender: 'M' | 'F';
+  costumeId: string;
+  followerSpeciesId: string | null;
+  followerShiny: boolean;
+  fallbackTotalPower: number;
+}
 
 function estimateHotSaveBytes(
   payloadBin: Uint8Array,
@@ -1230,8 +1267,10 @@ export class AppDatabase {
     { sig: string; metrics: ExtractedTrainerMetrics | null }
   >();
   private readonly saveHotCache = new Map<string, HotSaveCacheEntry>();
+  private readonly mirrorNullSummaryCache = new Map<string, MirrorNullSummaryCacheEntry>();
   private saveHotCacheBytes = 0;
   private lastDirtyMetricsSeq = 0;
+  private townMirrorPrefsRevision = 0;
 
   constructor(dbPath: string, now: () => number = Date.now) {
     this.now = now;
@@ -1304,7 +1343,7 @@ export class AppDatabase {
       END;
 
       CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_upd
-      AFTER UPDATE ON saves
+      AFTER UPDATE OF payload_json, version, player_name, server_name, map_id, starter_id, pearls, badge_count, updated_at ON saves
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
         VALUES (NEW.user_id, NEW.slot_index);
@@ -1661,6 +1700,10 @@ export class AppDatabase {
       this.db.exec('ALTER TABLE saves ADD COLUMN row_rev INTEGER NOT NULL DEFAULT 0');
     }
     this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_saves_updated_at
+        ON saves(updated_at DESC, user_id ASC, slot_index ASC, version, row_rev, player_name, map_id, badge_count, summary_json);
+    `);
+    this.db.exec(`
       DROP TRIGGER IF EXISTS tr_saves_invalidate_bin_on_legacy_json_update;
       DROP TRIGGER IF EXISTS tr_saves_invalidate_on_external_update;
       CREATE TRIGGER tr_saves_invalidate_on_external_update
@@ -1754,6 +1797,113 @@ export class AppDatabase {
 
     // Idempotent batched startup backfill for materialized leaderboard_scores (never mutates saves).
     this.backfillLeaderboardScores();
+
+    // Idempotent batched startup backfill for legacy saves.summary_json (never mutates payload_json or updated_at).
+    this.backfillSaveSummaries();
+  }
+
+  private backfillSaveSummaries(): void {
+    const hasMissing = this.db
+      .prepare('SELECT 1 FROM saves WHERE summary_json IS NULL AND slot_index IN (0, 1, 2) LIMIT 1')
+      .get();
+    if (!hasMissing) return;
+
+    const batchStmt = this.db.prepare(`
+      SELECT
+        s.user_id,
+        s.slot_index
+      FROM saves s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.slot_index IN (0, 1, 2)
+        AND s.summary_json IS NULL
+        AND (s.user_id > ? OR (s.user_id = ? AND s.slot_index > ?))
+      ORDER BY s.user_id ASC, s.slot_index ASC
+      LIMIT ?
+    `);
+    const freshRowStmt = this.db.prepare(`
+      SELECT version, updated_at, row_rev, payload_json, summary_json
+      FROM saves
+      WHERE user_id = ? AND slot_index = ?
+      LIMIT 1
+    `);
+    const updateStmt = this.db.prepare(`
+      UPDATE saves
+      SET summary_json = ?
+      WHERE user_id = ?
+        AND slot_index = ?
+        AND summary_json IS NULL
+        AND version = ?
+        AND updated_at = ?
+        AND row_rev = ?
+    `);
+
+    let lastUserId = -1;
+    let lastSlotIndex = -1;
+    for (;;) {
+      const batch = batchStmt.all(
+        lastUserId,
+        lastUserId,
+        lastSlotIndex,
+        SAVE_SUMMARY_BACKFILL_BATCH_SIZE,
+      ) as Array<{ user_id: number; slot_index: number }>;
+      if (batch.length === 0) break;
+
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const key of batch) {
+          lastUserId = key.user_id;
+          lastSlotIndex = key.slot_index;
+          const slotIdx = parseSlotIndex(key.slot_index);
+          if (slotIdx === null) continue;
+          const fresh = freshRowStmt.get(key.user_id, slotIdx) as
+            | {
+                version: number;
+                updated_at: string;
+                row_rev: number;
+                payload_json: string;
+                summary_json: string | null;
+              }
+            | undefined;
+          if (!fresh || fresh.summary_json !== null) continue;
+          let parsed: SaveSlot | null = null;
+          try {
+            const raw = JSON.parse(fresh.payload_json) as unknown;
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              parsed = raw as SaveSlot;
+            }
+          } catch {
+            parsed = null;
+          }
+          if (!parsed) continue;
+          const summaryJson = buildSaveSummaryCacheJson(
+            key.user_id,
+            slotIdx,
+            fresh.version,
+            fresh.updated_at,
+            parsed,
+            fresh.payload_json,
+          );
+          updateStmt.run(
+            summaryJson,
+            key.user_id,
+            slotIdx,
+            fresh.version,
+            fresh.updated_at,
+            fresh.row_rev,
+          );
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore rollback error
+        }
+        throw err;
+      }
+
+      if (batch.length < SAVE_SUMMARY_BACKFILL_BATCH_SIZE) break;
+    }
   }
 
   private backfillLeaderboardScores(): void {
@@ -5956,6 +6106,10 @@ export class AppDatabase {
     return row.allow_town_mirror !== 0;
   }
 
+  getTownMirrorPrefsRevision(): number {
+    return this.townMirrorPrefsRevision;
+  }
+
   setUserAllowTownMirror(userId: number, allowed: boolean): boolean {
     const val = allowed ? 1 : 0;
     const updatedAt = new Date(this.now()).toISOString();
@@ -5968,12 +6122,228 @@ export class AppDatabase {
            updated_at = excluded.updated_at`,
       )
       .run(userId, val, updatedAt);
+    this.townMirrorPrefsRevision += 1;
     return allowed;
+  }
+
+  private setMirrorNullSummaryCache(key: string, entry: MirrorNullSummaryCacheEntry): void {
+    if (this.mirrorNullSummaryCache.has(key)) {
+      this.mirrorNullSummaryCache.delete(key);
+    } else if (this.mirrorNullSummaryCache.size >= MIRROR_NULL_SUMMARY_CACHE_CAP) {
+      const oldestKey = this.mirrorNullSummaryCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.mirrorNullSummaryCache.delete(oldestKey);
+      }
+    }
+    this.mirrorNullSummaryCache.set(key, entry);
+  }
+
+  private flushPendingSaveSummaryBackfills(pending: PendingSaveSummaryBackfill[]): void {
+    if (pending.length === 0) return;
+    const updateStmt = this.db.prepare(`
+      UPDATE saves
+      SET summary_json = ?
+      WHERE user_id = ?
+        AND slot_index = ?
+        AND summary_json IS NULL
+        AND version = ?
+        AND updated_at = ?
+        AND row_rev = ?
+    `);
+    try {
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const item of pending) {
+          const res = updateStmt.run(
+            item.summaryJson,
+            item.userId,
+            item.slotIndex,
+            item.version,
+            item.updatedAt,
+            item.rowRev,
+          );
+          if (Number(res.changes) > 0) {
+            this.mirrorNullSummaryCache.delete(`${item.userId}:${item.slotIndex}`);
+          }
+        }
+        this.db.exec('COMMIT');
+      } catch {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore rollback error
+        }
+      }
+    } catch {
+      // Ignore write failures (e.g. read-only SQLite connection); in-memory cache still prevents repeat parses.
+    }
+  }
+
+  private resolveTownMirrorCandidateRow(
+    row: TownMirrorSqlRow,
+    slotIdx: 0 | 1 | 2,
+    pendingBackfills: PendingSaveSummaryBackfill[],
+  ): TownMirrorCandidateRecord | null {
+    let gender: 'M' | 'F' = row.lb_gender === 'F' ? 'F' : 'M';
+    let costumeId = typeof row.lb_costume_id === 'string' && row.lb_costume_id ? row.lb_costume_id : 'starter_cap';
+    let followerSpeciesId: string | null = null;
+    let followerShiny = false;
+    let totalPower = typeof row.lb_total_power === 'number' && Number.isFinite(row.lb_total_power)
+      ? Math.max(0, Math.floor(row.lb_total_power))
+      : 0;
+    let hasParty = false;
+    let summaryValid = false;
+
+    if (typeof row.summary_json === 'string' && row.summary_json) {
+      try {
+        const parsed: unknown = JSON.parse(row.summary_json);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const summary = parsed as Partial<SaveSummaryCacheEntry>;
+          if (
+            summary.version === row.version &&
+            summary.updatedAt === row.updated_at &&
+            typeof summary.deleteTag === 'string' &&
+            summary.deleteTag.length > 2
+          ) {
+            summaryValid = true;
+            if (summary.gender === 'M' || summary.gender === 'F') gender = summary.gender;
+            if (typeof summary.equippedCostumeId === 'string' && summary.equippedCostumeId) {
+              costumeId = summary.equippedCostumeId;
+            }
+            if (Array.isArray(summary.partyPreview) && summary.partyPreview.length > 0) {
+              hasParty = true;
+              const lead =
+                (typeof summary.followUid === 'string'
+                  ? summary.partyPreview.find((p) => p && p.uid === summary.followUid)
+                  : undefined) ?? summary.partyPreview[0];
+              if (lead) {
+                const sid = lead.displaySpeciesId || lead.speciesId;
+                if (typeof sid === 'string' && SPECIES[sid]) {
+                  followerSpeciesId = sid;
+                  followerShiny = Boolean(lead.isShiny);
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Malformed summary_json — fall back to payload_json below
+      }
+    }
+
+    // Only inspect payload_json when summary_json is missing or invalid; never re-query for a valid empty party.
+    if (!summaryValid) {
+      const cacheKey = `${row.user_id}:${slotIdx}`;
+      const sig = `${row.version}|${row.row_rev}|${row.updated_at}`;
+      const cached = this.mirrorNullSummaryCache.get(cacheKey);
+      if (cached && cached.sig === sig) {
+        hasParty = cached.hasParty;
+        gender = cached.gender;
+        costumeId = cached.costumeId;
+        followerSpeciesId = cached.followerSpeciesId;
+        followerShiny = cached.followerShiny;
+        if (totalPower === 0) {
+          totalPower = cached.fallbackTotalPower;
+        }
+      } else {
+        const fallback = this.db
+          .prepare(
+            'SELECT version, updated_at, row_rev, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
+          )
+          .get(row.user_id, slotIdx) as
+          | { version: number; updated_at: string; row_rev: number; payload_json: string }
+          | undefined;
+        let fallbackTotalPower = 0;
+        if (fallback && typeof fallback.payload_json === 'string' && fallback.payload_json) {
+          try {
+            const raw: unknown = JSON.parse(fallback.payload_json);
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              const save = raw as Partial<SaveSlot>;
+              if (save.gender === 'M' || save.gender === 'F') gender = save.gender;
+              if (typeof save.equippedCostumeId === 'string' && save.equippedCostumeId) {
+                costumeId = save.equippedCostumeId;
+              }
+              const party = Array.isArray(save.party) ? save.party : [];
+              if (party.length > 0) {
+                hasParty = true;
+                const lead = party.find((p) => p && p.uid === save.followUid) ?? party[0];
+                if (lead) {
+                  const sid = lead.displaySpeciesId || lead.speciesId;
+                  if (typeof sid === 'string' && SPECIES[sid]) {
+                    followerSpeciesId = sid;
+                    followerShiny = Boolean(lead.isShiny);
+                  }
+                }
+                if (totalPower === 0) {
+                  fallbackTotalPower = computeSaveCombatPower(save as SaveSlot);
+                  totalPower = fallbackTotalPower;
+                }
+              }
+              if (row.summary_json === null) {
+                const summaryJson = buildSaveSummaryCacheJson(
+                  row.user_id,
+                  slotIdx,
+                  fallback.version,
+                  fallback.updated_at,
+                  save as SaveSlot,
+                  fallback.payload_json,
+                );
+                pendingBackfills.push({
+                  userId: row.user_id,
+                  slotIndex: slotIdx,
+                  version: fallback.version,
+                  updatedAt: fallback.updated_at,
+                  rowRev: fallback.row_rev,
+                  summaryJson,
+                });
+              }
+            }
+          } catch {
+            // Skip malformed save JSON; cache negative result by sig so it is not re-parsed every refresh.
+          }
+        }
+        this.setMirrorNullSummaryCache(cacheKey, {
+          sig,
+          hasParty,
+          gender,
+          costumeId,
+          followerSpeciesId,
+          followerShiny,
+          fallbackTotalPower,
+        });
+      }
+    }
+
+    if (!hasParty) return null;
+    const sanitizedAvatar = sanitizeAvatar({
+      gender,
+      costumeId,
+      followerSpeciesId,
+      followerShiny,
+    });
+    const safeMapId = sanitizeMapId(row.map_id) ?? 'shanbei';
+
+    return {
+      userId: row.user_id,
+      quwanId: row.quwan_id,
+      nickname: sanitizeNickname(row.player_name, `训练师#${row.user_id}`),
+      mapId: safeMapId,
+      avatar: {
+        gender: sanitizedAvatar.gender,
+        costumeId: sanitizedAvatar.costumeId,
+        followerSpeciesId: sanitizedAvatar.followerSpeciesId ?? null,
+        followerShiny: Boolean(sanitizedAvatar.followerShiny),
+      },
+      lastActiveAt: row.updated_at,
+      totalPower,
+      badgeCount: Math.max(0, Math.floor(Number(row.badge_count) || 0)),
+    };
   }
 
   /**
    * Read lightweight active trainer snapshots eligible for town offline mirror patrol.
-   * Uses `saves.summary_json` + `leaderboard_scores` whenever present to avoid `JSON.parse(payload_json)`.
+   * Walks covering index `idx_saves_updated_at` in `updated_at DESC` order (zero table scan,
+   * zero temp B-tree, zero `payload_json` projection) and lazily backfills missing `summary_json`.
    */
   listTownMirrorCandidates(limit = 120): TownMirrorCandidateRecord[] {
     const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
@@ -5982,13 +6352,72 @@ export class AppDatabase {
         `
         SELECT
           s.user_id,
+          s.slot_index,
+          s.version,
+          s.row_rev,
           u.quwan_id,
           s.player_name,
           s.map_id,
           s.badge_count,
           s.updated_at,
           s.summary_json,
-          CASE WHEN s.summary_json IS NULL THEN s.payload_json ELSE NULL END AS payload_json,
+          l.total_power AS lb_total_power,
+          l.gender AS lb_gender,
+          l.costume_id AS lb_costume_id
+        FROM saves s
+        CROSS JOIN users u ON u.id = s.user_id
+        LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
+        LEFT JOIN leaderboard_scores l
+          ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+        WHERE +s.user_id > 0
+          AND +s.slot_index IN (0, 1, 2)
+          AND COALESCE(p.allow_town_mirror, 1) = 1
+        ORDER BY s.updated_at DESC
+        LIMIT ?
+      `,
+      )
+      .all(safeLimit * 3) as unknown as TownMirrorSqlRow[];
+
+    const seenUsers = new Set<number>();
+    const out: TownMirrorCandidateRecord[] = [];
+    const pendingBackfills: PendingSaveSummaryBackfill[] = [];
+    for (const row of rows) {
+      const slotIdx = parseSlotIndex(row.slot_index);
+      if (slotIdx === null) continue;
+      if (seenUsers.has(row.user_id)) continue;
+      seenUsers.add(row.user_id);
+
+      const candidate = this.resolveTownMirrorCandidateRow(row, slotIdx, pendingBackfills);
+      if (!candidate) continue;
+      out.push(candidate);
+
+      if (out.length >= safeLimit) break;
+    }
+
+    this.flushPendingSaveSummaryBackfills(pendingBackfills);
+    return out;
+  }
+
+  /**
+   * Read a single opted-in user's latest town mirror candidate via PK lookup (<= 3 save slots).
+   * Used by `TownMirrorPool` to reflect save/appearance/privacy updates immediately without busting the pool cache.
+   */
+  getTownMirrorCandidateForUser(userId: number): TownMirrorCandidateRecord | null {
+    if (!Number.isInteger(userId) || userId <= 0) return null;
+    const rows = this.db
+      .prepare(
+        `
+        SELECT
+          s.user_id,
+          s.slot_index,
+          s.version,
+          s.row_rev,
+          u.quwan_id,
+          s.player_name,
+          s.map_id,
+          s.badge_count,
+          s.updated_at,
+          s.summary_json,
           l.total_power AS lb_total_power,
           l.gender AS lb_gender,
           l.costume_id AS lb_costume_id
@@ -5997,131 +6426,32 @@ export class AppDatabase {
         LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
         LEFT JOIN leaderboard_scores l
           ON l.user_id = s.user_id AND l.slot_index = s.slot_index
-        WHERE s.user_id > 0 AND COALESCE(p.allow_town_mirror, 1) = 1
-        ORDER BY s.updated_at DESC
-        LIMIT ?
+        WHERE s.user_id = ?
+          AND s.slot_index IN (0, 1, 2)
+          AND COALESCE(p.allow_town_mirror, 1) = 1
       `,
       )
-      .all(safeLimit * 2) as Array<{
-      user_id: number;
-      quwan_id: string;
-      player_name: string;
-      map_id: string;
-      badge_count: number;
-      updated_at: string;
-      summary_json: string | null;
-      payload_json: string | null;
-      lb_total_power: number | null;
-      lb_gender: string | null;
-      lb_costume_id: string | null;
-    }>;
+      .all(userId) as unknown as TownMirrorSqlRow[];
 
-    const seenUsers = new Set<number>();
-    const out: TownMirrorCandidateRecord[] = [];
+    if (rows.length === 0) return null;
+    let latest: TownMirrorSqlRow | undefined;
     for (const row of rows) {
-      if (seenUsers.has(row.user_id)) continue;
-      seenUsers.add(row.user_id);
-
-      let gender: 'M' | 'F' = row.lb_gender === 'F' ? 'F' : 'M';
-      let costumeId = typeof row.lb_costume_id === 'string' && row.lb_costume_id ? row.lb_costume_id : 'starter_cap';
-      let followerSpeciesId: string | null = null;
-      let followerShiny = false;
-      let totalPower = typeof row.lb_total_power === 'number' && Number.isFinite(row.lb_total_power)
-        ? Math.max(0, Math.floor(row.lb_total_power))
-        : 0;
-      let hasParty = false;
-
-      if (typeof row.summary_json === 'string' && row.summary_json) {
-        try {
-          const summary = JSON.parse(row.summary_json) as Partial<SaveSummaryCacheEntry>;
-          if (summary.gender === 'M' || summary.gender === 'F') gender = summary.gender;
-          if (typeof summary.equippedCostumeId === 'string' && summary.equippedCostumeId) {
-            costumeId = summary.equippedCostumeId;
-          }
-          if (Array.isArray(summary.partyPreview) && summary.partyPreview.length > 0) {
-            hasParty = true;
-            const lead =
-              (typeof summary.followUid === 'string'
-                ? summary.partyPreview.find((p) => p && p.uid === summary.followUid)
-                : undefined) ?? summary.partyPreview[0];
-            if (lead) {
-              const sid = lead.displaySpeciesId || lead.speciesId;
-              if (typeof sid === 'string' && SPECIES[sid]) {
-                followerSpeciesId = sid;
-                followerShiny = Boolean(lead.isShiny);
-              }
-            }
-          }
-        } catch {
-          // fallback to payload_json below if available
-        }
+      if (
+        !latest ||
+        row.updated_at > latest.updated_at ||
+        (row.updated_at === latest.updated_at && row.slot_index < latest.slot_index)
+      ) {
+        latest = row;
       }
-
-      if (!hasParty) {
-        let payloadRaw = row.payload_json;
-        if (payloadRaw === null) {
-          const fallback = this.db
-            .prepare('SELECT payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1')
-            .get(row.user_id) as { payload_json?: string } | undefined;
-          payloadRaw = fallback?.payload_json ?? null;
-        }
-        if (typeof payloadRaw === 'string' && payloadRaw) {
-          try {
-            const save = JSON.parse(payloadRaw) as Partial<SaveSlot>;
-            if (save.gender === 'M' || save.gender === 'F') gender = save.gender;
-            if (typeof save.equippedCostumeId === 'string' && save.equippedCostumeId) {
-              costumeId = save.equippedCostumeId;
-            }
-            const party = Array.isArray(save.party) ? save.party : [];
-            if (party.length > 0) {
-              hasParty = true;
-              const lead = party.find((p) => p && p.uid === save.followUid) ?? party[0];
-              if (lead) {
-                const sid = lead.displaySpeciesId || lead.speciesId;
-                if (typeof sid === 'string' && SPECIES[sid]) {
-                  followerSpeciesId = sid;
-                  followerShiny = Boolean(lead.isShiny);
-                }
-              }
-              if (totalPower === 0) {
-                totalPower = calcTrainerCp(save as SaveSlot);
-              }
-            }
-          } catch {
-            // skip malformed save
-          }
-        }
-      }
-
-      if (!hasParty) continue;
-      const sanitizedAvatar = sanitizeAvatar({
-        gender,
-        costumeId,
-        followerSpeciesId,
-        followerShiny,
-      });
-      const safeMapId = sanitizeMapId(row.map_id) ?? 'shanbei';
-
-      out.push({
-        userId: row.user_id,
-        quwanId: row.quwan_id,
-        nickname: sanitizeNickname(row.player_name, `训练师#${row.user_id}`),
-        mapId: safeMapId,
-        avatar: {
-          gender: sanitizedAvatar.gender,
-          costumeId: sanitizedAvatar.costumeId,
-          followerSpeciesId: sanitizedAvatar.followerSpeciesId ?? null,
-          followerShiny: Boolean(sanitizedAvatar.followerShiny),
-        },
-        lastActiveAt: row.updated_at,
-        totalPower,
-        badgeCount: Math.max(0, Math.floor(Number(row.badge_count) || 0)),
-      });
-
-      if (out.length >= safeLimit) break;
     }
+    if (!latest) return null;
+    const slotIdx = parseSlotIndex(latest.slot_index);
+    if (slotIdx === null) return null;
 
-    return out;
+    const pendingBackfills: PendingSaveSummaryBackfill[] = [];
+    const candidate = this.resolveTownMirrorCandidateRow(latest, slotIdx, pendingBackfills);
+    this.flushPendingSaveSummaryBackfills(pendingBackfills);
+    return candidate;
   }
 
   /** Look up an offline player's latest party snapshot for town mirror sparring. */
