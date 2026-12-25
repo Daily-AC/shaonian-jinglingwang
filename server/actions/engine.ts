@@ -5,7 +5,7 @@ import {
   type FestivalPlay, type FestivalResult, type FestivalPhoto,
 } from '../../shared/festival.ts';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import { syncLeaderboardScoreRow } from '../db.ts';
+import { prepareSaveDualWriteArtifacts, syncLeaderboardScoreRow } from '../db.ts';
 import { RETIRED_SLOT_MESSAGE, retiredSlotVersion } from '../slotVersions.ts';
 import {
   ALL_SPECIES,
@@ -649,7 +649,15 @@ export class AuthoritativeActionsEngine {
           pearls = ?,
           badge_count = ?,
           updated_at = ?,
-          payload_json = ?
+          payload_json = ?,
+          payload_bin = ?,
+          state_hash = ?,
+          last_write_id = NULL,
+          last_write_hash = NULL,
+          last_write_overrides = NULL,
+          summary_json = ?,
+          dual_write_gen = dual_write_gen + 1,
+          row_rev = row_rev + 1
       WHERE user_id = ? AND slot_index = ?
     `);
     this.stmtGetConfig = this.rawDb.prepare(
@@ -902,6 +910,14 @@ export class AuthoritativeActionsEngine {
       const pearls = Math.max(0, Math.floor(save.pearls));
       const badgeCount = Array.isArray(save.badges) ? save.badges.length : 0;
       const payloadJson = JSON.stringify(save);
+      const artifacts = prepareSaveDualWriteArtifacts(
+        userId,
+        slotIndex,
+        nextVersion,
+        nowIso,
+        save,
+        payloadJson,
+      );
 
       this.stmtUpdateSave.run(
         nextVersion,
@@ -909,6 +925,9 @@ export class AuthoritativeActionsEngine {
         badgeCount,
         nowIso,
         payloadJson,
+        artifacts.payloadBin,
+        artifacts.stateHash,
+        artifacts.summaryJson,
         userId,
         slotIndex,
       );
