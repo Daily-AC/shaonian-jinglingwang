@@ -19,6 +19,7 @@ import { once } from 'node:events';
 import { parentPort, Worker, workerData } from 'node:worker_threads';
 
 import type { SaveSlot } from '../../src/data/types.ts';
+import { ApiError } from '../../src/engine/api.ts';
 import {
   clearUserLocalCache,
   createFreshSave,
@@ -109,6 +110,21 @@ const json = (status: number, obj: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   });
 
+// Each scenario has its own worker. Send the first failure before a drain or
+// cleanup can stall, even when the transport catches the error internally.
+let firstFailure: Error | undefined;
+const asError = (cause: unknown) => cause instanceof Error ? cause : new Error(String(cause));
+
+function reportFailure(cause: unknown) {
+  const error = asError(cause);
+  if (firstFailure === error) return;
+  firstFailure ??= error;
+  if (error instanceof ApiError) error.message = `HTTP ${error.status} ${error.code}: ${error.message}`;
+  // Structured cloning retains the stack and diff but drops an assertion's code.
+  const code = error instanceof assert.AssertionError ? error.code : undefined;
+  parentPort!.postMessage({ error, name: error.name, code });
+}
+
 // A PUT can still be compressing. Observe fetch, the transition, and delivery separately.
 function holdPut(expectedVersion: number, updatedAt: string) {
   let notify!: (request: RequestInit) => void;
@@ -142,6 +158,9 @@ function holdPut(expectedVersion: number, updatedAt: string) {
         assert.equal((await decodeJsonBody(first)).expectedVersion, expectedVersion);
         await action();
         order.push('ready');
+      } catch (error) {
+        reportFailure(error);
+        throw error;
       } finally {
         release();
         await flush;
@@ -162,7 +181,14 @@ async function runIsolated(name: SaveScenario) {
   const worker = new Worker(new URL(import.meta.url), { workerData: { saveScenario: name } });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let completed = false;
-  worker.once('message', (message) => { completed = message === 'done'; });
+  const observed: Error[] = [];
+  const failures: Error[] = [];
+  worker.on('message', (message) => {
+    if (message === 'done') completed = true;
+    else if (message?.error instanceof Error) {
+      observed.push(Object.assign(message.error, { name: message.name, code: message.code }));
+    }
+  });
   try {
     const [code] = await Promise.race([
       once(worker, 'exit'),
@@ -172,9 +198,22 @@ async function runIsolated(name: SaveScenario) {
     ]);
     assert.equal(code, 0);
     assert.ok(completed, '存档场景提前退出: ' + name);
+  } catch (error) {
+    failures.push(asError(error));
   } finally {
     clearTimeout(timer);
-    await worker.terminate();
+    await worker.terminate().catch((error) => failures.push(asError(error)));
+  }
+  // Keep the native assertion details if the same failure also reached the runner.
+  const first = observed[0] ?? failures[0];
+  if (first) {
+    const primary = failures.find((e) => e.name === first.name && e.message === first.message) ?? first;
+    const notes = new Set([...observed, ...failures].map((e) => e.message));
+    notes.delete(first.message);
+    for (const note of notes) {
+      primary.message += `\n后续错误（${name}）: ${note}`;
+    }
+    throw primary;
   }
 }
 
@@ -218,11 +257,18 @@ async function saveConflictTests(scenario?: SaveScenario) {
     try {
       const checks = { loadCloud, staleSave, switchSlot, unauthorized, deleteSlot, conflict, reset, world };
       await checks[scenario](sync);
+    } catch (error) {
+      reportFailure(error);
     } finally {
-      sync.destroy();
+      try {
+        sync.destroy();
+      } catch (error) {
+        reportFailure(error);
+      }
       cleanup();
       parentPort!.unref();
     }
+    if (firstFailure) throw firstFailure;
     parentPort!.postMessage('done');
     return;
   }
@@ -729,8 +775,21 @@ async function saveConflictTests(scenario?: SaveScenario) {
 
     // 1. keepalive 收到 409：立即进入 conflict，不吞掉错误
     const requests: RequestInit[] = [];
+    const noRetry = () => `keepalive 409 进入冲突后不应再触发后续自动补传（${requests.at(-1)?.method ?? 'GET'}）`;
+    const noFlush = '冲突后不得触发自动刷盘（flushSave）';
+    function observeCall(count: number, reason: string) {
+      if (firstFailure) return;
+      // The runner rethrows this even if the event loop never becomes idle.
+      // Throwing inside fetch would instead simulate a network failure.
+      try {
+        assert.equal(count, 1, reason);
+      } catch (error) {
+        reportFailure(error);
+      }
+    }
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requests.push(init ?? {});
+      observeCall(requests.length, noRetry());
       return json(409, {
         error: 'VERSION_CONFLICT',
         serverVersion: 11,
@@ -742,7 +801,12 @@ async function saveConflictTests(scenario?: SaveScenario) {
     mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     const timers = mock.fn(globalThis.setTimeout);
     globalThis.setTimeout = timers;
-    const flush = mock.method(sync, 'flushSave');
+    const save = sync.flushSave.bind(sync);
+    let attempts = 0;
+    const flush = mock.method(sync, 'flushSave', (...args: Parameters<typeof save>) => {
+      observeCall(++attempts, noFlush);
+      return save(...args);
+    });
     sync.scheduleSave(localOld);
     assert.equal(sync.flushOnUnload(localOld), true);
     assert.equal(flush.mock.callCount(), 1);
@@ -762,8 +826,8 @@ async function saveConflictTests(scenario?: SaveScenario) {
     }
     mock.timers.reset();
     await waitForIdle();
-    assert.equal(flush.mock.callCount(), 1, '冲突后不得触发自动刷盘');
-    assert.equal(requests.length, 1, 'keepalive 409 进入冲突后不应再触发后续自动补传');
+    assert.equal(flush.mock.callCount(), 1, noFlush);
+    assert.equal(requests.length, 1, noRetry());
     assert.equal(sync.getSnapshot().status, 'conflict');
   }
 
