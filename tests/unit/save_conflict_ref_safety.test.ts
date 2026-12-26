@@ -101,10 +101,30 @@ async function decodeJsonBody(
   return JSON.parse(text) as { expectedVersion?: number; save?: SaveSlot };
 }
 
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i++) {
-    await new Promise<void>((r) => setImmediate(r));
-  }
+// A large save can still be compressing when flushSaveNow returns its promise.
+// Hold the response only after fetch actually receives the PUT.
+function holdPut() {
+  let notify!: (method: string) => void;
+  let release!: () => void;
+  const started = new Promise<string>((resolve) => { notify = resolve; });
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  return {
+    pause(method = 'GET') {
+      notify(method);
+      return released;
+    },
+    async beforeReply(flush: Promise<boolean>, action: () => void | Promise<void>) {
+      try {
+        const first = await Promise.race([started, flush]);
+        assert.equal(first, 'PUT', '保存未发出 PUT 就结束了');
+        await action();
+      } finally {
+        // Drain the request before afterEach restores fetch, even if an assertion failed.
+        release();
+        await flush;
+      }
+    },
+  };
 }
 
 describe('L1 存档冲突防覆写与同类安全边界回归', () => {
@@ -121,8 +141,9 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
     ls = new MemoryStorage();
     g.window = {
       localStorage: ls,
-      setTimeout: globalThis.setTimeout.bind(globalThis),
-      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      // Follow mock.timers even when the clock is installed after beforeEach.
+      get setTimeout() { return globalThis.setTimeout; },
+      get clearTimeout() { return globalThis.clearTimeout; },
     };
   });
 
@@ -549,16 +570,14 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
     sync.setPendingStore(createPendingSyncStore(uid));
     sync.setSlotVersion(0, 5);
 
-    const gate: { release: (() => void) | null } = { release: null };
+    const gate = holdPut();
     const methods: string[] = [];
     let nextStatus = 200;
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       methods.push(method);
-      if (method === 'PUT' && gate.release === null && nextStatus === 200) {
-        await new Promise<void>((r) => {
-          gate.release = r;
-        });
+      if (method === 'PUT' && methods.length === 1) {
+        await gate.pause(method);
         return json(200, { ok: true, version: 6, updatedAt: '2026-12-09T12:00:00.000Z' });
       }
       if (method === 'DELETE') {
@@ -575,16 +594,18 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
     sync.scheduleSave(stale);
     assert.equal(readPendingSync(uid)['0']?.base, 5);
     const inFlightPut = sync.flushSaveNow(stale);
-    await settle();
-
-    await sync.syncDeleteSlot(0);
-    assert.deepEqual(readPendingSync(uid), {}, '删槽后必须清掉 pendingSync');
-    assert.equal(sync.getSnapshot().versions[0], undefined);
+    await gate.beforeReply(inFlightPut, async () => {
+      assert.deepEqual(methods, ['PUT']);
+      assert.equal(await sync.syncDeleteSlot(0), true);
+      assert.deepEqual(methods, ['PUT', 'DELETE']);
+      assert.deepEqual(readPendingSync(uid), {}, '删槽后必须清掉 pendingSync');
+      assert.equal(sync.getSnapshot().versions[0], undefined);
+    });
 
     // 旧在途 PUT 此时才返回 200：不能复活版本 6
-    gate.release?.();
     assert.equal(await inFlightPut, false);
     assert.equal(sync.getSnapshot().versions[0], undefined);
+    assert.deepEqual(readPendingSync(uid), {}, '旧回包不能恢复待传标记');
 
     // 重建槽 0 成功：应标为已确认且 flushIfDirty 不重传
     createPendingSyncStore(uid).mark(0, null);
@@ -607,7 +628,7 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
     assert.equal(methods.length, after401Calls, '401 后 enabled 已关闭，不能继续发 PUT');
   });
 
-  test('同类回归：keepalive 收到 409 立即进入冲突态；reset 后旧在途请求回包不污染新会话', async () => {
+  test('同类回归：keepalive 收到 409 立即进入冲突态；reset 后旧在途请求回包不污染新会话', async (t) => {
     const uid = 404;
     const cloudNew = makeSaveWithPets(0, 99, { updatedAt: '2026-12-09T12:05:00.000Z' });
     const localOld = makeSaveWithPets(0, 20, { updatedAt: '2026-12-09T12:00:00.000Z' });
@@ -619,8 +640,10 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
 
     // 1. keepalive 收到 409：立即进入 conflict，不吞掉错误
     let putCount = 0;
-    globalThis.fetch = (async () => {
+    let unloadRequest: RequestInit | undefined;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       putCount += 1;
+      unloadRequest = init;
       return json(409, {
         error: 'VERSION_CONFLICT',
         serverVersion: 11,
@@ -630,13 +653,17 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
     }) as typeof fetch;
 
     mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const flush = t.mock.method(sync, 'flushSave');
     sync.scheduleSave(localOld);
     assert.equal(sync.flushOnUnload(localOld), true);
-    await settle();
+    assert.equal(flush.mock.callCount(), 1);
+    assert.equal(await flush.mock.calls[0].result, false);
+    assert.equal(unloadRequest?.method, 'PUT');
+    assert.equal(unloadRequest?.keepalive, true);
     assert.equal(sync.getSnapshot().status, 'conflict');
     assert.equal(sync.getSnapshot().conflict?.serverVersion, 11);
     mock.timers.tick(SAVE_SYNC_DEBOUNCE_MS * 5);
-    await settle();
+    assert.equal(flush.mock.callCount(), 1, '冲突后不得触发自动刷盘');
     assert.equal(putCount, 1, 'keepalive 409 进入冲突后不应再触发后续自动补传');
     mock.timers.reset();
 
@@ -644,23 +671,19 @@ describe('L1 存档冲突防覆写与同类安全边界回归', () => {
     const sync2 = new SaveSyncManager();
     sync2.setEnabled(true);
     sync2.setSlotVersion(0, 1);
-    const gate: { release: (() => void) | null } = { release: null };
-    globalThis.fetch = (async () => {
-      await new Promise<void>((r) => {
-        gate.release = r;
-      });
+    const gate = holdPut();
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      await gate.pause(init?.method);
       return json(200, { ok: true, version: 2, updatedAt: '2026-12-09T12:10:00.000Z' });
     }) as typeof fetch;
 
     const oldFlush = sync2.flushSaveNow(makeSaveWithPets(0, 1));
-    await settle();
-
-    // 退出登录并切到新会话（槽 0 版本为 50）
-    sync2.reset();
-    sync2.setEnabled(true);
-    sync2.setSlotVersion(0, 50);
-
-    gate.release?.();
+    await gate.beforeReply(oldFlush, () => {
+      // 退出登录并切到新会话（槽 0 版本为 50）
+      sync2.reset();
+      sync2.setEnabled(true);
+      sync2.setSlotVersion(0, 50);
+    });
     assert.equal(await oldFlush, false);
     assert.equal(sync2.getSnapshot().versions[0], 50, '旧会话回包绝不能把新会话版本改回 2');
   });
