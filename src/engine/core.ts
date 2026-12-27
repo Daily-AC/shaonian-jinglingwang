@@ -505,6 +505,65 @@ function clampIv(v: number): number {
   return Math.max(0, Math.min(MAX_IV, Math.round(v)));
 }
 
+function cloneNestedValue<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneNestedValue(item)) as unknown as T;
+  }
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(src)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    Object.defineProperty(out, key, {
+      value: cloneNestedValue(src[key]),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out as T;
+}
+
+/**
+ * 深拷贝单只精灵实例，彻底隔离所有嵌套对象与数组（`ivs` / `evs` / `skillIds` /
+ * `skillPps` / `learnedSkillIds` / `charms` / `rf` 及任何扩展嵌套字段），
+ * 防止调用 `addExp` / `evolveSprite` / `healParty` / `applyEv` 等原地修改函数时
+ * 反向污染原宠或 `saveSync` 基线引用。
+ */
+export function cloneSprite(inst: SpriteInstance): SpriteInstance {
+  const cloned: SpriteInstance = {
+    ...inst,
+    ivs: { ...inst.ivs },
+    evs: { ...inst.evs },
+    skillIds: Array.isArray(inst.skillIds) ? [...inst.skillIds] : [],
+    skillPps: inst.skillPps ? { ...inst.skillPps } : {},
+    learnedSkillIds: Array.isArray(inst.learnedSkillIds) ? [...inst.learnedSkillIds] : [],
+    charms: Array.isArray(inst.charms) ? [...inst.charms] : [null, null, null, null, null, null],
+  };
+  if (inst.rf !== undefined) {
+    cloned.rf = cloneNestedValue(inst.rf);
+  }
+  const rec = cloned as unknown as Record<string, unknown>;
+  for (const key of Object.keys(rec)) {
+    if (
+      key === 'ivs' ||
+      key === 'evs' ||
+      key === 'skillIds' ||
+      key === 'skillPps' ||
+      key === 'learnedSkillIds' ||
+      key === 'charms' ||
+      key === 'rf'
+    ) {
+      continue;
+    }
+    const v = rec[key];
+    if (v !== null && typeof v === 'object') {
+      rec[key] = cloneNestedValue(v);
+    }
+  }
+  return cloned;
+}
+
 /** 升到下一级所需的经验值（Lv.100 满级返回 0；Lv.63+ 平滑长线坡度） */
 export function expForLevel(lv: number): number {
   if (lv >= MAX_LEVEL) return 0;

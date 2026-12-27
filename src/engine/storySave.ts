@@ -1,6 +1,6 @@
 import type { StoryProgressState, StoryReward } from '../../shared/protocol.ts';
 import type { SaveSlot } from '../data/types.ts';
-import { addExp, createSpriteInstance, getStarterCounter, MAX_PARTY_SIZE } from './core.ts';
+import { addExp, cloneSprite, createSpriteInstance, getStarterCounter, MAX_PARTY_SIZE } from './core.ts';
 import { seedStoryProgressFromLegacy } from './storyProgress.ts';
 
 // Both clients own the same slot. Anonymous browser history has no verifiable
@@ -35,15 +35,7 @@ export function storyRewardPatch(prevSave: SaveSlot, reward: StoryReward) {
   if (reward.badgeId && !nextBadges.includes(reward.badgeId)) {
     nextBadges.push(reward.badgeId);
   }
-  const nextParty = prevSave.party.map((p) => ({
-    ...p,
-    ivs: { ...p.ivs },
-    evs: { ...p.evs },
-    skillIds: [...p.skillIds],
-    learnedSkillIds: [...p.learnedSkillIds],
-    skillPps: { ...p.skillPps },
-    charms: [...p.charms],
-  }));
+  const nextParty = prevSave.party.map(cloneSprite);
   const nextStorage = [...prevSave.storage];
   const nextSeen = [...prevSave.seenSpecies];
   const nextCaught = [...prevSave.caughtSpecies];

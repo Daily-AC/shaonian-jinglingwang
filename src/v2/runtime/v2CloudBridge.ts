@@ -17,6 +17,7 @@ import {
   fetchSaveSlot,
 } from '../../engine/api.ts';
 import {
+  cloneSprite,
   createSpriteInstance,
   MAX_PARTY_SIZE,
 } from '../../engine/core.ts';
@@ -40,14 +41,7 @@ export interface WildOverworldEncounter {
 }
 
 function cloneParty(list: readonly SpriteInstance[]): SpriteInstance[] {
-  return list.map((p) => ({
-    ...p,
-    ivs: { ...p.ivs },
-    evs: { ...p.evs },
-    skillIds: [...p.skillIds],
-    skillPps: { ...p.skillPps },
-    charms: [...p.charms],
-  }));
+  return list.map(cloneSprite);
 }
 
 export function getV2BillBlessingStages(save: V2SaveState): number {

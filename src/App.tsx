@@ -95,6 +95,7 @@ import {
   calcPearlReward,
   calcStats,
   calcTrainerCp,
+  cloneSprite,
   createSpriteInstance,
   evaluateGymRank,
   evaluateLegendRank,
@@ -703,17 +704,15 @@ function buildRemoteAvatar(save: SaveSlot): RemoteAvatar {
 function grantQuestRewards(prev: SaveSlot, quest: QuestStepDef): { save: SaveSlot; giftedName: string | null } {
   if (prev.completedQuests.includes(quest.id)) return { save: prev, giftedName: null };
   let giftedName: string | null = null;
-  let nextParty = prev.party.map((p) => ({ ...p }));
-  const nextStorage = prev.storage.map((p) => ({ ...p }));
+  const nextParty = prev.party.map(cloneSprite);
+  const nextStorage = prev.storage.map(cloneSprite);
   let nextSeen = [...prev.seenSpecies];
   let nextCaught = [...prev.caughtSpecies];
 
   if (quest.rewards.expAll && quest.rewards.expAll > 0) {
-    nextParty = nextParty.map((p) => {
-      const copy = { ...p, skillIds: [...p.skillIds], learnedSkillIds: [...p.learnedSkillIds], skillPps: { ...p.skillPps } };
-      addExp(copy, quest.rewards.expAll!);
-      return copy;
-    });
+    for (const copy of nextParty) {
+      addExp(copy, quest.rewards.expAll);
+    }
   }
 
   if (quest.rewards.grantCounterStarter && !prev.flags.counterStarterGranted) {
@@ -3975,9 +3974,9 @@ export default function App() {
       const withRewards = addItemsToInventory(nextItems, result.earnedItems);
 
       const nextParty = usedOverride
-        ? hydratedPrev.party.map((p) => ({ ...p }))
-        : result.updatedParty.map((p) => ({ ...p }));
-      const nextStorage = hydratedPrev.storage.map((p) => ({ ...p }));
+        ? hydratedPrev.party.map(cloneSprite)
+        : result.updatedParty.map(cloneSprite);
+      const nextStorage = hydratedPrev.storage.map(cloneSprite);
 
       if (usedOverride && won && result.earnedExp > 0) {
         const share = Math.max(10, Math.round(result.earnedExp / Math.max(1, Math.min(3, nextParty.length))));
@@ -4015,7 +4014,7 @@ export default function App() {
         const mapLabel =
           wrap.v3Activity?.kind === 'dream' ? '幻梦空间' : MAPS[hydratedPrev.mapId].name;
         const caught: SpriteInstance = {
-          ...result.caughtSprite,
+          ...cloneSprite(result.caughtSprite),
           caughtMap: mapLabel,
           caughtDate: todayDateLabel,
         };
@@ -4634,7 +4633,7 @@ export default function App() {
       }
       const toDef = getSpecies(sp.megaTo);
       const before = calcStats(inst, activeCostumeBonus);
-      const preview = { ...inst };
+      const preview = cloneSprite(inst);
       evolveSprite(preview, sp.megaTo, activeCostumeBonus);
       const after = calcStats(preview, activeCostumeBonus);
       const delta: Stats = {
@@ -4649,7 +4648,7 @@ export default function App() {
       updateSave((prev) => {
         const party = prev.party.map((p) => {
           if (p.uid !== inst.uid) return p;
-          const copy = { ...p };
+          const copy = cloneSprite(p);
           const prevCostumeBonus = COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus;
           evolveSprite(copy, sp.megaTo!, prevCostumeBonus);
           copy.hp = calcStats(copy, prevCostumeBonus).hp;
@@ -4671,7 +4670,7 @@ export default function App() {
         fromSpeciesId: inst.speciesId,
         toSpeciesId: toDef.id,
         spriteName: inst.nickname || toDef.name,
-        isShiny: inst.isShiny,
+        isShiny: preview.isShiny,
         level: inst.level,
         statDelta: delta,
       });
@@ -5179,7 +5178,7 @@ export default function App() {
     const eggCount = Math.random() < 0.45 ? 2 : 1;
     const fruitId = Math.random() < 0.5 ? 'ev_fruit' : 'donut_mid';
 
-    const nextParty = h.party.map((p) => ({ ...p }));
+    const nextParty = h.party.map(cloneSprite);
     if (nextParty.length === 1) {
       addExp(nextParty[0], totalExp);
     } else if (nextParty.length > 1) {
@@ -5590,7 +5589,7 @@ export default function App() {
     updateSave((prev) => {
       const nextParty = prev.party.map((p, idx) => {
         if (idx > 2) return p;
-        const copy = { ...p };
+        const copy = cloneSprite(p);
         addExp(copy, idx === 0 ? gain : Math.round(gain * 0.5));
         return copy;
       });
@@ -6360,7 +6359,7 @@ export default function App() {
             const sp = getSpecies(target.speciesId);
             if (sp.megaTo) {
               const before = calcStats(target, activeCostumeBonus);
-              const preview = { ...target };
+              const preview = cloneSprite(target);
               evolveSprite(preview, sp.megaTo, activeCostumeBonus);
               const after = calcStats(preview, activeCostumeBonus);
               setMegaCinema({
@@ -6719,7 +6718,7 @@ export default function App() {
       ...prev,
       party: prev.party.map((p) => {
         if (p.uid !== evolveTarget.uid) return p;
-        const copy = { ...p };
+        const copy = cloneSprite(p);
         evolveSprite(copy, toDef.id);
         copy.hp = calcStats(copy, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus).hp;
         return copy;

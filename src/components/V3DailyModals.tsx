@@ -38,6 +38,7 @@ import {
 import { dreamAt } from '../engine/islandTour.ts';
 import {
   addExp,
+  cloneSprite,
   createSpriteInstance,
   getHuntCostPearls,
   HUNT_TEMP_BOX_CAP,
@@ -133,18 +134,6 @@ const WEATHER_ROTATION: readonly WeatherType[] = [
   'sand',
   'clear',
 ];
-
-function cloneSprite(s: SpriteInstance): SpriteInstance {
-  return {
-    ...s,
-    ivs: { ...s.ivs },
-    evs: { ...s.evs },
-    skillIds: [...s.skillIds],
-    learnedSkillIds: [...s.learnedSkillIds],
-    skillPps: { ...s.skillPps },
-    charms: [...s.charms],
-  };
-}
 
 function addSpriteToSave(
   prev: SaveSlot,

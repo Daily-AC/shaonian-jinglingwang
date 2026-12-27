@@ -15,6 +15,7 @@ import type { SpriteInstance } from '../../data/types.ts';
 import { getSpecies, SPECIES } from '../../data/sprites.ts';
 import {
   calcStats,
+  cloneSprite,
   createSpriteInstance,
   makeUid,
   MAX_LEVEL,
@@ -54,15 +55,11 @@ export interface BattleCenterModalProps {
 /* ==================== Shared Helpers ==================== */
 
 export function cloneBattleSprite(inst: SpriteInstance, uidOverride?: string): SpriteInstance {
-  return {
-    ...inst,
-    uid: uidOverride ?? inst.uid,
-    ivs: { ...inst.ivs },
-    evs: { ...inst.evs },
-    skillIds: [...inst.skillIds],
-    skillPps: { ...inst.skillPps },
-    charms: [...inst.charms],
-  };
+  const cloned = cloneSprite(inst);
+  if (uidOverride !== undefined) {
+    cloned.uid = uidOverride;
+  }
+  return cloned;
 }
 
 function safeSpeciesId(id: string): string {
