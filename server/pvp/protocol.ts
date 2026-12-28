@@ -9,6 +9,7 @@ import type {
 import {
   VALID_PVP_MODES,
   VALID_TOWN_MIRROR_SPAR_RULES,
+  parseSlotIndex,
   sanitizeNickname,
   validateQuwanId,
 } from '../../shared/protocol.ts';
@@ -81,6 +82,20 @@ export function peekIsPvpRawMessage(raw: string | Uint8Array): boolean {
 function extractOptionalNickname(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
   return sanitizeNickname(raw);
+}
+
+function parseSelection(obj: Record<string, unknown>) {
+  const slot = parseSlotIndex(obj['slotIndex']);
+  const version = obj['selectedVersion'];
+  if (obj['slotIndex'] !== undefined && slot === null) return null;
+  // Never downgrade a broken versioned request to a legacy one.
+  if (version !== undefined && (
+    slot === null || typeof version !== 'number' || !Number.isSafeInteger(version) || version <= 0
+  )) return null;
+  return {
+    ...(slot !== null ? { slotIndex: slot } : {}),
+    ...(version !== undefined ? { selectedVersion: version } : {}),
+  };
 }
 
 /**
@@ -192,11 +207,14 @@ export function parsePvpClientMessage(
 
     case 'pvp_reconnect': {
       const roomId = obj['roomId'];
+      const selection = parseSelection(obj);
+      if (!selection) return null;
       if (roomId !== undefined && (typeof roomId !== 'string' || roomId.length > 80)) {
         return null;
       }
       return {
         type: 'pvp_reconnect',
+        ...selection,
         ...(typeof roomId === 'string' && roomId.trim() ? { roomId: roomId.trim() } : {}),
       };
     }
@@ -208,11 +226,14 @@ export function parsePvpClientMessage(
       if (typeof rule !== 'string' || !VALID_TOWN_MIRROR_SPAR_RULES.has(rule as TownMirrorSparRule)) {
         return null;
       }
+      const selection = parseSelection(obj);
+      if (!selection) return null;
       const nickname = extractOptionalNickname(obj['nickname']);
       return {
         type: 'pvp_mirror_spar',
         targetQuwanId: qidCheck.value,
         rule: rule as TownMirrorSparRule,
+        ...selection,
         ...(Array.isArray(obj['party']) ? { party: obj['party'] as SpriteInstance[] } : {}),
         ...(Array.isArray(obj['fairBuilds'])
           ? { fairBuilds: obj['fairBuilds'] as PvpFairBuildEntry[] }

@@ -316,6 +316,18 @@ export class PvpStore {
     return this.hasTable('users');
   }
 
+  /** At most three slots, no save payload. Version 0 identifies a deleted, still-empty slot. */
+  getMirrorSlots(userId: number): ReadonlyMap<number, { version: number; retired: number }> {
+    const rows = this.db.prepare(`
+      SELECT slot_index, MAX(version) AS version, MAX(retired) AS retired FROM (
+        SELECT slot_index, version, 0 AS retired FROM saves WHERE user_id = ?
+        UNION ALL
+        SELECT slot_index, 0, last_version FROM retired_save_slots WHERE user_id = ?
+      ) GROUP BY slot_index
+    `).all(userId, userId) as Array<{ slot_index: number; version: number; retired: number }>;
+    return new Map(rows.map(row => [row.slot_index, { version: row.version, retired: row.retired }]));
+  }
+
   getRating(
     userId: number,
     mode: PvpMode,

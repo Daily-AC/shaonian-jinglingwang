@@ -113,6 +113,7 @@ export interface PvpRoomManagerOptions {
   idFactory?: () => string;
   codeFactory?: () => string;
   resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => PvpSavedRoster | null;
+  resolveConnectionSlot?: (connId: string) => 0 | 1 | 2 | undefined;
   resolveTownMirrorTarget?: (quwanId: string) => {
     userId: number;
     quwanId: string;
@@ -140,6 +141,7 @@ interface ConnectionRecord {
   quwanId: string;
   displayName: string;
   transport: PvpTransport;
+  mirrorSlots?: ReturnType<PvpStore['getMirrorSlots']>;
 }
 
 interface QueueEntry {
@@ -313,6 +315,7 @@ export class PvpRoomManager {
   private readonly idFactory: () => string;
   private readonly codeFactory: () => string;
   private readonly resolveUserSave?: PvpRoomManagerOptions['resolveUserSave'];
+  private readonly resolveConnectionSlot?: PvpRoomManagerOptions['resolveConnectionSlot'];
   private readonly resolveTownMirrorTarget?: PvpRoomManagerOptions['resolveTownMirrorTarget'];
   private readonly claimTownMirrorReward?: PvpRoomManagerOptions['claimTownMirrorReward'];
   private readonly onTelemetry?: PvpRoomManagerOptions['onTelemetry'];
@@ -355,6 +358,7 @@ export class PvpRoomManager {
     this.idFactory = options.idFactory ?? (() => `pvp_${crypto.randomUUID()}`);
     this.codeFactory = options.codeFactory ?? defaultGenerateCode;
     this.resolveUserSave = options.resolveUserSave;
+    this.resolveConnectionSlot = options.resolveConnectionSlot;
     this.resolveTownMirrorTarget = options.resolveTownMirrorTarget;
     this.claimTownMirrorReward = options.claimTownMirrorReward;
     this.onTelemetry = options.onTelemetry;
@@ -405,6 +409,11 @@ export class PvpRoomManager {
       quwanId: user.quwanId,
       displayName: sanitizeNickname(user.displayName),
       transport,
+      // Legacy clients have no selection version in their challenge. Capture
+      // the slot lifetimes here, before any messages can wait in transit.
+      mirrorSlots: this.resolveTownMirrorTarget && this.resolveUserSave
+        ? this.store?.getMirrorSlots(user.userId)
+        : undefined,
     };
     this.conns.set(connId, rec);
     this.userToConn.set(user.userId, connId);
@@ -520,8 +529,7 @@ export class PvpRoomManager {
     if (
       msg.type === 'pvp_queue_join' ||
       msg.type === 'pvp_room_create' ||
-      msg.type === 'pvp_room_join' ||
-      msg.type === 'pvp_mirror_spar'
+      msg.type === 'pvp_room_join'
     ) {
       const slotIndex = msg.slotIndex ?? extractRawSlotIndex(raw);
       if (slotIndex !== undefined) {
@@ -555,7 +563,7 @@ export class PvpRoomManager {
         this.onAction(conn, msg);
         return true;
       case 'pvp_reconnect':
-        this.onReconnect(conn, msg.roomId);
+        this.onReconnect(conn, msg);
         return true;
       case 'pvp_mirror_spar':
         this.onMirrorSpar(conn, msg);
@@ -597,12 +605,22 @@ export class PvpRoomManager {
   }
 
   private ensureNotBusy(conn: ConnectionRecord): boolean {
-    if (this.userActiveRoom.has(conn.userId)) {
+    const activeId = this.userActiveRoom.get(conn.userId);
+    if (activeId) {
+      const active = this.activeRooms.get(activeId);
+      if (active && !this.canReceiveMirror(conn, active.challengerSlot)) {
+        this.sendToUser(conn.userId, {
+          type: 'pvp_error',
+          code: 'OTHER_ROLE_IN_BATTLE',
+          message: '另一个角色的切磋还没结束，请稍后再试。',
+        });
+        return false;
+      }
       this.sendToUser(conn.userId, {
         type: 'pvp_error',
         code: 'ALREADY_IN_BATTLE',
         message: '你当前正在一场对战中，请先完成或重连该对战',
-        roomId: this.userActiveRoom.get(conn.userId),
+        roomId: activeId,
       });
       return false;
     }
@@ -628,9 +646,13 @@ export class PvpRoomManager {
       slotIndex?: 0 | 1 | 2;
     },
     roomIdForError?: string,
-  ): { ok: true; party: SpriteInstance[]; nickname: string; selectedSlot: PvpSlotSelection | null } | { ok: false } {
+    savedRoster?: PvpSavedRoster | null,
+  ): { ok: true; party: SpriteInstance[]; nickname: string } | { ok: false } {
+    const readRoster = () => savedRoster === undefined
+      ? this.resolveUserSave?.(conn.userId, msg.slotIndex)
+      : savedRoster;
     if (mode === 'casual_free' && this.resolveUserSave) {
-      const save = this.resolveUserSave(conn.userId, msg.slotIndex);
+      const save = readRoster();
       if (!save || !Array.isArray(save.party) || save.party.length === 0) {
         this.sendToUser(conn.userId, {
           type: 'pvp_error',
@@ -673,7 +695,6 @@ export class PvpRoomManager {
         ok: true,
         party: validation.normalizedParty,
         nickname: sanitizeNickname(save.playerName, conn.displayName),
-        selectedSlot: save.selectedSlot,
       };
     }
 
@@ -692,9 +713,7 @@ export class PvpRoomManager {
       return { ok: false };
     }
 
-    const resolvedSave = this.resolveUserSave
-      ? this.resolveUserSave(conn.userId, msg.slotIndex)
-      : null;
+    const resolvedSave = readRoster();
     const nickname = resolvedSave?.playerName?.trim()
       ? sanitizeNickname(resolvedSave.playerName, conn.displayName)
       : msg.nickname
@@ -705,7 +724,6 @@ export class PvpRoomManager {
       ok: true,
       party: validation.normalizedParty,
       nickname,
-      selectedSlot: resolvedSave?.selectedSlot ?? null,
     };
   }
 
@@ -980,6 +998,47 @@ export class PvpRoomManager {
     this.broadcastQueueStatus(mode);
   }
 
+  private canReceiveMirror(conn: ConnectionRecord, slot?: PvpSlotSelection | null): boolean {
+    if (!slot) return true;
+    const active = this.resolveConnectionSlot?.(conn.connId);
+    const atOpen = conn.mirrorSlots?.get(slot.slotIndex);
+    return slot.userId === conn.userId && (active === undefined || active === slot.slotIndex) &&
+      !!atOpen && slot.version > atOpen.retired;
+  }
+
+  private canStartMirror(
+    conn: ConnectionRecord,
+    msg: Extract<PvpClientWsMessage, { type: 'pvp_mirror_spar' }>,
+    roster: PvpSavedRoster | null,
+  ): boolean {
+    if (!this.resolveUserSave) return !this.claimTownMirrorReward;
+    const { slotIndex, selectedVersion } = msg;
+    if (slotIndex === undefined) return false;
+    const atOpen = conn.mirrorSlots?.get(slotIndex);
+    const current = this.store?.getMirrorSlots(conn.userId).get(slotIndex);
+    // Keep the existing no-save practice path. It never binds a reward.
+    if (!roster) return !current && !atOpen && selectedVersion === undefined;
+    const selected = roster.selectedSlot;
+    if (!selected || selected.slotIndex !== slotIndex || !this.canReceiveMirror(conn, selected) ||
+        !current || !atOpen || atOpen.retired !== current.retired) return false;
+
+    // The trusted connection, the page and the roster read must all belong
+    // to the same character. Ordinary saves can advance the version.
+    const inRange = (version: number) => Number.isSafeInteger(version) &&
+      version > current.retired && version <= current.version;
+    if (!inRange(atOpen.version) || !inRange(selected.version) ||
+        (selectedVersion !== undefined && !inRange(selectedVersion))) return false;
+
+    // After a replacement even a fresh socket can belong to an old page.
+    // Legacy clients always include their party. Require a match with a
+    // server-owned pet, never just the reused slot or an unrelated preset.
+    if (selectedVersion === undefined && current.retired > 0) {
+      if (!Array.isArray(roster.party) ||
+          !msg.party?.some(local => local?.uid && roster.party.some(pet => pet?.uid === local.uid))) return false;
+    }
+    return true;
+  }
+
   private onMirrorSpar(
     conn: ConnectionRecord,
     msg: Extract<PvpClientWsMessage, { type: 'pvp_mirror_spar' }>,
@@ -1023,50 +1082,40 @@ export class PvpRoomManager {
       return;
     }
 
+    const save = this.resolveUserSave?.(conn.userId, msg.slotIndex) ?? null;
+    if (!this.canStartMirror(conn, msg, save)) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'MIRROR_ROLE_CHANGED',
+        message: '出战角色已变更，请重新选择训练师。',
+      });
+      return;
+    }
     const mode: PvpMode = msg.rule === 'fair_100' ? 'ranked_fair' : 'casual_free';
     let challengerParty: SpriteInstance[];
     let challengerNickname: string;
-    let challengerSlot: PvpSlotSelection | null;
-
-    if (msg.rule === 'fair_100') {
-      if (Array.isArray(msg.fairBuilds) && msg.fairBuilds.length > 0) {
-        const resolved = this.resolveValidatedEntryRoster(conn, 'ranked_fair', msg);
-        if (!resolved.ok) return;
-        challengerParty = resolved.party;
-        challengerNickname = resolved.nickname;
-        challengerSlot = resolved.selectedSlot;
-      } else {
-        const save = this.resolveUserSave ? this.resolveUserSave(conn.userId, msg.slotIndex) : null;
-        const sourceParty =
-          save && Array.isArray(save.party) && save.party.length > 0
-            ? save.party
-            : Array.isArray(msg.party)
-              ? msg.party
-              : [];
-        const converted = convertPartyToFairBuilds(sourceParty);
-        const check = validateFairBuilds(converted);
-        if (!check.ok || check.normalizedParty.length === 0) {
-          this.sendToUser(conn.userId, {
-            type: 'pvp_error',
-            code: 'NO_SAVE_ROSTER',
-            message: '请先准备好至少 1 只随身精灵再来切磋哦～',
-          });
-          return;
-        }
-        challengerParty = check.normalizedParty;
-        challengerSlot = save?.selectedSlot ?? null;
-        challengerNickname = save?.playerName?.trim()
-          ? sanitizeNickname(save.playerName, conn.displayName)
-          : msg.nickname
-            ? sanitizeNickname(msg.nickname)
-            : conn.displayName;
+    if (msg.rule === 'fair_100' && !msg.fairBuilds?.length) {
+      const sourceParty = Array.isArray(save?.party) && save.party.length ? save.party : msg.party ?? [];
+      const check = validateFairBuilds(convertPartyToFairBuilds(sourceParty));
+      if (!check.ok || check.normalizedParty.length === 0) {
+        this.sendToUser(conn.userId, {
+          type: 'pvp_error',
+          code: 'NO_SAVE_ROSTER',
+          message: '请先准备好至少 1 只随身精灵再来切磋哦～',
+        });
+        return;
       }
+      challengerParty = check.normalizedParty;
+      challengerNickname = save?.playerName?.trim()
+        ? sanitizeNickname(save.playerName, conn.displayName)
+        : msg.nickname
+          ? sanitizeNickname(msg.nickname)
+          : conn.displayName;
     } else {
-      const resolved = this.resolveValidatedEntryRoster(conn, 'casual_free', msg);
+      const resolved = this.resolveValidatedEntryRoster(conn, mode, msg, undefined, save);
       if (!resolved.ok) return;
       challengerParty = resolved.party;
       challengerNickname = resolved.nickname;
-      challengerSlot = resolved.selectedSlot;
     }
 
     if (this.userQueuedMode.has(conn.userId)) {
@@ -1129,7 +1178,7 @@ export class PvpRoomManager {
       mirrorTargetUserId: target.userId,
       mirrorTargetQuwanId: target.quwanId,
       mirrorRule: msg.rule,
-      challengerSlot,
+      challengerSlot: save?.selectedSlot ?? null,
     });
   }
 
@@ -1284,7 +1333,7 @@ export class PvpRoomManager {
     const room = this.activeRooms.get(roomId);
     if (!room || room.state.phase !== 'active') return;
     const side = this.findSide(room.state, conn.userId);
-    if (!side) {
+    if (!side || !this.canReceiveMirror(conn, room.challengerSlot)) {
       this.sendToUser(conn.userId, {
         type: 'pvp_error',
         code: 'NOT_IN_ROOM',
@@ -1432,7 +1481,7 @@ export class PvpRoomManager {
     }
 
     const side = this.findSide(room.state, conn.userId);
-    if (!side) {
+    if (!side || !this.canReceiveMirror(conn, room.challengerSlot)) {
       this.sendToUser(conn.userId, {
         type: 'pvp_error',
         code: 'UNAUTHORIZED_ACTOR',
@@ -1470,8 +1519,8 @@ export class PvpRoomManager {
     }
   }
 
-  private onReconnect(conn: ConnectionRecord, requestedRoomId?: string): void {
-    const rid = requestedRoomId ?? this.userActiveRoom.get(conn.userId);
+  private onReconnect(conn: ConnectionRecord, msg: Extract<PvpClientWsMessage, { type: 'pvp_reconnect' }>): void {
+    const rid = msg.roomId ?? this.userActiveRoom.get(conn.userId);
     if (!rid) {
       this.sendToUser(conn.userId, {
         type: 'pvp_error',
@@ -1493,7 +1542,15 @@ export class PvpRoomManager {
     }
 
     const side = this.findSide(room.state, conn.userId);
-    if (!side) {
+    const slot = room.challengerSlot;
+    // Standalone PvP connections may not have sent world presence.
+    const atOpen = slot && conn.mirrorSlots?.get(slot.slotIndex);
+    const wrongRole = slot && (
+      (msg.slotIndex !== undefined && msg.slotIndex !== slot.slotIndex) ||
+      (msg.selectedVersion !== undefined && (!atOpen ||
+        msg.selectedVersion <= atOpen.retired || msg.selectedVersion > atOpen.version))
+    );
+    if (!side || wrongRole || !this.canReceiveMirror(conn, slot)) {
       this.sendToUser(conn.userId, {
         type: 'pvp_error',
         code: 'UNAUTHORIZED_ACTOR',
@@ -1667,7 +1724,7 @@ export class PvpRoomManager {
       wasSpeedTie: result.wasSpeedTie,
       events: result.events,
       snapshot: snapP1,
-    });
+    }, room.challengerSlot);
     this.sendToUser(room.state.p2.userId, {
       type: 'pvp_turn_resolved',
       roomId: room.state.roomId,
@@ -1806,7 +1863,7 @@ export class PvpRoomManager {
       ratingDelta: p1Delta,
       ...extraEndFields,
       snapshot: snapP1,
-    });
+    }, room.challengerSlot);
     this.sendToUser(state.p2.userId, {
       type: 'pvp_match_end',
       roomId: state.roomId,
@@ -1879,11 +1936,11 @@ export class PvpRoomManager {
     this.clearDisconnectTimer(room, 'p2');
   }
 
-  private sendToUser(userId: number, msg: PvpServerWsMessage): void {
+  private sendToUser(userId: number, msg: PvpServerWsMessage, mirrorSlot?: PvpSlotSelection | null): void {
     const connId = this.userToConn.get(userId);
     if (!connId) return;
     const conn = this.conns.get(connId);
-    if (!conn) return;
+    if (!conn || !this.canReceiveMirror(conn, mirrorSlot)) return;
     try {
       conn.transport.send(msg);
     } catch {

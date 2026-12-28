@@ -813,7 +813,10 @@ export default function App() {
   const actionInFlightRef = useRef<symbol | null>(null);
   const authoritativeInFlightCountRef = useRef<number>(0);
   const pendingLocalUpdatersRef = useRef<DeferredSaveUpdater[]>([]);
+  const pvpControllerRef = useRef<PvpClientController | null>(null);
   const bumpSlotEntryEpoch = useCallback(() => {
+    // A role change ends the old view, unlike a temporary socket disconnect.
+    pvpControllerRef.current?.returnToLobby();
     pendingLocalUpdatersRef.current = [];
     slotEntryEpochRef.current += 1;
     return slotEntryEpochRef.current;
@@ -838,6 +841,7 @@ export default function App() {
   const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
   );
+  const [leavingPage, setLeavingPage] = useState(false);
   const [pageHidden, setPageHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false,
   );
@@ -1278,6 +1282,7 @@ export default function App() {
   const triggerSessionLock = useCallback(
     (kind: SessionLockState['kind'], message: string) => {
       bumpSlotEntryEpoch();
+      setActiveModal(prev => prev?.kind === 'pvp' ? null : prev);
       preloadAbortRef.current?.abort();
       const reason =
         kind === 'account_replaced' ? 'SESSION_REPLACED' :
@@ -1586,6 +1591,7 @@ export default function App() {
       triggerForegroundSilentResume();
     };
     const onPageShow = () => {
+      setLeavingPage(false);
       if (document.visibilityState !== 'hidden') {
         triggerForegroundSilentResume();
       }
@@ -1609,6 +1615,9 @@ export default function App() {
       setBrowserOnline(false);
     };
     const onUnload = () => {
+      // Closing the shared socket must not open a fallback arena transport
+      // and dispatch an unconsumed challenge while this page is leaving.
+      setLeavingPage(true);
       mpClient.disconnect(1000, 'PAGE_UNLOAD');
     };
     window.addEventListener('beforeunload', onUnload);
@@ -2375,9 +2384,15 @@ export default function App() {
     tracker.sync({ kind: activeModal.kind, ...(tab ? { tab } : {}) });
   }, [activeModal]);
 
-  const pvpControllerRef = useRef<PvpClientController | null>(null);
+  const handleMirrorRoleChanged = useCallback(() => {
+    if (sessionLockRef.current || screenRef.current !== 'world' || !saveRef.current) return;
+    saveSync.freeze('SLOT_RETIRED');
+    triggerSessionLock('slot_retired', '出战角色已变更，请重新选择训练师。');
+  }, [saveSync, triggerSessionLock]);
+
   if (!pvpControllerRef.current) {
     pvpControllerRef.current = new PvpClientController({
+      onMirrorRoleChanged: handleMirrorRoleChanged,
       onTelemetry: (event, meta) => {
         forwardPvpClientTelemetry(sendOpsTelemetry, event, meta, opsBreadcrumbs);
       },
@@ -2390,7 +2405,7 @@ export default function App() {
       send: (msg) => mpClient.sendRawJson(msg),
     });
     const unsubCustom = mpClient.subscribeCustomMessages((msg) => {
-      if (isPvpServerMessage(msg)) {
+      if (!sessionLockRef.current && screenRef.current === 'world' && isPvpServerMessage(msg)) {
         pvpController.handleServerMessage(msg);
       }
     });
@@ -2616,19 +2631,7 @@ export default function App() {
 
   // Sync server-credited pearls & save version immediately when a town-mirror spar awards daily pearls
   useEffect(() => {
-    return pvpController.subscribe((snap) => {
-      const end = snap.lastMatchEnd;
-      const reward = end?.townMirrorReward;
-      if (
-        !end?.isTownMirror ||
-        !reward ||
-        reward.pearlsGranted <= 0 ||
-        !reward.updatedSlot
-      ) {
-        return;
-      }
-      handleTownMirrorReward(end.roomId, reward);
-    });
+    return pvpController.subscribeMirrorRewards(handleTownMirrorReward);
   }, [pvpController, handleTownMirrorReward]);
 
   const runCredit = useCallback(
@@ -8737,7 +8740,7 @@ export default function App() {
                 />
               )}
 
-              {activeModal?.kind === 'pvp' && (
+              {!sessionLock && activeModal?.kind === 'pvp' && (
                 <PvpArenaModal
                   save={save}
                   currentUserId={authUser?.id ?? null}
@@ -8745,7 +8748,7 @@ export default function App() {
                     !authUser || mpSnap.status === 'connected' || pvpController.getState().snapshot?.phase === 'active'
                       ? pvpController : undefined
                   }
-                  autoConnectStandalone={Boolean(authUser) && mpSnap.status !== 'connected'}
+                  autoConnectStandalone={!leavingPage && Boolean(authUser) && mpSnap.status !== 'connected'}
                   initialMode={activeModal.initialMode}
                   initialTab={activeModal.initialTab}
                   autoJoinRoomCode={activeModal.autoJoinRoomCode}
@@ -8756,9 +8759,10 @@ export default function App() {
                   onFallbackClassic={() => setV2BattleEnabled(false)}
                   onFlushSaveBeforePvp={async () => {
                     if (authUser && saveRef.current) {
-                      await saveSync.flushSave(saveRef.current).catch(() => false);
+                      return saveSync.flushSave(saveRef.current).catch(() => false);
                     }
                   }}
+                  onMirrorRoleChanged={handleMirrorRoleChanged}
                   onTownMirrorReward={handleTownMirrorReward}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}

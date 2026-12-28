@@ -1,4 +1,5 @@
-import { getPageAccountEpoch, openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { getBoundPageAccount, getPageAccountEpoch, openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { currentSlotSelection } from '../../engine/slotEffects.ts';
 import { cloneSprite } from '../../engine/core.ts';
 import { SPECIES, getSpecies } from '../../data/sprites.ts';
 import { NATURES } from '../../data/world.ts';
@@ -436,14 +437,28 @@ export class PvpClientController {
   private state: PvpClientState = createInitialState();
   private sender: PvpClientSender | null = null;
   private readonly listeners = new Set<(snap: PvpClientState) => void>();
+  private readonly mirrorRewards = new Set<(roomId: string, reward: TownMirrorSparRewardInfo) => void>();
+  private readonly onMirrorRoleChanged?: () => void;
+  private pendingMirror: { targetQuwanId: string; rule: TownMirrorSparRule } | null = null;
+  // Null means an explicit "find my room" request. Undefined means no request.
+  private reconnectingRoom: string | null | undefined;
+  private readonly finishedMirrors = new Set<string>();
   private readonly onTelemetry?: PvpClientTelemetryFn;
   private logSeq = 1;
   private turnResolutionSeq = 0;
   private activeMatchTiming: { roomId: string; startedAtMs: number } | null = null;
 
-  constructor(options?: { sender?: PvpClientSender; onTelemetry?: PvpClientTelemetryFn }) {
+  constructor(options?: { sender?: PvpClientSender; onTelemetry?: PvpClientTelemetryFn; onMirrorRoleChanged?: () => void }) {
     this.sender = options?.sender ?? null;
     this.onTelemetry = options?.onTelemetry;
+    this.onMirrorRoleChanged = options?.onMirrorRoleChanged;
+  }
+
+  // A returning role may receive a genuine credit without having reopened
+  // the battle. Deliver it once without restoring another page's end screen.
+  subscribeMirrorRewards(listener: (roomId: string, reward: TownMirrorSparRewardInfo) => void): () => void {
+    this.mirrorRewards.add(listener);
+    return () => { this.mirrorRewards.delete(listener); };
   }
 
   subscribe(listener: (state: PvpClientState) => void): () => void {
@@ -465,6 +480,10 @@ export class PvpClientController {
   setConnectionStatus(status: PvpConnectionStatus): void {
     const prev = this.state.connectionStatus;
     if (prev === status) return;
+    if (status === 'disconnected') {
+      this.pendingMirror = null;
+      this.reconnectingRoom = undefined;
+    }
     // The server drops queues and waiting rooms on disconnect, but keeps live matches.
     this.update(status === 'disconnected' ? {
       connectionStatus: status, pendingLobby: null, queuedMode: null, queuedAt: null, queueSize: 0, activeMatchCount: 0, botOffer: null, createdRoom: null,
@@ -493,6 +512,8 @@ export class PvpClientController {
 
   returnToLobby(): void {
     this.activeMatchTiming = null;
+    this.pendingMirror = null;
+    this.reconnectingRoom = undefined;
     this.update({
       view: 'lobby',
       pendingLobby: null,
@@ -517,8 +538,12 @@ export class PvpClientController {
   private sendLobby(kind: NonNullable<PvpClientState['pendingLobby']>, payload: PvpClientWsMessage): boolean {
     if (this.state.pendingLobby || this.state.queuedMode || this.state.createdRoom ||
         this.state.recoverableRoomId || this.state.view !== 'lobby') return false;
+    this.pendingMirror = payload.type === 'pvp_mirror_spar'
+      ? { targetQuwanId: payload.targetQuwanId, rule: payload.rule }
+      : null;
     this.update({ pendingLobby: kind });
     if (this.send(payload)) return true;
+    this.pendingMirror = null;
     this.update({ pendingLobby: null });
     return false;
   }
@@ -549,6 +574,7 @@ export class PvpClientController {
   }
 
   leaveQueue(): boolean {
+    this.pendingMirror = null;
     const ok = this.send({ type: 'pvp_queue_leave' });
     this.update({ pendingLobby: null, queuedMode: null, queueSize: 0, activeMatchCount: 0, queuedAt: null, botOffer: null });
     return ok;
@@ -573,12 +599,17 @@ export class PvpClientController {
     fairBuilds?: PvpFairBuildEntry[];
     nickname?: string;
     slotIndex?: 0 | 1 | 2;
+    selectedVersion?: number;
   }): boolean {
     this.clearError();
+    const selected = currentSlotSelection();
+    if (selected && selected.slotIndex !== params.slotIndex) return false;
+    const selectedVersion = params.selectedVersion ?? selected?.version;
     const payload: Extract<PvpClientWsMessage, { type: 'pvp_mirror_spar' }> = {
       type: 'pvp_mirror_spar',
       targetQuwanId: params.targetQuwanId,
       rule: params.rule,
+      ...(selectedVersion !== undefined ? { selectedVersion } : {}),
       ...(params.party ? { party: params.party } : {}),
       ...(params.fairBuilds ? { fairBuilds: params.fairBuilds } : {}),
       ...(params.nickname ? { nickname: params.nickname } : {}),
@@ -662,10 +693,15 @@ export class PvpClientController {
   }
 
   requestReconnect(roomId?: string): boolean {
-    return this.send({
+    this.reconnectingRoom = roomId ?? null;
+    const role = currentSlotSelection();
+    const ok = this.send({
       type: 'pvp_reconnect',
+      ...(role ? { slotIndex: role.slotIndex, selectedVersion: role.version } : {}),
       ...(roomId ? { roomId } : {}),
     });
+    if (!ok) this.reconnectingRoom = undefined;
+    return ok;
   }
 
   /** Estimated server timestamp in ms based on last received snapshot clock offset. */
@@ -674,6 +710,14 @@ export class PvpClientController {
   }
 
   handleServerMessage(msg: PvpServerWsMessage): void {
+    const roomId = this.state.snapshot?.roomId;
+    if ('roomId' in msg && msg.roomId && this.finishedMirrors.has(msg.roomId)) return;
+    if ('snapshot' in msg && msg.snapshot?.isTownMirror) {
+      const user = getBoundPageAccount();
+      if (user !== null && msg.snapshot.p1?.userId !== user) return;
+      if ('roomId' in msg && msg.roomId !== msg.snapshot.roomId) return;
+      if (msg.type === 'pvp_snapshot' && this.finishedMirrors.has(msg.snapshot.roomId)) return;
+    }
     switch (msg.type) {
       case 'pvp_queued':
         this.update({
@@ -758,6 +802,11 @@ export class PvpClientController {
 
       case 'pvp_match_found': {
         const snap = msg.snapshot;
+        if (snap.isTownMirror && (!this.pendingMirror ||
+            this.pendingMirror.targetQuwanId !== snap.mirrorTargetQuwanId ||
+            this.pendingMirror.rule !== snap.mirrorRule)) return;
+        this.pendingMirror = null;
+        this.reconnectingRoom = undefined;
         const opp = snap.yourSide === 'p1' ? snap.p2 : snap.p1;
         const nowMs = Date.now();
         this.activeMatchTiming = { roomId: snap.roomId, startedAtMs: nowMs };
@@ -793,6 +842,10 @@ export class PvpClientController {
 
       case 'pvp_snapshot': {
         const snap = msg.snapshot;
+        if (snap.isTownMirror && roomId !== snap.roomId &&
+            this.reconnectingRoom !== null && this.reconnectingRoom !== snap.roomId) return;
+        this.reconnectingRoom = undefined;
+        this.pendingMirror = null;
         const selfPub = snap.yourSide === 'p1' ? snap.p1 : snap.p2;
         const nowMs = Date.now();
         if (snap.phase === 'active') {
@@ -815,6 +868,7 @@ export class PvpClientController {
           validationIssues: [],
           createdRoom: null,
           snapshot: snap,
+          lastMatchEnd: null,
           lastTurnResolution: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
           serverTimeOffsetMs: snap.serverTime - nowMs,
@@ -832,6 +886,7 @@ export class PvpClientController {
       }
 
       case 'pvp_action_ack':
+        if (roomId !== msg.roomId || this.state.snapshot?.turn !== msg.turn || this.state.lastMatchEnd) return;
         this.update({
           pendingAction: { turn: msg.turn, action: msg.action, index: msg.index },
         });
@@ -839,6 +894,7 @@ export class PvpClientController {
 
       case 'pvp_turn_resolved': {
         const snap = msg.snapshot;
+        if ((roomId || snap.isTownMirror) && (msg.roomId !== roomId || this.state.lastMatchEnd)) return;
         const nowMs = Date.now();
         if (snap.phase === 'active' && this.activeMatchTiming?.roomId !== snap.roomId) {
           this.activeMatchTiming = { roomId: snap.roomId, startedAtMs: nowMs };
@@ -892,6 +948,7 @@ export class PvpClientController {
       }
 
       case 'pvp_opponent_status':
+        if (msg.roomId !== roomId || this.state.lastMatchEnd) return;
         this.update({
           opponentDisconnectedUntil: msg.connected ? null : (msg.reconnectDeadlineAt ?? null),
           battleLog: this.appendLogs([
@@ -908,6 +965,21 @@ export class PvpClientController {
         return;
 
       case 'pvp_match_end': {
+        if (roomId && msg.roomId !== roomId) return;
+        if (msg.isTownMirror) {
+          this.finishedMirrors.add(msg.roomId);
+          if (this.finishedMirrors.size > 32) {
+            const oldest = this.finishedMirrors.values().next().value;
+            if (oldest !== undefined) this.finishedMirrors.delete(oldest);
+          }
+          const reward = msg.townMirrorReward;
+          const role = currentSlotSelection();
+          if (reward && reward.pearlsGranted > 0 && reward.updatedSlot &&
+              (!role || (role.slotIndex === reward.updatedSlot.slotIndex && role.version < reward.updatedSlot.version))) {
+            for (const listener of this.mirrorRewards) listener(msg.roomId, reward);
+          }
+          if (!roomId || this.state.snapshot?.roomId !== roomId) return;
+        }
         const nowMs = Date.now();
         const priorSameRoomSnap =
           this.state.snapshot?.roomId === msg.roomId ? this.state.snapshot : null;
@@ -971,6 +1043,17 @@ export class PvpClientController {
       }
 
       case 'pvp_error':
+        if (msg.roomId && roomId && msg.roomId !== roomId) return;
+        if (msg.code === 'MIRROR_ROLE_CHANGED') {
+          if (!this.pendingMirror) return;
+          if (this.onMirrorRoleChanged) {
+            this.returnToLobby();
+            this.onMirrorRoleChanged();
+            return;
+          }
+        }
+        this.pendingMirror = null;
+        this.reconnectingRoom = undefined;
         this.update({
           pendingLobby: null,
           recoverableRoomId: msg.code === 'ALREADY_IN_BATTLE' ? msg.roomId ?? null : null,
@@ -1023,6 +1106,9 @@ export function createStandalonePvpTransport(
   let retryTimer: number | null = null;
   let retryAttempt = 0;
   const backoff = [1000, 2000, 4000, 8000];
+  const accountEpoch = getPageAccountEpoch();
+  const role = currentSlotSelection();
+  const sameOwner = () => getPageAccountEpoch() === accountEpoch && currentSlotSelection() === role;
 
   const resolveUrl = (): string => {
     if (wsUrl) return wsUrl;
@@ -1039,7 +1125,7 @@ export function createStandalonePvpTransport(
   };
 
   const connect = () => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !sameOwner()) return;
     closedByUser = false;
     clearRetry();
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
@@ -1053,11 +1139,13 @@ export function createStandalonePvpTransport(
       return;
     }
 
+    const connectedSocket = socket;
+    const current = () => !closedByUser && socket === connectedSocket && sameOwner();
     controller.attachSender({
       send(msg) {
-        if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+        if (!current() || connectedSocket.readyState !== WebSocket.OPEN) return false;
         try {
-          socket.send(JSON.stringify(msg));
+          connectedSocket.send(JSON.stringify(msg));
           return true;
         } catch {
           return false;
@@ -1066,10 +1154,12 @@ export function createStandalonePvpTransport(
     });
 
     socket.onopen = () => {
+      if (!current()) return;
       retryAttempt = 0;
       controller.setConnectionStatus('connected');
     };
     socket.onmessage = (ev) => {
+      if (!current()) return;
       if (typeof ev.data !== 'string') return;
       try {
         const parsed: unknown = JSON.parse(ev.data);
@@ -1080,9 +1170,15 @@ export function createStandalonePvpTransport(
         // ignore non-JSON frames
       }
     };
-    socket.onclose = () => {
+    socket.onclose = (event) => {
+      if (!current()) return;
       socket = null;
       controller.setConnectionStatus('disconnected');
+      if (event?.code === 4001) {
+        // The account has moved to another page. Never compete with it.
+        controller.returnToLobby();
+        return;
+      }
       if (!closedByUser) {
         const delay = backoff[Math.min(retryAttempt, backoff.length - 1)] ?? 8000;
         retryAttempt += 1;

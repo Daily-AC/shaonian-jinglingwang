@@ -152,6 +152,10 @@ export class WorldPresenceHub {
     return byChannel;
   }
 
+  getClientSlotIndex(connId: string): 0 | 1 | 2 | undefined {
+    return this.clients.get(connId)?.slotIndex;
+  }
+
   getUserPresence(userId: number): {
     online: boolean;
     mapId: MapId | null;
