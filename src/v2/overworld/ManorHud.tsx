@@ -61,9 +61,11 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
           onTouchCancel={() => setHoldingHome(false)}
           onClick={onHome}>
           <Picture path="v2/overworld/dock_home.png" /><span>回家 <kbd>(H)</kbd></span>
-          <strong id={homeHintId} className="courtyard-sign">
-            <Picture path="v3-scenes/b2-manor-sign.webp" />返回我的小屋 (H)
-          </strong>
+          <span className="courtyard-home-space">
+            <strong id={homeHintId} className="courtyard-sign">
+              <Picture path="v3-scenes/b2-manor-sign.webp" />返回我的小屋 (H)
+            </strong>
+          </span>
         </button>
         <button type="button" aria-expanded={open} ref={toggle} onClick={() => setOpen(!open)}>
           <Picture path="v2/overworld/dock_shop.png" /><span>{open ? '收起' : '百宝箱'}</span>

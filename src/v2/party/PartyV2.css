@@ -1317,7 +1317,7 @@
     top: calc(100% + var(--charm-page-gap, 32px));
     translate: -50%;
     width: max-content;
-    max-width: 100%;
+    max-width: calc(100% + 1.25em);
     font-size: clamp(20px, 72px - 6vw, 52px);
     min-height: 3.4em;
     padding: 0 1.35em;

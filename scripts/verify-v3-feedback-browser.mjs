@@ -229,6 +229,56 @@ async function portraitRooms(page) {
   assert.ok((await back.boundingBox()).x >= 8);
   await back.tap();
   await page.locator('.dragon-altar').waitFor({ state: 'detached' });
+  await checkManorHomeHint(page);
+}
+
+// A focused hint can sit over a facility even when the five dock buttons
+// themselves do not overlap. Check both the labels and the real hit targets.
+async function checkManorHomeHint(page) {
+  await demo(page);
+  await page.evaluate(() => window.__SNJLW__.gotoMap('home'));
+  const enter = page.getByRole('button', { name: '前往精灵庄园（每日召唤）' });
+  const home = page.getByRole('button', { name: '返回我的小屋', exact: true });
+  const cook = page.locator('[data-manor="manor_cook"]');
+  const kitchen = page.getByRole('button', { name: '关闭庄园厨房' });
+  const views = [[320, 321], [320, 480], [390, 391], [320, 568, true], [390, 844, true]];
+  for (const [width, height, fullText] of views) {
+    await page.setViewportSize({ width, height });
+    await enter.tap();
+    await home.waitFor();
+    assert.equal(await home.getAttribute('aria-keyshortcuts'), 'H');
+    for (let i = 0; i < 32 && !(await home.evaluate(el => el.matches(':focus-visible'))); i++) {
+      await page.keyboard.press('Tab');
+    }
+    const result = await home.evaluate(el => {
+      const sign = el.querySelector('.courtyard-sign');
+      const label = sign.offsetWidth ? sign : el.querySelector('span');
+      const r = label.getBoundingClientRect();
+      const stove = document.querySelector('[data-manor="manor_cook"]').getBoundingClientRect();
+      const fractions = [0.05, 0.5, 0.95];
+      const hits = fractions.every(x => fractions.every(y =>
+        el.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))));
+      return {
+        focused: el.matches(':focus-visible'), text: label.innerText, hits,
+        center: [r.left + r.width / 2, r.top + r.height / 2],
+        clear: r.top >= stove.bottom || r.right <= stove.left || r.left >= stove.right || r.bottom <= stove.top,
+      };
+    });
+    assert.ok(result.focused);
+    assert.match(result.text, fullText ? /返回我的小屋/ : /回家|返回我的小屋/);
+    assert.match(result.text, /H/);
+    await page.touchscreen.tap(...result.center);
+    await enter.or(kitchen).waitFor();
+    const wrongRoom = await kitchen.isVisible();
+    assert.ok(result.clear && result.hits && !wrongRoom, JSON.stringify({ width, height, result, wrongRoom }));
+    await enter.tap();
+    await cook.waitFor();
+    if (width === 320 && height === 321) await page.touchscreen.tap(78, 248);
+    else await cook.tap();
+    await kitchen.click();
+    await home.tap();
+    await enter.waitFor();
+  }
 }
 
 async function springTravel(page, cancel) {
