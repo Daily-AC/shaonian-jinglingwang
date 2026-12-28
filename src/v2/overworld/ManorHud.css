@@ -143,7 +143,7 @@
   scale: none;
   pointer-events: none;
 }
-.courtyard-dock button:is(:hover,:focus-visible,:active):enabled .courtyard-sign { display: grid; }
+.courtyard-dock button:is(:hover,:focus-visible,:active,[data-held]):enabled .courtyard-sign { display: grid; }
 [class~="v2-ow-live-manor"] [class~="flash-icon-label"] { margin: 0; font-size: 22px; line-height: 1; }
 [class~="v2-ow-live-manor"] {
   z-index: var(--z-hud);
@@ -435,6 +435,15 @@
 [class~="game-stage"]:has([data-scene="manor"]) {
   --dock-gap: max(24px, calc(16px + env(safe-area-inset-bottom)));
   --dock-height: min(18vw, 8.6dvh);
+}
+/* The full-height clearing has room above the garden signs for the reward,
+   leaving the bottom dock and its home hint together even on two lines. */
+[class~="game-stage"]:has([data-scene="manor"]) > [class~="sn-loot-toast"] {
+  bottom: 30% !important;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
 }
 [data-scene="manor"] .courtyard-dock {
   top: auto;

@@ -1293,6 +1293,9 @@
   border-radius: 999px;
 }
 
+.v2-pt-charm-owner { display: none; }
+[class~="game-stage"]:has([role="alertdialog"]) .v2-pt-charm-link { display: none; }
+
 @media (orientation: landscape) and (pointer: coarse) {
   .v2-pt-charm-link::after {
     content: "";
@@ -1307,20 +1310,48 @@
   [class~="game-stage"]:has(.v2-pt-charm-link:not([hidden])):not(:has([role="alertdialog"])) {
     overflow: visible;
   }
-  /* A blocking dialog covers only the stage, not the margin below it. */
-  [class~="game-stage"]:has([role="alertdialog"]) .v2-pt-charm-link { display: none; }
   .v2-pt-detail-body:has(.v2-pt-charm-link:not([hidden])) { position: static; }
   .v2-pt-bio-meta .v2-pt-charm-link[data-tone] {
     position: absolute;
     left: 50%;
-    top: calc(100% + 86px);
+    top: calc(100% + var(--charm-page-gap, 32px));
     translate: -50%;
     width: max-content;
+    max-width: 100%;
     font-size: clamp(20px, 72px - 6vw, 52px);
     min-height: 3.4em;
-    padding: 0 1.8em;
+    padding: 0 1.35em;
   }
+  .v2-pt-charm-link > span:last-child,
+  .v2-pt-charm-label, .v2-pt-charm-owner {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    gap: .3em;
+  }
+  .v2-pt-charm-owner {
+    color: #963908;
+    margin-right: .3em;
+    padding-right: .6em;
+    border-right: .08em solid #d3a15e;
+  }
+  .v2-pt-charm-owner img { width: 2.1em; height: 2.1em; object-fit: contain; flex: none; }
+  .v2-pt-charm-owner span { overflow: hidden; text-overflow: ellipsis; }
   .v2-pt-charm-link:focus-visible { outline-width: .17em; outline-offset: .1em; }
+}
+
+/* Reserve the actual rotate bar height. Keep the book still across tabs
+   and popovers, even while the charm action itself is not visible. */
+@media (orientation: portrait) and (max-height: 540px) {
+  [class~="viewport-shell"]:has(.v2-pt-shell--party):has([class~="mob-gh-portrait-wrap"]) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 14px;
+  }
+  [class~="viewport-shell"]:has(.v2-pt-shell--party):has([class~="mob-gh-portrait-bar--dual"]) {
+    row-gap: 40px;
+    --charm-page-gap: 16px;
+  }
 }
 
 .v2-pt-bio-text {

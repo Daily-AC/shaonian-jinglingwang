@@ -18,6 +18,7 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
   onHome: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [holdingHome, setHoldingHome] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const homeHintId = useId();
   function close() {
@@ -54,7 +55,11 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
       <div className="courtyard-dock">
         <Picture path="v3-scenes/b2-manor-dock.webp" />
         <button type="button" disabled={open} aria-label="返回我的小屋" aria-keyshortcuts="H"
-          aria-describedby={homeHintId} onClick={onHome}>
+          aria-describedby={homeHintId} data-held={holdingHome || undefined}
+          onTouchStart={() => setHoldingHome(true)}
+          onTouchEnd={() => setHoldingHome(false)}
+          onTouchCancel={() => setHoldingHome(false)}
+          onClick={onHome}>
           <Picture path="v2/overworld/dock_home.png" /><span>回家 <kbd>(H)</kbd></span>
           <strong id={homeHintId} className="courtyard-sign">
             <Picture path="v3-scenes/b2-manor-sign.webp" />返回我的小屋 (H)

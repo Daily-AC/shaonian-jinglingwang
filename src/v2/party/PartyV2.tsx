@@ -444,6 +444,40 @@ const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats; evs: Stats }>
   );
 };
 
+// Touch browsers can retarget a compatibility click after a popover closes on
+// pointerdown. Only accept a pointer that started and finished on this button.
+function useCharmPress() {
+  const press = useRef<{ id: number; button: HTMLButtonElement; released: boolean } | null>(null);
+  const inside = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    return button.contains(button.ownerDocument.elementFromPoint(event.clientX, event.clientY));
+  };
+  const track = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (press.current?.id !== event.pointerId) return;
+    if (press.current.button !== event.currentTarget || !inside(event)) press.current = null;
+    else if (event.type === 'pointerup') press.current.released = true;
+  };
+  return {
+    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      press.current = event.isPrimary && event.button === 0 && inside(event)
+        ? { id: event.pointerId, button: event.currentTarget, released: false }
+        : null;
+    },
+    onPointerMove: track,
+    onPointerUp: track,
+    onPointerCancel() { press.current = null; },
+    accept(event: React.MouseEvent<HTMLButtonElement>) {
+      const start = press.current;
+      press.current = null;
+      const native = event.nativeEvent;
+      // Keyboard and assistive activation have no preceding pointer sequence.
+      if (event.detail === 0 && !('pointerType' in native && native.pointerType)) return true;
+      if (!start?.released || start.button !== event.currentTarget) return false;
+      return !('pointerId' in native) || start.id === native.pointerId;
+    },
+  };
+}
+
 export const PartyV2: React.FC<PartyV2Props> = ({
   save,
   initialTab = 'info',
@@ -458,6 +492,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const charmHintId = React.useId();
+  const { accept: acceptCharmClick, ...charmHandlers } = useCharmPress();
   const [selectedUid, setSelectedUid] = useState<string>(() => {
     if (initialSelectedUid && save.party.some((p) => p.uid === initialSelectedUid)) {
       return initialSelectedUid;
@@ -1702,17 +1737,27 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                             <span>相遇日期：{formatV2CaughtDate(selected.caughtDate)}</span>
                             {onOpenCharmBoard ? (
                               <V2GameButton
+                                key={selected.uid}
                                 tone="wood"
                                 className="v2-pt-charm-link"
                                 hidden={cpInfoOpen || sixStarOpen}
                                 aria-label="打开护符盘"
                                 aria-describedby={charmHintId}
-                                onClick={() => {
+                                {...charmHandlers}
+                                onClick={(event) => {
+                                  if (!acceptCharmClick(event)) return;
                                   audio.playSfx('click');
                                   onOpenCharmBoard(selected.uid);
                                 }}
                               >
-                                <span id={charmHintId}>打开六芒星护符盘 {equippedCharms}/6</span>
+                                <span id={charmHintId} className="v2-pt-charm-label">
+                                  <span className="v2-pt-charm-owner">
+                                    <img src={assetUrl(getSpriteAssetPath(dispId, shiny))} alt="" draggable={false}
+                                      style={{ filter: getSpriteShinyFilter(dispId, shiny) }} />
+                                    <span>{petName}</span>
+                                  </span>
+                                  打开六芒星护符盘 {equippedCharms}/6
+                                </span>
                                 <span aria-hidden="true"> ›</span>
                               </V2GameButton>
                             ) : (
