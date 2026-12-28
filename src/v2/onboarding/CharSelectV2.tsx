@@ -63,14 +63,14 @@ function TrainerRibbonInfo({ slot, buttonRef, returnToRole }: {
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   returnToRole: () => void;
 }) {
-  const [stage, setStage] = useState<HTMLElement | null>(null);
+  const [viewport, setViewport] = useState<HTMLElement | null>(null);
   const [readingHost, setReadingHost] = useState<HTMLElement | null>(null);
   const [artRevision, setArtRevision] = useState(0);
   const { playerName, serverName, badgeCount } = slot;
   const pearls = formatHudPearls(slot.pearls);
 
   useLayoutEffect(() => {
-    setStage(buttonRef.current?.closest<HTMLElement>('.stage-scaler') ?? null);
+    setViewport(buttonRef.current?.closest<HTMLElement>('.viewport-shell') ?? null);
   }, [buttonRef]);
 
   useEffect(() => {
@@ -83,7 +83,7 @@ function TrainerRibbonInfo({ slot, buttonRef, returnToRole }: {
   const openDetails = () => {
     // The phone shortcut shares the ribbon's keyboard stop and focus return.
     buttonRef.current?.focus({ preventScroll: true });
-    setReadingHost(buttonRef.current?.closest<HTMLElement>('.viewport-shell') ?? document.body);
+    setReadingHost(viewport ?? document.body);
   };
 
   return (
@@ -112,7 +112,7 @@ function TrainerRibbonInfo({ slot, buttonRef, returnToRole }: {
           <Search size={15} strokeWidth={2.6} aria-hidden="true" />
         </span>
       </button>
-      {stage && createPortal(
+      {viewport && createPortal(
         <button
           className="v2-ob-phone-server"
           type="button"
@@ -122,7 +122,7 @@ function TrainerRibbonInfo({ slot, buttonRef, returnToRole }: {
         >
           <SunnyPillBadge><Search size={20} aria-hidden="true" />查看区服</SunnyPillBadge>
         </button>,
-        stage,
+        viewport,
       )}
       {readingHost && createPortal(
         <div

@@ -314,7 +314,8 @@ test('the unscaled server shortcut uses the same detail reader and retries the a
   one('main').className = 'viewport-shell';
   one('#root').className = 'stage-scaler';
   const q = await characters(t);
-  const shortcut = one('.stage-scaler > .v2-ob-phone-server');
+  const shortcut = one('.viewport-shell > .v2-ob-phone-server');
+  assert.equal(shortcut.closest('.stage-scaler'), null);
   assert.equal(shortcut.textContent, '查看区服');
   assert.equal(shortcut.tabIndex, -1);
   click(shortcut);

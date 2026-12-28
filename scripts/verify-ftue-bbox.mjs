@@ -592,6 +592,47 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
   };
 }
 
+// The role shortcut and rotation controls must both fit between the safe insets.
+async function checkPortraitRoster(cdp, evalJs, assertCheck) {
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  try {
+    for (const [width, height, top, bottom] of [[390, 488, 47, 34], [320, 401, 0, 34], [320, 401, 47, 34]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, mobile: true, deviceScaleFactor: 1 });
+      await cdp('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom } });
+      await waitFor(evalJs, `document.querySelector('.mob-gh-portrait-bar') && innerWidth === ${width}`);
+      const fit = await evalJs(`(async () => {
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const shortcut = document.querySelector('.v2-ob-phone-server');
+        const hint = document.querySelector('.mob-gh-portrait-bar');
+        if (!shortcut || !hint) return null;
+        const stage = document.querySelector('.game-stage').getBoundingClientRect();
+        const b = shortcut.getBoundingClientRect();
+        const corners = [0.12, 0.5, 0.88];
+        const clear = corners.every(x => corners.every(y =>
+          shortcut.contains(document.elementFromPoint(b.left + b.width * x, b.top + b.height * y))));
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, clear,
+          above: b.top - stage.bottom, below: hint.getBoundingClientRect().top - b.bottom,
+          available: b.top >= ${top} && b.bottom <= innerHeight - ${bottom} && b.height >= 44 };
+      })()`);
+      let opened = false;
+      if (fit) {
+        await cdp('Input.dispatchTouchEvent', {
+          type: 'touchStart', touchPoints: [{ x: fit.x, y: fit.y, radiusX: 5, radiusY: 5 }],
+        });
+        await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        opened = await waitFor(evalJs, `document.querySelector('[data-modal="char_server"]')`, 2000);
+        if (opened) await evalJs(`document.querySelector('[data-modal="char_server"] button').click()`);
+      }
+      assertCheck(`roster_portrait_${width}_${height}_${top}_${bottom}`,
+        fit?.clear && fit.available && fit.above > 0 && fit.below > 0 && opened, { fit, opened });
+    }
+  } finally {
+    await cdp('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, mobile: false, deviceScaleFactor: 1 });
+  }
+}
+
 async function main() {
   const report = {
     startedAt: new Date().toISOString(),
@@ -1069,6 +1110,7 @@ async function main() {
   await sleep(800);
   await evalJs(`document.querySelector('button[aria-label="开始游戏"]').click()`);
   await requireScreen(`document.querySelector('button[aria-label="进入冒险"]')`, 'reload_roster');
+  await checkPortraitRoster(cdp, evalJs, assertCheck);
   await evalJs(`document.querySelector('button[aria-label="进入冒险"]').click()`);
   await requireScreen(`document.body.innerText.includes('快速进入')`, 'reload_server');
   await clickByText(evalJs, '快速进入');
