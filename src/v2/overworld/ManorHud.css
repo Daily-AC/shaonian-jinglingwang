@@ -132,7 +132,9 @@
   background: radial-gradient(closest-side, #ffda7490, transparent);
 }
 .courtyard-dock button:hover { scale: 1.05; filter: brightness(1.08); }
-.courtyard-dock button[aria-keyshortcuts] { transform-origin: top; }
+/* Hover can start between touchend and click. Keep the home hit targets still. */
+.courtyard-dock button[aria-keyshortcuts] { scale: none; }
+.courtyard-dock button[aria-keyshortcuts]:hover > img { scale: 1.05; }
 .courtyard-dock kbd { font: inherit; color: #ffdf75; }
 .courtyard-home-space { display: contents; }
 .courtyard-dock .courtyard-sign {
@@ -348,8 +350,13 @@
   .courtyard [data-manor]:is(:hover,:focus-visible) .courtyard-sign { scale: 1.4; }
   .courtyard-door .courtyard-sign { top: 16%; }
   .courtyard-dock .courtyard-sign { left: 78%; }
-  /* Keep the sign connected to the button except above a story reward. */
-  :where([class~="game-stage"]:has(> [class~="sn-loot-toast"])) .courtyard-dock .courtyard-sign { top: -54px; }
+  /* In the scaled clearing the reward fits above the middle of the dock.
+     The clickable sign stays attached to the home button as rewards come and go. */
+  [class~="game-stage"]:has(.courtyard):not(:has([data-scene="manor"])) > [class~="sn-loot-toast"] {
+    left: 50%;
+    translate: -50% -50%;
+    max-width: 28%;
+  }
   .courtyard-dock { scale: 1.6; top: 668px; }
   [class~="v2-ow-live-manor"] button[aria-label="游戏设置"] { scale: 1.8; top: 26px; right: 35px; }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child,:last-child) { scale: 1.6; top: 649px; }
