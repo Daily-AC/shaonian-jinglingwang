@@ -11,6 +11,7 @@ declare global {
   }
 }
 import { HandPaintedIcon } from './components/Icons.tsx';
+import { SessionLockNotice, type SessionLockState } from './components/SessionLockNotice.tsx';
 import { HomeHud, type ActiveModal, type ActivityPage } from './components/HomeHud.tsx';
 import type { Invitation } from './features/lantern/trail.ts';
 import type { FeedbackDraftSnapshot } from './components/FeedbackModal.tsx';
@@ -635,10 +636,7 @@ function getTodayEventText(serverDate?: string): string {
   return '趣味答题开放中';
 }
 
-interface SessionLockState {
-  kind: 'account_replaced' | 'tab_superseded' | 'slot_retired' | 'unconfirmed';
-  message: string;
-}
+const MIRROR_ROLE_CHANGED_MESSAGE = '出战角色已变更，请重新选择训练师。';
 
 const QUICK_CHAT_PHRASES: ReadonlyArray<string> = [
   '你好呀！',
@@ -1336,8 +1334,13 @@ export default function App() {
   }, [mpClient, saveSync]);
 
   const reselectFromServer = useCallback(async () => {
+    const retired = sessionLockRef.current?.kind === 'slot_retired';
     const epoch = bumpSlotEntryEpoch();
-    const me = await fetchMe().catch(() => null);
+    const me = await fetchMe().catch((err) => {
+      // A transport failure tells us nothing about who is signed in.
+      if (retired && isApiError(err) && (err.status === 0 || err.status >= 500)) throw err;
+      return null;
+    });
     if (epoch !== slotEntryEpochRef.current || !sessionLockRef.current) return;
     handleReloginFromLock();
     setStore(createEmptyMemoryStore());
@@ -2387,7 +2390,7 @@ export default function App() {
   const handleMirrorRoleChanged = useCallback(() => {
     if (sessionLockRef.current || screenRef.current !== 'world' || !saveRef.current) return;
     saveSync.freeze('SLOT_RETIRED');
-    triggerSessionLock('slot_retired', '出战角色已变更，请重新选择训练师。');
+    triggerSessionLock('slot_retired', MIRROR_ROLE_CHANGED_MESSAGE);
   }, [saveSync, triggerSessionLock]);
 
   if (!pvpControllerRef.current) {
@@ -6266,6 +6269,10 @@ export default function App() {
         }
 
         // Wave 2 — World HUD & Core Exploration
+        case 'slot_retired':
+          ensureWorldDemo('shanbei');
+          setSessionLock({ kind: 'slot_retired', message: MIRROR_ROLE_CHANGED_MESSAGE });
+          break;
         case 'world_hud':
           ensureWorldDemo('shanbei');
           break;
@@ -6794,6 +6801,19 @@ export default function App() {
   const bulletinHost = activeModal?.kind === 'updates' && !syncSnap.conflict ? readingHost : null;
   const antiScalpHost = antiScalpNoticeOpen && screen === 'login' && Boolean(authUser) ? readingHost : null;
   const recoveryPanel = (panel: React.ReactElement) => readingHost ? createPortal(panel, readingHost) : panel;
+  const roleChanged = sessionLock?.kind === 'slot_retired';
+  const lockNotice = sessionLock && (
+    <SessionLockNotice
+      lock={sessionLock}
+      online={browserOnline}
+      onReselect={reselectFromServer}
+      onRelogin={handleReloginFromLock}
+      onReload={() => {
+        audio.playSfx('click');
+        window.location.reload();
+      }}
+    />
+  );
   const onlineHereCount = save
     ? 1 + mpSnap.remotePlayers.filter((rp) => rp.playerId !== mpSnap.selfPlayerId && rp.mapId === save.mapId).length
     : 1;
@@ -6804,7 +6824,7 @@ export default function App() {
       className={`viewport-shell${theaterMode ? ' is-theater' : ''}`}
     >
       {/* Only show 2 tiny outer corner buttons when genuine empty sky margin exists (zero stage overlap!) */}
-      {!isFullscreen && hasOuterRightMargin && !battle && (
+      {!roleChanged && !isFullscreen && hasOuterRightMargin && !battle && (
         <div className="viewport-corner-tools" aria-label="画面与声音按钮">
           <button
             type="button"
@@ -6830,6 +6850,7 @@ export default function App() {
 
       <div
         className="stage-scaler"
+        inert={roleChanged}
         data-screen={screen}
         style={{ width: HD_WIDTH * stageScale, height: HD_HEIGHT * stageScale }}
       >
@@ -9300,74 +9321,7 @@ export default function App() {
             </div>
           )}
 
-          {/* Single-Active Eviction & Multi-Tab Superseded Full-Stage Blocking Modal (NO dismiss / NO re-kick) */}
-          {sessionLock && (
-            <div
-              className="sguard-gh-scrim sguard-gh-scrim--lock"
-              role="alertdialog"
-              aria-modal="true"
-              aria-labelledby="sguard-lock-title"
-              aria-describedby="sguard-lock-desc"
-            >
-              <div className="sguard-gh-frame">
-                <span className="sguard-gh-rivet sguard-gh-rivet--tl" aria-hidden="true" />
-                <span className="sguard-gh-rivet sguard-gh-rivet--tr" aria-hidden="true" />
-                <span className="sguard-gh-rivet sguard-gh-rivet--bl" aria-hidden="true" />
-                <span className="sguard-gh-rivet sguard-gh-rivet--br" aria-hidden="true" />
-
-                <div
-                  className={`sguard-gh-header ${
-                    sessionLock.kind === 'account_replaced'
-                      ? 'sguard-gh-header--replaced'
-                      : 'sguard-gh-header--tab'
-                  }`}
-                >
-                  <span className="sguard-gh-emblem" aria-hidden="true">
-                    <HandPaintedIcon name="warningSign" size={19} color="#2B1002" />
-                  </span>
-                  <h2 id="sguard-lock-title" className="sguard-gh-title">
-                    {sessionLock.kind === 'unconfirmed' ? '请核对冒险进度' : sessionLock.kind === 'slot_retired'
-                      ? '角色已变更'
-                      : sessionLock.kind === 'account_replaced' ? '账号已在别处登录' : '已在其他页面打开'}
-                  </h2>
-                </div>
-
-                <div className="sguard-gh-parchment">
-                  <p id="sguard-lock-desc" className="sguard-gh-body">
-                    {sessionLock.kind === 'slot_retired' || sessionLock.kind === 'unconfirmed'
-                      ? sessionLock.message
-                      : sessionLock.kind === 'account_replaced'
-                        ? '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。'
-                        : '你已在另一个页面打开了《少年精灵王》。为了防止进度冲突，当前页面已暂停保存。'}
-                  </p>
-                  <div className="sguard-gh-actions">
-                    {sessionLock.kind !== 'tab_superseded' ? (
-                      <button
-                        type="button"
-                        className="sguard-gh-cta sguard-gh-cta--gold"
-                        onClick={sessionLock.kind === 'account_replaced' ? handleReloginFromLock : reselectFromServer}
-                      >
-                        <HandPaintedIcon name="exitDoor" size={18} color="#2B1002" />
-                        <span>{sessionLock.kind === 'account_replaced' ? '重新登录' : '重新选择训练师'}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="sguard-gh-cta sguard-gh-cta--gold"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          window.location.reload();
-                        }}
-                      >
-                        <HandPaintedIcon name="refresh" size={18} color="#2B1002" />
-                        <span>切回此页并重新加载</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          {!roleChanged && lockNotice}
 
           {/* GLOBAL FEEDBACK ACCESS ON NON-WORLD SCREENS (FB-9: Login / Server / Starter; hidden in live battle so corners stay 100% clear) */}
           {(screen === 'login' || screen === 'server' || screen === 'starter') &&
@@ -9534,8 +9488,11 @@ export default function App() {
         </div>
       </div>
 
+      {/* The role recovery control must not inherit the game canvas scale. */}
+      {roleChanged && lockNotice}
+
       {/* Mobile landscape quick fullscreen corner pill (safe-area aware, desktop hidden) */}
-      {isMobileDevice && !isPortrait && !isFullscreen && !battle && !activeModal && !assetLoading &&
+      {!roleChanged && isMobileDevice && !isPortrait && !isFullscreen && !battle && !activeModal && !assetLoading &&
         screen !== 'login' && screen !== 'server' && screen !== 'world' && (
         <div className="mob-gh-corner-tools" aria-label="手机全屏快捷栏">
           <button
@@ -9551,7 +9508,7 @@ export default function App() {
       )}
 
       {/* Non-blocking Ghibli portrait hint banner on vertical phones */}
-      {isMobileDevice && isPortrait && !portraitBarDismissed && (
+      {!roleChanged && isMobileDevice && isPortrait && !portraitBarDismissed && (
         <MobilePortraitBar
           onEnterLandscapeFullscreen={() => {
             void (async () => {
