@@ -34,7 +34,7 @@
 .gate-pet:nth-child(6) { left: 47%; bottom: 40%; }
 [data-scene="pvp"] .gate-mode {
   position: absolute;
-  top: 69.6%;
+  top: 66.2%;
   left: 42.4%;
   width: 292px;
   height: 52px;
@@ -45,6 +45,37 @@
   font-size: 21px;
   filter: var(--sc-shadow);
   isolation: isolate;
+}
+[data-scene="pvp"] .gate-mode-rule {
+  position: absolute;
+  top: 74.8%;
+  left: 42.4%;
+  width: max-content;
+  max-width: 54%;
+  margin: 0;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(88, 22, 16, 0.84);
+  border: 1.5px solid rgba(255, 224, 130, 0.82);
+  box-shadow: 0 3px 8px rgba(42, 18, 8, 0.34);
+  color: #fffbe6;
+  text-shadow: 0 1px 1px rgba(45, 16, 4, 0.85);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-scene="pvp"] .gate-mode-rule[data-fair="false"] {
+  background: rgba(14, 46, 92, 0.86);
+}
+.gate-drawer-rule {
+  margin-top: -10px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #7c4819;
 }
 .gate-mode::before, .gate-mode::after {
   content: "";
@@ -184,7 +215,17 @@
   .gate-pet:nth-child(n+4) { left: 14%; bottom: 40%; width: 22%; }
   .gate-pet:nth-child(5) { left: 65%; }
   .gate-pet:nth-child(6) { left: 87%; }
-  [data-scene="pvp"] .gate-mode { left: 50%; translate: -50%; top: 74%; width: 65%; font-size: 4.3vw; height: 6%; }
+  [data-scene="pvp"] .gate-mode { left: 50%; translate: -50%; top: 71.5%; width: 68%; font-size: 4.1vw; height: 5.8%; }
+  [data-scene="pvp"] .gate-mode-rule {
+    top: 78.6%;
+    left: 50%;
+    translate: -50%;
+    width: max-content;
+    max-width: 92vw;
+    padding: 4px 12px;
+    font-size: 12px;
+    white-space: normal;
+  }
   [data-modal="pvp"] [data-plate="match"] { width: min(75vw,43dvh); height: auto; aspect-ratio: 3.6; font-size: min(7.5vw,4.4dvh); }
   .gate-news[data-by-team="true"] { bottom: 66%; left: 50%; }
   .gate-news { top: 14%; right: 5%; max-width: 90%; width: 90%; font-size: 14px; }

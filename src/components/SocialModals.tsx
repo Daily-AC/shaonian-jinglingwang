@@ -16,7 +16,7 @@ import type {
   VisitFarmPlotPreview,
 } from '../../shared/protocol.ts';
 import { POKEDEX_LEADERBOARD_TIEBREAK_COPY, validateQuwanId } from '../../shared/protocol.ts';
-import { formatLastActiveAgoZh } from '../features/pvp/pvpCopy.ts';
+import { TOWN_MIRROR_SPAR_RULE_COPY, formatLastActiveAgoZh } from '../features/pvp/pvpCopy.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
 import type { MapId, SaveSlot } from '../data/types.ts';
 import { MAPS } from '../data/world.ts';
@@ -423,6 +423,10 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   }, [isAuthenticated, targetQuwanId]);
 
   useEffect(() => {
+    setSparPickerOpen(false);
+  }, [targetQuwanId]);
+
+  useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
@@ -550,6 +554,52 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
                   </V2GameButton>
                 )}
               </>
+            ) : !card.online && card.allowTownMirror !== false && onSparOfflineMirror && sparPickerOpen ? (
+              <div className="isle-spar-picker" role="group" aria-label="选择留影切磋规则">
+                <div className="isle-spar-btns">
+                  <V2GameButton
+                    tone="gold"
+                    onClick={() => {
+                      audio.playSfx('turnBanner');
+                      setSparPickerOpen(false);
+                      onSparOfflineMirror({
+                        quwanId: card.quwanId,
+                        nickname: card.nickname,
+                        rule: 'fair_100',
+                      });
+                    }}
+                  >
+                    公平 100 级同步（推荐）
+                  </V2GameButton>
+                  <V2GameButton
+                    tone="wood"
+                    onClick={() => {
+                      audio.playSfx('turnBanner');
+                      setSparPickerOpen(false);
+                      onSparOfflineMirror({
+                        quwanId: card.quwanId,
+                        nickname: card.nickname,
+                        rule: 'original',
+                      });
+                    }}
+                  >
+                    原等级切磋
+                  </V2GameButton>
+                  <V2GameButton
+                    tone="wood"
+                    className="isle-compact"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setSparPickerOpen(false);
+                    }}
+                  >
+                    取消
+                  </V2GameButton>
+                </div>
+                <p className="isle-spar-note" data-mirror-spar-rule="true">
+                  {TOWN_MIRROR_SPAR_RULE_COPY}
+                </p>
+              </div>
             ) : (
               <>
                 {card.friendshipStatus === 'none' && (
@@ -579,62 +629,15 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
                     未开放留影切磋
                   </V2GameButton>
                 ) : onSparOfflineMirror ? (
-                  sparPickerOpen ? (
-                    <div
-                      role="group"
-                      aria-label="选择留影切磋规则"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
-                    >
-                      <V2GameButton
-                        tone="gold"
-                        onClick={() => {
-                          audio.playSfx('turnBanner');
-                          setSparPickerOpen(false);
-                          onSparOfflineMirror({
-                            quwanId: card.quwanId,
-                            nickname: card.nickname,
-                            rule: 'fair_100',
-                          });
-                        }}
-                      >
-                        公平 100 级同步（推荐）
-                      </V2GameButton>
-                      <V2GameButton
-                        tone="wood"
-                        onClick={() => {
-                          audio.playSfx('turnBanner');
-                          setSparPickerOpen(false);
-                          onSparOfflineMirror({
-                            quwanId: card.quwanId,
-                            nickname: card.nickname,
-                            rule: 'original',
-                          });
-                        }}
-                      >
-                        原等级切磋
-                      </V2GameButton>
-                      <V2GameButton
-                        tone="wood"
-                        className="isle-compact"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setSparPickerOpen(false);
-                        }}
-                      >
-                        取消
-                      </V2GameButton>
-                    </div>
-                  ) : (
-                    <V2GameButton
-                      tone="gold"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setSparPickerOpen(true);
-                      }}
-                    >
-                      与留影切磋
-                    </V2GameButton>
-                  )
+                  <V2GameButton
+                    tone="gold"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setSparPickerOpen(true);
+                    }}
+                  >
+                    与留影切磋
+                  </V2GameButton>
                 ) : (
                   <V2GameButton tone="wood" disabled>
                     发起约战

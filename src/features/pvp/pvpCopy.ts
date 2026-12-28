@@ -46,16 +46,19 @@ export const PVP_MODE_COPY: Record<
   ranked_fair: {
     title: '公平天梯',
     badge: '赛季积分',
-    summary: '全员统一 100 级、满个体 31，自由搭配精灵、性格、招式与努力值，不消耗背包珍珠。',
-    ruleLine: '统一 100 级 · 全个体 31 · 努力值单项上限 255 / 总计上限 510',
+    summary: '全员统一 100 级、满个体 31，自由搭配精灵、性格、招式与努力值，不计护符与时装加成，不消耗背包珍珠。',
+    ruleLine: '统一 100 级 · 满个体 31 · 不计护符与时装加成',
   },
   casual_free: {
     title: '自由切磋',
     badge: '真实背包',
-    summary: '派出你亲自培养的随身精灵切磋较量，完整保留异色光彩、五皇冠品阶与护符加成。',
-    ruleLine: '使用随身背包 · 不扣天梯积分 · 努力值单项不超过 255',
+    summary: '派出你亲自培养的随身精灵切磋较量，完整保留原等级、异色光彩、五皇冠品阶与护符加成，不计时装加成。',
+    ruleLine: '随身精灵原等级切磋 · 保留护符 · 不计时装加成',
   },
 };
+
+export const TOWN_MIRROR_SPAR_RULE_COPY =
+  '原等级切磋按原等级与养成面板对战，不计时装加成；公平 100 级统一百级满个体，不计护符与时装。';
 
 export function formatNatureOption(n: NatureDef): string {
   if (!n.plus || !n.minus) return `${n.name}（均衡）`;

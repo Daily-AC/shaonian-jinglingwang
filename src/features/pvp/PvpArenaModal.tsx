@@ -32,7 +32,7 @@ import {
   saveCloudFairTeam,
   saveFairTeam,
 } from './pvpClient.ts';
-import { formatDurationZh, formatShortTime } from './pvpCopy.ts';
+import { PVP_MODE_COPY, formatDurationZh, formatShortTime } from './pvpCopy.ts';
 import '../../styles/pvp-ghibli.css';
 import { V2EmptyState, V2GameButton, V2ModalFrame, V2TabsBar } from '../../v2/kit/V2SurfaceKit.tsx';
 import '../../styles/adventure-panels.css';
@@ -739,6 +739,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       {!isConnected && <p>正在等待联网，连接后即可约战。</p>}
       {room ? <>
         <p>{MODE_DISPLAY[room.mode].title} · 等待{invitedFriend?.nickname ?? '好友'}加入</p>
+        <small className="gate-drawer-rule" data-pvp-drawer-rule={room.mode}>
+          {PVP_MODE_COPY[room.mode].ruleLine}
+        </small>
         <strong className="gate-code" aria-label="好友房间号">{room.roomCode}</strong>
         <button type="button" className="sc-confirm" onClick={() => void handleCopyCode(room.roomCode)}>
           {copiedCode ? '已复制' : '复制房号'}
@@ -752,6 +755,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         <button type="button" className="sc-secondary" onClick={leaveRoom}>{invitedFriend ? '取消约战' : '离开房间'}</button>
       </> : <>
         <p>按当前的{MODE_DISPLAY[mode].title}规则约战</p>
+        <small className="gate-drawer-rule" data-pvp-drawer-rule={mode}>
+          {PVP_MODE_COPY[mode].ruleLine}
+        </small>
         <button type="button" className="sc-confirm" disabled={!isConnected || busy || !team.length}
           onClick={() => void handleCreateRoom(mode)}>{busy && !joinCode ? '正在准备…' : '创建房间'}</button>
         <label className="gate-join">已有房间号
@@ -814,6 +820,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         }}>
         <i aria-hidden />{fair ? '公平排位 · 统一 100 级' : '自由友谊 · 随身队'} <ChevronDown size={22} strokeWidth={3} />
       </button>
+      <p className="gate-mode-rule" data-fair={fair} data-pvp-mode-rule={track}>
+        {PVP_MODE_COPY[track].ruleLine}
+      </p>
       <SceneAction plate="match" disabled={busy || isConnecting || (!!recover && !isConnected)}
         onClick={e => { if (e.detail < 2) activate(); }}>{action}</SceneAction>
     </Scene>;

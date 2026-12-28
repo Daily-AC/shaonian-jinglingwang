@@ -1514,10 +1514,12 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                             className={`v2-pt-cp-row${cpBreakdown.costumeDeltaCp > 0 ? ' v2-pt-cp-row--costume' : ''}`}
                           >
                             <div className="v2-pt-cp-row-main">
-                              <span className="v2-pt-cp-row-lbl">穿着时装</span>
+                              <span className="v2-pt-cp-row-lbl">穿着时装（仅冒险）</span>
                               <span className="v2-pt-cp-row-sub">
                                 {cpBreakdown.costumeName
-                                  ? `${cpBreakdown.costumeName}（${cpBreakdown.costumeBonusLabel ?? '属性加成'}）`
+                                  ? cpBreakdown.costumeBonusLabel?.trim()
+                                    ? `${cpBreakdown.costumeName}（${cpBreakdown.costumeBonusLabel.trim()}）`
+                                    : cpBreakdown.costumeName
                                   : '当前未穿戴属性时装'}
                               </span>
                             </div>
