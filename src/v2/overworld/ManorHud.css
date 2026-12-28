@@ -279,13 +279,40 @@
   .courtyard-free svg {
     scale: 0.78;
   }
-  /* The landscape stage is 16:9. Count the empty margin first, then
-     lift the painted dock and its live controls together on short screens. */
+  /* Fit the painted scene and its hit targets into the same safe column.
+     atan2/tan gives a unitless ratio of available width to the 16:9 stage. */
   [class~="viewport-shell"]:has(.courtyard) {
-    padding-inline: 0;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: clip;
+    --manor-width: min(100vw, 100dvh * 16 / 9);
+    --safe-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+    --manor-fit: min(1, tan(atan2(var(--safe-width), var(--manor-width))));
+    /* At 80% height the full-size door still clears the altar above it. */
+    --manor-fit-y: max(.8, var(--manor-fit));
+    --manor-control-scale: calc(1 / var(--manor-fit)) calc(1 / var(--manor-fit-y));
+    --dock-step: calc(88px / var(--manor-fit));
     --dock-rise: max(0px, 2 * env(safe-area-inset-bottom) - max(0px, 100dvh - 56.25vw));
   }
+  [class~="stage-scaler"]:has(.courtyard) { scale: var(--manor-fit) var(--manor-fit-y); }
+  .courtyard-door {
+    scale: var(--manor-control-scale);
+    transform-origin: bottom left;
+  }
+  .courtyard-door .courtyard-sign {
+    top: max(46%, 72% - var(--dock-rise));
+    font-size: min(23px, 17px / var(--manor-fit));
+  }
+  /* Leave the doorway and the raised home sign clear of the reward. */
+  [class~="game-stage"]:has(.courtyard) > [class~="sn-loot-toast"] {
+    left: 46%;
+    max-width: 26%;
+    padding-inline: 10px;
+    translate: 0 calc(-100% - var(--dock-rise));
+  }
   .courtyard-dock {
+    scale: var(--manor-control-scale);
+    transform-origin: center bottom;
+    z-index: 2;
     left: 377px;
     top: calc(626px - var(--dock-rise, 0px));
     width: 526px;
@@ -315,16 +342,19 @@
     text-shadow: 0 2px var(--manor-ink), 0 3px 4px #2b0b0866;
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) {
+    /* The live controls end 12 stage units above the painted dock's foot. */
+    transform-origin: center calc(100% + 12px);
+    scale: var(--manor-control-scale);
     top: calc(618px - var(--dock-rise, 0px));
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(2) {
-    left: 514px;
+    left: calc(602px - var(--dock-step));
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(3) {
     left: 602px;
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(4) {
-    left: 690px;
+    left: calc(602px + var(--dock-step));
   }
   [class~="v2-ow-live-manor"] button[aria-label="游戏设置"] {
     top: 14px;
@@ -460,14 +490,19 @@
   --cook-bottom: max(22dvh, calc(env(safe-area-inset-bottom) + var(--dock-space)));
   --dock-gap: min(max(24px, calc(16px + env(safe-area-inset-bottom))), calc(var(--cook-bottom) - var(--dock-space)));
 }
-/* Keep the reward above the cooking sign even when a large inset raises the dock. */
+/* Keep the reward above the pot's midpoint and lift it past the full hit
+   area when it fits below the lantern (108px high at .75 scale). */
 [class~="game-stage"]:has([data-scene="manor"]) > [class~="sn-loot-toast"] {
-  bottom: calc(var(--cook-bottom) + 8dvh) !important;
-  padding-block: min(9px, 1dvh);
+  --reward-bottom: calc(var(--cook-bottom) + 9dvh);
+  --reward-room: calc(100dvh - var(--reward-bottom) - 24.5dvh - 108px * .75 - .5dvh);
+  bottom: var(--reward-bottom) !important;
+  /* Reduce padding when the safe inset pushes the pot above its usual 22dvh. */
+  padding-block: clamp(1px, 23dvh - var(--cook-bottom), 9px);
   left: 50%;
-  translate: -50%;
+  translate: -50% clamp(-9dvh, 100% - var(--reward-room), 0px);
   width: max-content;
   max-width: calc(100% - 24px);
+  pointer-events: auto;
 }
 [data-scene="manor"] .courtyard-dock {
   top: auto;

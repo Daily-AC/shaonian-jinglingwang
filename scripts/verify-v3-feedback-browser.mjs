@@ -231,6 +231,7 @@ async function portraitRooms(page) {
   await page.locator('.dragon-altar').waitFor({ state: 'detached' });
   await checkManorHomeHint(page);
   await checkManorRewardExit(page);
+  await checkManorOverlaySafety(page);
 }
 
 // A focused hint can sit over a facility even when the five dock buttons
@@ -348,6 +349,87 @@ async function checkManorRewardExit(page) {
   await home.tap();
   await returned();
   assert.deepEqual((await events.jsonValue()).slice(3), [...tap.slice(0, 2), ...tap]);
+}
+
+// Use only the part of the door inside the safe area. Chromium reports the
+// simulated insets but can still activate content under a physical notch.
+async function checkManorOverlaySafety(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const problems = [];
+  await demo(page);
+  const door = page.getByRole('button', { name: '进入小屋', exact: true });
+  for (const [width, height, side, bottom, minWidth, minHeight] of [
+    [391, 390, 47, 21, 40.6, 63.8],
+    [568, 320, 44, 34, 59, 59.2],
+    [667, 375, 0, 34, 69.2, 74.8],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: side, right: side, bottom } });
+    await page.evaluate(() => window.__SNJLW__.gotoMap('manor'));
+    await door.waitFor();
+    await page.waitForFunction(() => {
+      const stage = document.querySelector('.stage-scaler');
+      return Math.abs(stage.offsetWidth - Math.min(innerWidth, innerHeight * 16 / 9)) < 1;
+    });
+    const area = await door.evaluate((button, { side, bottom }) => {
+      const sign = button.querySelector('.courtyard-sign').getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      const x = Math.max(side, rect.left);
+      const y = Math.max(0, rect.top);
+      const w = Math.max(0, Math.min(rect.right, innerWidth - side) - x);
+      const h = Math.max(0, Math.min(rect.bottom, innerHeight - bottom) - y);
+      const visible = sign.width > 0 && sign.left >= side && sign.right <= innerWidth - side &&
+        sign.top >= 0 && sign.bottom <= innerHeight - bottom;
+      return { w, h, visible, center: [x + w / 2, y + h / 2] };
+    }, { side, bottom });
+    if (!area.visible || area.w < minWidth || area.h < minHeight) {
+      problems.push({ width, height, area });
+    } else {
+      await page.touchscreen.tap(...area.center);
+      await page.waitForFunction(() => window.__SNJLW__.stats().mapId === 'home');
+    }
+  }
+
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await demo(page);
+  await page.evaluate(() => {
+    const game = window.__SNJLW__;
+    const save = game.getSave();
+    save.questIndex = 5;
+    save.badges.push('badge_steel');
+    game.gotoMap('manor');
+  });
+  await page.getByRole('button', { name: '点击继续，或按空格继续' }).waitFor();
+  await page.keyboard.press('Space');
+  const reward = page.locator('.sn-loot-toast');
+  await reward.waitFor();
+  await reward.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  const box = await reward.boundingBox();
+  const point = { x: box.x + box.width * 0.25, y: box.y + box.height * 0.72 };
+  const position = await page.evaluate(() => window.__SNJLW__.stats().playerPos);
+  const state = () => page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    const { mapId, activeModal, playerPos } = window.__SNJLW__.stats();
+    return { map: mapId, modal: activeModal?.kind, position: playerPos };
+  });
+  await page.touchscreen.tap(point.x, point.y);
+  const tapped = await state();
+  if (tapped.modal || tapped.map !== 'manor') problems.push({ point, tapped });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(tapped.position, position);
+
+  // A contact can outlive the transient reward node.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  assert.ok(await reward.isVisible());
+  await reward.waitFor({ state: 'detached' });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  assert.deepEqual(await state(), tapped);
+  await page.locator('[data-manor="manor_cook"]').tap();
+  await page.getByRole('button', { name: '关闭庄园厨房' }).click();
+  await page.getByRole('button', { name: '返回我的小屋', exact: true }).tap();
+  await page.waitForFunction(() => window.__SNJLW__.stats().mapId === 'home');
 }
 
 async function springTravel(page, cancel) {
