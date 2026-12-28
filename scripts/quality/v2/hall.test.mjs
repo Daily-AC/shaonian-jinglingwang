@@ -224,6 +224,47 @@ test('occupied slots focus and enter the selected trainer while empty slots disp
   assert.equal(state.destroyed,1);
 });
 
+test('the ribbon reads a long server name without changing roles or triggering an account action', async t => {
+  const slots = demoSlots();
+  const serverName = '0008 ' + 'Ｗ风i星3'.repeat(7);
+  const pearls = 1_000_000_154;
+  slots[0].pearls = 999_999_999;
+  slots[1] = {
+    ...slots[1], serverName, pearls, badgeCount: 13,
+    partyPreview: Array.from({ length: 6 }, (_, i) => ({
+      ...slots[1].partyPreview[0], uid: 'p' + i, level: 100 - i,
+    })),
+  };
+  const q = await characters(t, { slots });
+  const second = pedestal(1).querySelector('button');
+  focus(second);
+  key('ArrowUp', {}, second);
+  const details = one('.v2-ob-party-info[aria-haspopup="dialog"]');
+  assert.equal(document.activeElement, details);
+  assert.equal(one('.v2-ob-party-stats').textContent, '13 徽章 · 10亿 珍珠');
+  assert.equal(one('.v2-ob-party-server-name').textContent, serverName);
+  assert.equal(all('.v2-ob-pet-lv').length, 4);
+  assert.ok(details.ariaLabel.includes(pearls.toLocaleString()));
+  click(details);
+  const dialog = one('[role=dialog]');
+  assert.ok(dialog.textContent.includes(serverName));
+  assert.ok(dialog.textContent.includes(pearls.toLocaleString()));
+  assert.ok(dialog.contains(document.activeElement));
+  key('Escape');
+  assert.equal(all('[role=dialog]').length, 0);
+  assert.equal(document.activeElement, details);
+  assert.equal(second.ariaSelected, 'true');
+  clickSlot(0);
+  assert.equal(one('.v2-ob-party-server-name').textContent, slots[0].serverName);
+  assert.ok(one('.v2-ob-party-stats').textContent.includes(slots[0].pearls.toLocaleString()));
+  click('.v2-ob-party-server-name');
+  assert.ok(!one('[role=dialog]').textContent.includes(serverName));
+  choose('关闭所在区服');
+  focus(pedestal(2).querySelector('button'));
+  assert.equal(all('.v2-ob-party-server-name').length, 0);
+  for (const action of ['enter', 'delete', 'create', 'switch', 'back']) assert.deepEqual(q.calls(action), []);
+});
+
 test('TrainerRegistration validates drafts, randomizes names, toggles gender and handles dismissal',async t=>{
   resetStage();
   const r=prepare(t);

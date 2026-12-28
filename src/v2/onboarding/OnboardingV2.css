@@ -1146,36 +1146,101 @@
   color: #c2520a;
 }
 
-.v2-ob-party-stats-slot {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
-}
-
 .v2-ob-party-stats {
-  --v2-ob-stats-fit: 1;
-  display: inline-block;
-  flex-shrink: 0;
-  width: max-content;
   font-size: 13.5px;
   line-height: 1.2;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #7c4d1e;
   white-space: nowrap;
+}
+
+/* Follow the left wing of the arch. Only the server name yields to the medals. */
+.v2-ob-party-details {
+  position: relative;
+  height: 100%;
+  padding: 8px 8px 0 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  transform: rotate(-4deg);
   transform-origin: left center;
-  transform: scale(var(--v2-ob-stats-fit));
 }
 
-.v2-ob-party-stats[data-density="compact"] {
-  font-size: 12.5px;
-  letter-spacing: -0.015em;
+/* Extend the touch target into the empty trim above and below the text. */
+.v2-ob-party-details::before {
+  content: '';
+  position: absolute;
+  inset: -16px 0;
+  z-index: -1;
 }
 
-.v2-ob-party-stats[data-density="dense"] {
-  font-size: 11.5px;
-  letter-spacing: -0.02em;
+/* Keep the keyboard ring inside the painted arch. */
+.v2-ob-party-details:focus-visible {
+  outline: none;
+}
+
+.v2-ob-party-details:focus-visible .v2-ob-party-server-link {
+  outline: 2px solid #1964a8;
+  border-radius: 3px;
+}
+
+.v2-ob-party-details > * {
+  flex: none;
+}
+
+.v2-ob-party-details .v2-ob-party-stats {
+  font-size: 14.5px;
+}
+
+.v2-ob-party-server-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #155f88;
+}
+
+.v2-ob-party-server-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-ob-party-server-link svg {
+  flex: none;
+}
+
+.v2-ob-party-details:hover .v2-ob-party-server-name {
+  text-decoration: underline;
+}
+
+.v2-ob-party-server-details {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: #7c4d1e;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.v2-ob-party-server-details strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 20px;
+  color: #3e1f0d;
 }
 
 .v2-ob-party-medallions {
