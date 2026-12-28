@@ -1164,6 +1164,9 @@ const SAVE_SUMMARY_SCAN_BATCH_SIZE = 200;
 const SAVE_SUMMARY_METRICS_CACHE_CAP = 512;
 const SAVE_SUMMARY_BATCH_QUERY_CHUNK_SIZE = 200;
 const MIRROR_NULL_SUMMARY_CACHE_CAP = 512;
+const SQLITE_CACHE_SIZE_KIB = -8000; // ~8 MiB SQLite page cache (+6 MiB over default 2 MiB; safe within 384 MiB container)
+const TOWN_MIRROR_FIRST_BATCH_BUFFER = 24;
+const TOWN_MIRROR_MAX_SCAN_MULTIPLIER = 3;
 
 interface SaveSummaryIndexRow {
   user_id: number;
@@ -1474,6 +1477,8 @@ export class AppDatabase {
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
       PRAGMA foreign_keys = ON;
+      PRAGMA cache_size = ${SQLITE_CACHE_SIZE_KIB};
+      PRAGMA temp_store = MEMORY;
     `);
     this.initSchema();
   }
@@ -6721,56 +6726,137 @@ export class AppDatabase {
 
   /**
    * Read lightweight active trainer snapshots eligible for town offline mirror patrol.
-   * Walks covering index `idx_saves_updated_at` in `updated_at DESC` order (zero table scan,
-   * zero temp B-tree, zero `payload_json` projection) and lazily backfills missing `summary_json`.
+   * Walks covering index `idx_saves_updated_at` in `(updated_at DESC, user_id ASC, slot_index ASC)`
+   * order (zero table scan, zero temp B-tree, zero `payload_json` projection) with a slim first
+   * batch (`safeLimit + 24`, capped at `safeLimit * 3`) and covering-index keyset continuation
+   * whenever multi-slot, empty-party, or invalid-summary rows leave fewer than `safeLimit`
+   * distinct candidates. Lazily backfills missing `summary_json` without mutating `payload_json`
+   * or `updated_at`.
    */
   listTownMirrorCandidates(limit = 120): TownMirrorCandidateRecord[] {
-    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
-    const rows = this.db
-      .prepare(
-        `
-        SELECT
-          s.user_id,
-          s.slot_index,
-          s.version,
-          s.row_rev,
-          u.quwan_id,
-          s.player_name,
-          s.map_id,
-          s.badge_count,
-          s.updated_at,
-          s.summary_json,
-          l.total_power AS lb_total_power,
-          l.gender AS lb_gender,
-          l.costume_id AS lb_costume_id
-        FROM saves s
-        CROSS JOIN users u ON u.id = s.user_id
-        LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
-        LEFT JOIN leaderboard_scores l
-          ON l.user_id = s.user_id AND l.slot_index = s.slot_index
-        WHERE +s.user_id > 0
-          AND +s.slot_index IN (0, 1, 2)
-          AND COALESCE(p.allow_town_mirror, 1) = 1
-        ORDER BY s.updated_at DESC
-        LIMIT ?
-      `,
-      )
-      .all(safeLimit * 3) as unknown as TownMirrorSqlRow[];
+    const normalizedLimit = Number.isFinite(limit) ? Math.floor(limit) : 120;
+    if (normalizedLimit <= 0) return [];
+    const safeLimit = Math.min(200, normalizedLimit);
+    const maxScanRows = safeLimit * TOWN_MIRROR_MAX_SCAN_MULTIPLIER;
+
+    const selectFrom = `
+      SELECT
+        s.user_id,
+        s.slot_index,
+        s.version,
+        s.row_rev,
+        u.quwan_id,
+        s.player_name,
+        s.map_id,
+        s.badge_count,
+        s.updated_at,
+        s.summary_json,
+        l.total_power AS lb_total_power,
+        l.gender AS lb_gender,
+        l.costume_id AS lb_costume_id
+      FROM saves s
+      CROSS JOIN users u ON u.id = s.user_id
+      LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
+      LEFT JOIN leaderboard_scores l
+        ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+    `;
 
     const seenUsers = new Set<number>();
     const out: TownMirrorCandidateRecord[] = [];
     const pendingBackfills: PendingSaveSummaryBackfill[] = [];
-    for (const row of rows) {
-      const slotIdx = parseSlotIndex(row.slot_index);
-      if (slotIdx === null) continue;
-      if (seenUsers.has(row.user_id)) continue;
-      seenUsers.add(row.user_id);
+    let cursorStmt: ReturnType<DatabaseSync['prepare']> | null = null;
+    let cursor: { updatedAt: string; userId: number; slotIndex: number } | null = null;
+    let scannedRows = 0;
+    let batchLimit = Math.min(safeLimit + TOWN_MIRROR_FIRST_BATCH_BUFFER, maxScanRows);
 
-      const candidate = this.resolveTownMirrorCandidateRow(row, slotIdx, pendingBackfills);
-      if (!candidate) continue;
-      out.push(candidate);
+    while (out.length < safeLimit && scannedRows < maxScanRows) {
+      let rows: TownMirrorSqlRow[];
+      if (cursor === null) {
+        rows = this.db
+          .prepare(
+            `${selectFrom}
+            WHERE +s.user_id > 0
+              AND +s.slot_index IN (0, 1, 2)
+              AND COALESCE(p.allow_town_mirror, 1) = 1
+            ORDER BY s.updated_at DESC, s.user_id ASC, s.slot_index ASC
+            LIMIT ?
+          `,
+          )
+          .all(batchLimit) as unknown as TownMirrorSqlRow[];
+      } else {
+        if (cursorStmt === null) {
+          cursorStmt = this.db.prepare(
+            `${selectFrom}
+            WHERE s.updated_at <= ?
+              AND (
+                +s.updated_at < ?
+                OR (+s.updated_at = ? AND (+s.user_id > ? OR (+s.user_id = ? AND +s.slot_index > ?)))
+              )
+              AND +s.user_id > 0
+              AND +s.slot_index IN (0, 1, 2)
+              AND COALESCE(p.allow_town_mirror, 1) = 1
+            ORDER BY s.updated_at DESC, s.user_id ASC, s.slot_index ASC
+            LIMIT ?
+          `,
+          );
+        }
+        rows = cursorStmt.all(
+          cursor.updatedAt,
+          cursor.updatedAt,
+          cursor.updatedAt,
+          cursor.userId,
+          cursor.userId,
+          cursor.slotIndex,
+          batchLimit,
+        ) as unknown as TownMirrorSqlRow[];
+      }
+
+      if (rows.length === 0) break;
+      scannedRows += rows.length;
+
+      let batchAccepted = 0;
+      for (const row of rows) {
+        const slotIdx = parseSlotIndex(row.slot_index);
+        if (slotIdx === null) continue;
+        if (seenUsers.has(row.user_id)) continue;
+        seenUsers.add(row.user_id);
+
+        const candidate = this.resolveTownMirrorCandidateRow(row, slotIdx, pendingBackfills);
+        if (!candidate) continue;
+        out.push(candidate);
+        batchAccepted += 1;
+
+        if (out.length >= safeLimit) break;
+      }
 
       if (out.length >= safeLimit) break;
+      if (rows.length < batchLimit) break;
+      if (scannedRows >= maxScanRows) break;
+
+      const lastRow = rows[rows.length - 1]!;
+      const nextCursor = {
+        updatedAt: lastRow.updated_at,
+        userId: lastRow.user_id,
+        slotIndex: lastRow.slot_index,
+      };
+      if (
+        cursor !== null &&
+        (nextCursor.updatedAt > cursor.updatedAt ||
+          (nextCursor.updatedAt === cursor.updatedAt &&
+            (nextCursor.userId < cursor.userId ||
+              (nextCursor.userId === cursor.userId && nextCursor.slotIndex <= cursor.slotIndex))))
+      ) {
+        break;
+      }
+      cursor = nextCursor;
+
+      const remainingBudget = maxScanRows - scannedRows;
+      const remainingNeeded = safeLimit - out.length;
+      const estimatedNextRows =
+        batchAccepted > 0
+          ? Math.ceil((remainingNeeded * rows.length) / batchAccepted) + TOWN_MIRROR_FIRST_BATCH_BUFFER
+          : remainingNeeded + TOWN_MIRROR_FIRST_BATCH_BUFFER;
+      batchLimit = Math.min(remainingBudget, Math.max(remainingNeeded, estimatedNextRows));
     }
 
     this.flushPendingSaveSummaryBackfills(pendingBackfills);

@@ -829,8 +829,9 @@ test('town-mirrors perf & EXPLAIN: idx_saves_updated_at covering index avoids te
   t.after(() => db.close());
   const raw = db.getRawDb();
 
-  // 1. Verify EXPLAIN QUERY PLAN uses covering index with zero temp B-tree & zero plain table scan (before & after ANALYZE)
-  const mirrorSql = `
+  // 1. Verify EXPLAIN QUERY PLAN for BOTH first-batch and cursor-continuation SQL uses covering index
+  //    with zero temp B-tree & zero plain table scan (before & after ANALYZE)
+  const mirrorSelectFrom = `
     SELECT
       s.user_id,
       s.slot_index,
@@ -850,27 +851,52 @@ test('town-mirrors perf & EXPLAIN: idx_saves_updated_at covering index avoids te
     LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
     LEFT JOIN leaderboard_scores l
       ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+  `;
+  const firstBatchSql = `
+    ${mirrorSelectFrom}
     WHERE +s.user_id > 0
       AND +s.slot_index IN (0, 1, 2)
       AND COALESCE(p.allow_town_mirror, 1) = 1
-    ORDER BY s.updated_at DESC
-    LIMIT 240
+    ORDER BY s.updated_at DESC, s.user_id ASC, s.slot_index ASC
+    LIMIT 144
   `;
+  const cursorBatchSql = `
+    ${mirrorSelectFrom}
+    WHERE s.updated_at <= ?
+      AND (
+        +s.updated_at < ?
+        OR (+s.updated_at = ? AND (+s.user_id > ? OR (+s.user_id = ? AND +s.slot_index > ?)))
+      )
+      AND +s.user_id > 0
+      AND +s.slot_index IN (0, 1, 2)
+      AND COALESCE(p.allow_town_mirror, 1) = 1
+    ORDER BY s.updated_at DESC, s.user_id ASC, s.slot_index ASC
+    LIMIT 144
+  `;
+  const cursorTs = new Date(baseTs - 144 * 60_000).toISOString();
   for (const phase of ['before_analyze', 'after_analyze']) {
     if (phase === 'after_analyze') raw.exec('ANALYZE');
-    const planDetails = raw.prepare(`EXPLAIN QUERY PLAN ${mirrorSql}`).all().map((r) => String(r.detail));
-    assert.ok(
-      planDetails.some((d) => d.includes('USING COVERING INDEX idx_saves_updated_at')),
-      `[${phase}] expected COVERING INDEX idx_saves_updated_at, got: ${planDetails.join(' | ')}`,
-    );
-    assert.ok(
-      !planDetails.some((d) => d.includes('USE TEMP B-TREE FOR ORDER BY')),
-      `[${phase}] must NOT use TEMP B-TREE FOR ORDER BY: ${planDetails.join(' | ')}`,
-    );
-    assert.ok(
-      !planDetails.some((d) => /^SCAN (saves|s)$/.test(d.trim())),
-      `[${phase}] must NOT full-scan saves: ${planDetails.join(' | ')}`,
-    );
+    for (const [label, sql, params] of [
+      ['first_batch', firstBatchSql, []],
+      ['cursor_batch', cursorBatchSql, [cursorTs, cursorTs, cursorTs, 144, 144, 0]],
+    ]) {
+      const planDetails = raw
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...params)
+        .map((r) => String(r.detail));
+      assert.ok(
+        planDetails.some((d) => d.includes('USING COVERING INDEX idx_saves_updated_at')),
+        `[${phase}/${label}] expected COVERING INDEX idx_saves_updated_at, got: ${planDetails.join(' | ')}`,
+      );
+      assert.ok(
+        !planDetails.some((d) => d.includes('USE TEMP B-TREE FOR ORDER BY')),
+        `[${phase}/${label}] must NOT use TEMP B-TREE FOR ORDER BY: ${planDetails.join(' | ')}`,
+      );
+      assert.ok(
+        !planDetails.some((d) => /^SCAN (saves|s)$/.test(d.trim())),
+        `[${phase}/${label}] must NOT full-scan saves: ${planDetails.join(' | ')}`,
+      );
+    }
   }
 
   // 2. Verify all valid legacy NULL summary_json rows were backfilled while payload_json & updated_at stayed byte-identical
@@ -928,13 +954,19 @@ test('town-mirrors perf & EXPLAIN: idx_saves_updated_at covering index avoids te
       assert.ok(!corruptUserIds.has(c.userId), `corrupt user ${c.userId} leaked into candidates`);
     }
 
-    // Second call: ZERO payload_json queries (corrupt rows hit in-memory mirrorNullSummaryCache!)
+    // Second call: ZERO payload_json queries (corrupt rows hit in-memory mirrorNullSummaryCache!).
+    // Because this fixture places 32 skipped rows (2 corrupt + 30 empty-party) ahead of 120 valid rows,
+    // first batch (LIMIT 144) yields 112 valid and triggers exactly 1 cursor-continuation query (2 total, 0 payload_json).
     preparedSqls.length = 0;
     const t0 = performance.now();
     const secondCandidates = db.listTownMirrorCandidates(120);
     const elapsedMs = performance.now() - t0;
     assert.equal(secondCandidates.length, 120);
-    assert.equal(preparedSqls.length, 1, `steady-state listTownMirrorCandidates must execute exactly 1 SQL query, got ${preparedSqls.length}`);
+    assert.equal(
+      preparedSqls.length,
+      2,
+      `32-skipped fixture must execute 1 slim batch + 1 cursor continuation (2 SQL queries), got ${preparedSqls.length}`,
+    );
     assert.equal(preparedSqls.filter((s) => s.includes('payload_json')).length, 0);
     assert.ok(elapsedMs < 50, `steady-state listTownMirrorCandidates should be well under 50ms, got ${elapsedMs.toFixed(2)}ms`);
 
@@ -957,11 +989,11 @@ test('town-mirrors perf & EXPLAIN: idx_saves_updated_at covering index avoids te
       assert.equal(r.updated_at, prev.updated_at, `runtime backfill must not touch updated_at for ${uid}`);
     }
 
-    // Next call after lazy backfill is again 1 single covering-index SQL query!
+    // Next call after lazy backfill executes only the 2 covering-index batch queries (0 payload_json reads)!
     preparedSqls.length = 0;
     const afterLazySteady = db.listTownMirrorCandidates(120);
     assert.equal(afterLazySteady.length, 120);
-    assert.equal(preparedSqls.length, 1);
+    assert.equal(preparedSqls.length, 2);
     assert.equal(preparedSqls.filter((s) => s.includes('payload_json')).length, 0);
 
     // 5. Repairing a previously corrupt row via SQL bumps row_rev -> invalidates mirrorNullSummaryCache automatically
@@ -1355,5 +1387,566 @@ test('town-mirrors R2 boundaries: authoritative buy-costume action refreshes mir
     pool.sampleForMap({ mapId: 'shanbei', viewerUserId: 1, onlineUserIds: new Set(), onlineCountInMap: 1 });
     assert.equal(fullCalls, 2, 'reaching MAX_TRACKED_DIRTY_USERS via notifyPrivacyChanged(true) must trigger invalidate()');
     assert.equal(singleCalls, 0);
+  }
+});
+
+function buildSummaryFixtureJson({
+  userId,
+  slotIndex = 0,
+  updatedAt,
+  playerName,
+  gender = 'M',
+  costumeId = 'starter_cap',
+  pet = null,
+  totalPower = 1200,
+  badgeCount = 3,
+}) {
+  const hasPet = Boolean(pet);
+  return JSON.stringify({
+    schemaVersion: 2,
+    cpFormulaVersion: 1,
+    version: 1,
+    updatedAt,
+    deleteTag: `"fix_${userId}_${slotIndex}"`,
+    gender,
+    equippedCostumeId: costumeId,
+    ...(hasPet ? { followUid: pet.uid } : {}),
+    ...(hasPet
+      ? {
+          partyPreview: [
+            {
+              uid: pet.uid,
+              speciesId: pet.speciesId,
+              level: pet.level,
+              ...(pet.isShiny ? { isShiny: true } : {}),
+            },
+          ],
+        }
+      : {}),
+    trainer: {
+      playerName,
+      gender,
+      costumeId,
+      starterId: 'huoxintu',
+      followerSpeciesId: hasPet ? pet.speciesId : null,
+      followerShiny: hasPet ? Boolean(pet.isShiny) : false,
+      badgeCount,
+      caughtCount: hasPet ? 12 : 0,
+      totalPower: hasPet ? totalPower : 0,
+      highestLevel: hasPet ? pet.level : 0,
+      dreamTowerFloor: 0,
+      honorLevel: 1,
+      honorPoints: 0,
+      serverName: '0001 源深镇',
+      partyPreview: hasPet
+        ? [
+            {
+              speciesId: pet.speciesId,
+              nickname: '火心兔',
+              level: pet.level,
+              crownGrade: 3,
+              isShiny: Boolean(pet.isShiny),
+            },
+          ]
+        : [],
+    },
+  });
+}
+
+function spyMirrorSqlScans(rawDb, fn) {
+  let sqlExecCount = 0;
+  let scannedRows = 0;
+  const preparedSqls = [];
+  const origPrepare = rawDb.prepare.bind(rawDb);
+  rawDb.prepare = (sql) => {
+    const sqlStr = String(sql);
+    preparedSqls.push(sqlStr);
+    const stmt = origPrepare(sql);
+    const origAll = stmt.all.bind(stmt);
+    stmt.all = (...args) => {
+      const res = origAll(...args);
+      if (sqlStr.includes('FROM saves s')) {
+        sqlExecCount += 1;
+        scannedRows += res.length;
+      }
+      return res;
+    };
+    return stmt;
+  };
+  try {
+    const result = fn();
+    return { result, sqlExecCount, scannedRows, preparedSqls };
+  } finally {
+    rawDb.prepare = origPrepare;
+  }
+}
+
+test('town-mirrors slim scan: normal single-slot 520-row DB collects 120 candidates in 1 SQL query scanning 144 rows (>55% reduction vs 360)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-mirror-slim-'));
+  const dbPath = path.join(dir, 'slim520.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const db = new AppDatabase(dbPath);
+  t.after(() => db.close());
+  const raw = db.getRawDb();
+  const leadPet = makeReadyPet('huoxintu', 30);
+  leadPet.uid = 'slim_lead_pet';
+  const baseTs = Date.UTC(2026, 11, 28, 4, 0, 0);
+
+  raw.exec('BEGIN IMMEDIATE');
+  const insU = raw.prepare(
+    'INSERT INTO users (id, quwan_id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const insS = raw.prepare(`
+    INSERT INTO saves (
+      user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+      pearls, badge_count, updated_at, payload_json, summary_json, dual_write_gen, row_rev
+    ) VALUES (?, 0, 1, ?, '0001 源深镇', 'shanbei', 'huoxintu', 500, 4, ?, ?, ?, 1, 1)
+  `);
+  const insL = raw.prepare(`
+    INSERT INTO leaderboard_scores (
+      user_id, slot_index, save_version, quwan_id, nickname, gender, costume_id, starter_id,
+      badge_count, caught_count, total_power, dream_tower_floor, honor_points, honor_level, updated_at
+    ) VALUES (?, 0, 1, ?, ?, 'M', 'starter_cap', 'huoxintu', 4, 10, 1500, 0, 0, 1, ?)
+  `);
+  for (let i = 1; i <= 520; i++) {
+    const qid = String(81000000 + i);
+    const ts = new Date(baseTs - i * 60_000).toISOString();
+    const name = `正常玩家${i}`;
+    insU.run(i, qid, `slim_u_${i}`, name, 'hash', ts);
+    const payload = JSON.stringify({ playerName: name, gender: 'M', party: [leadPet], followUid: leadPet.uid });
+    const summary = buildSummaryFixtureJson({ userId: i, updatedAt: ts, playerName: name, pet: leadPet, totalPower: 1500 });
+    insS.run(i, name, ts, payload, summary);
+    insL.run(i, qid, name, ts);
+  }
+  raw.exec('COMMIT');
+  raw.exec('ANALYZE');
+
+  const { result, sqlExecCount, scannedRows, preparedSqls } = spyMirrorSqlScans(raw, () =>
+    db.listTownMirrorCandidates(120),
+  );
+  assert.equal(result.length, 120);
+  assert.equal(sqlExecCount, 1, `normal single-slot DB must finish in 1 SQL query, got ${sqlExecCount}`);
+  assert.equal(preparedSqls.length, 1, `must prepare only 1 statement when cursor continuation is unneeded, got ${preparedSqls.length}`);
+  assert.equal(scannedRows, 144, `first batch must scan 144 rows (vs legacy 360), got ${scannedRows}`);
+  assert.deepEqual(
+    result.map((c) => c.userId),
+    Array.from({ length: 120 }, (_, idx) => idx + 1),
+    'must preserve exact updated_at DESC order with zero duplicates',
+  );
+});
+
+test('town-mirrors adversarial #1: multi-slot users with identical updated_at spanning batch 1/2 cursor boundary produce zero duplicates, zero skipped users, zero infinite loops, and keep covering-index plan after ANALYZE', (t) => {
+  const db = new AppDatabase(':memory:');
+  t.after(() => db.close());
+  const raw = db.getRawDb();
+  const leadPet = makeReadyPet('youyalu', 40);
+  leadPet.uid = 'same_ts_pet';
+
+  const SAME_TS = '2026-12-28T04:00:00.000Z';
+  const OLDER_TS_BASE = Date.UTC(2026, 11, 28, 3, 59, 0);
+
+  raw.exec('BEGIN IMMEDIATE');
+  const insU = raw.prepare(
+    'INSERT INTO users (id, quwan_id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const insS = raw.prepare(`
+    INSERT INTO saves (
+      user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+      pearls, badge_count, updated_at, payload_json, summary_json, dual_write_gen, row_rev
+    ) VALUES (?, ?, 1, ?, '0001 源深镇', 'shanbei', 'youyalu', 300, 3, ?, ?, ?, 1, 1)
+  `);
+
+  // User 1 has 2 slots at SAME_TS (rows 1..2).
+  // Users 2..80 each have 3 slots at SAME_TS (rows 3..239).
+  // Thus row 144 is (SAME_TS, user 49, slot 0) and row 145 is (SAME_TS, user 49, slot 1) —
+  // splitting user 49 right across the Batch 1 / Batch 2 cursor boundary at the EXACT same timestamp!
+  // Users 81..160 have 1 slot each at strictly decreasing older timestamps.
+  for (let u = 1; u <= 160; u++) {
+    const qid = String(82000000 + u);
+    const ts = u <= 80 ? SAME_TS : new Date(OLDER_TS_BASE - (u - 80) * 1000).toISOString();
+    insU.run(u, qid, `same_ts_u_${u}`, `同秒${u}`, 'hash', ts);
+    const slots = u === 1 ? [0, 1] : u <= 80 ? [0, 1, 2] : [0];
+    for (const slot of slots) {
+      const name = `同秒${u}_槽${slot}`;
+      const payload = JSON.stringify({ playerName: name, gender: 'F', party: [leadPet], followUid: leadPet.uid });
+      const summary = buildSummaryFixtureJson({
+        userId: u,
+        slotIndex: slot,
+        updatedAt: ts,
+        playerName: name,
+        gender: 'F',
+        pet: leadPet,
+      });
+      insS.run(u, slot, name, ts, payload, summary);
+    }
+  }
+  raw.exec('COMMIT');
+  raw.exec('ANALYZE');
+
+  // Verify cursor SQL keeps covering index plan even with heavy duplicate timestamps after ANALYZE
+  const cursorPlan = raw
+    .prepare(
+      `EXPLAIN QUERY PLAN
+       SELECT s.user_id, s.slot_index, s.version, s.row_rev, u.quwan_id, s.player_name, s.map_id,
+              s.badge_count, s.updated_at, s.summary_json,
+              l.total_power AS lb_total_power, l.gender AS lb_gender, l.costume_id AS lb_costume_id
+       FROM saves s
+       CROSS JOIN users u ON u.id = s.user_id
+       LEFT JOIN user_town_mirror_prefs p ON p.user_id = s.user_id
+       LEFT JOIN leaderboard_scores l ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+       WHERE s.updated_at <= ?
+         AND (+s.updated_at < ? OR (+s.updated_at = ? AND (+s.user_id > ? OR (+s.user_id = ? AND +s.slot_index > ?))))
+         AND +s.user_id > 0 AND +s.slot_index IN (0, 1, 2) AND COALESCE(p.allow_town_mirror, 1) = 1
+       ORDER BY s.updated_at DESC, s.user_id ASC, s.slot_index ASC
+       LIMIT 144`,
+    )
+    .all(SAME_TS, SAME_TS, SAME_TS, 49, 49, 0)
+    .map((r) => String(r.detail));
+  assert.ok(cursorPlan.some((d) => d.includes('USING COVERING INDEX idx_saves_updated_at')));
+  assert.ok(!cursorPlan.some((d) => d.includes('USE TEMP B-TREE')));
+  assert.ok(!cursorPlan.some((d) => /^SCAN (saves|s)$/.test(d.trim())));
+
+  const { result, sqlExecCount, scannedRows } = spyMirrorSqlScans(raw, () =>
+    db.listTownMirrorCandidates(120),
+  );
+
+  assert.equal(result.length, 120, 'must collect full 120 distinct users across same-timestamp multi-slot boundary');
+  assert.ok(sqlExecCount >= 2, `expected cursor continuation (>=2 queries), got ${sqlExecCount}`);
+  assert.ok(scannedRows <= 360, `total scanned rows must not exceed safeLimit*3 (360), got ${scannedRows}`);
+
+  const ids = result.map((c) => c.userId);
+  assert.equal(new Set(ids).size, 120, 'zero duplicate user_id allowed');
+  assert.deepEqual(
+    ids,
+    Array.from({ length: 120 }, (_, idx) => idx + 1),
+    'must match exact unpaginated (updated_at DESC, user_id ASC, slot_index ASC) order with zero skipped boundary users',
+  );
+  // Boundary user 49 must keep its earliest slot (slot 0) from Batch 1, not be overwritten by slot 1/2 in Batch 2
+  const user49 = result.find((c) => c.userId === 49);
+  assert.equal(user49?.nickname, '同秒49_槽0');
+  const user50 = result.find((c) => c.userId === 50);
+  assert.equal(user50?.nickname, '同秒50_槽0');
+});
+
+test('town-mirrors adversarial #2: front-heavy filtering (top 150 opted-out, top 150 empty-party, and mixed) auto-continues cursor to fill safeLimit with zero privacy or empty-party leaks', (t) => {
+  const leadPet = makeReadyPet('boboxiong', 35);
+  leadPet.uid = 'filter_lead_pet';
+
+  const runScenario = (mode) => {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    const raw = db.getRawDb();
+    const baseTs = Date.UTC(2026, 11, 28, 5, 0, 0);
+
+    raw.exec('BEGIN IMMEDIATE');
+    const insU = raw.prepare(
+      'INSERT INTO users (id, quwan_id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    const insS = raw.prepare(`
+      INSERT INTO saves (
+        user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+        pearls, badge_count, updated_at, payload_json, summary_json, dual_write_gen, row_rev
+      ) VALUES (?, 0, 1, ?, '0001 源深镇', 'shanbei', 'boboxiong', 100, 2, ?, ?, ?, 1, 1)
+    `);
+    const insP = raw.prepare(
+      'INSERT INTO user_town_mirror_prefs (user_id, allow_town_mirror, updated_at) VALUES (?, 0, ?)',
+    );
+
+    const blockedIds = new Set();
+    for (let i = 1; i <= 300; i++) {
+      const qid = String(83000000 + i);
+      const ts = new Date(baseTs - i * 1000).toISOString();
+      const isOptedOut = (mode === 'all_opt_out' && i <= 150) || (mode === 'mixed' && i <= 75);
+      const isEmptyParty = (mode === 'all_empty' && i <= 150) || (mode === 'mixed' && i > 75 && i <= 150);
+      if (isOptedOut || isEmptyParty) blockedIds.add(i);
+
+      const name = `过滤_${mode}_${i}`;
+      insU.run(i, qid, `flt_${mode}_${i}`, name, 'hash', ts);
+      if (isOptedOut) insP.run(i, ts);
+
+      const pet = isEmptyParty ? null : leadPet;
+      const payload = JSON.stringify({
+        playerName: name,
+        gender: 'M',
+        party: pet ? [pet] : [],
+        followUid: pet ? pet.uid : '',
+      });
+      const summary = buildSummaryFixtureJson({ userId: i, updatedAt: ts, playerName: name, pet });
+      insS.run(i, name, ts, payload, summary);
+    }
+    raw.exec('COMMIT');
+
+    const { result, sqlExecCount, scannedRows } = spyMirrorSqlScans(raw, () =>
+      db.listTownMirrorCandidates(120),
+    );
+    assert.equal(result.length, 120, `[${mode}] must fill full 120 valid candidates without truncating`);
+    assert.equal(new Set(result.map((c) => c.userId)).size, 120, `[${mode}] zero duplicate users`);
+    for (const c of result) {
+      assert.ok(!blockedIds.has(c.userId), `[${mode}] blocked user ${c.userId} leaked into candidates`);
+      assert.ok(c.userId >= 151 && c.userId <= 270, `[${mode}] expected valid user 151..270, got ${c.userId}`);
+    }
+    if (mode === 'all_empty' || mode === 'mixed') {
+      assert.ok(sqlExecCount >= 2, `[${mode}] expected cursor continuation (>=2 queries), got ${sqlExecCount}`);
+    } else {
+      assert.equal(sqlExecCount, 1, `[${mode}] SQL WHERE filters allow_town_mirror=0 in 1 query`);
+    }
+    assert.ok(scannedRows <= 360, `[${mode}] scanned rows must stay within maxScanRows (360), got ${scannedRows}`);
+  };
+
+  runScenario('all_opt_out');
+  runScenario('all_empty');
+  runScenario('mixed');
+});
+
+test('town-mirrors adversarial #3: legacy missing/minimal/corrupt summary_json rows across BOTH batch 1 and cursor batch 2 backfill cleanly without throwing or mutating payload_json/updated_at', (t) => {
+  const db = new AppDatabase(':memory:');
+  t.after(() => db.close());
+  const raw = db.getRawDb();
+  const baseTs = Date.UTC(2026, 11, 28, 6, 0, 0);
+
+  raw.exec('BEGIN IMMEDIATE');
+  const insU = raw.prepare(
+    'INSERT INTO users (id, quwan_id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const insS = raw.prepare(`
+    INSERT INTO saves (
+      user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+      pearls, badge_count, updated_at, payload_json, summary_json, dual_write_gen, row_rev
+    ) VALUES (?, 0, 1, ?, '0001 源深镇', 'shanbei', 'huoxintu', 0, 1, ?, ?, ?, 1, 1)
+  `);
+
+  const beforeMap = new Map();
+  const minimalLegacyIds = new Set([10, 160]); // 10 is in Batch 1; 160 is in Batch 2!
+  const corruptIds = new Set([11, 161]); // 11 is in Batch 1; 161 is in Batch 2!
+  const validPet = makeReadyPet('huoxintu', 25);
+  validPet.uid = 'legacy_xbatch_pet';
+
+  // Rows 1..9 & 12..149: empty-party (so Batch 1 LIMIT 144 yields only user 10 -> forces Batch 2 cursor continuation!)
+  // Rows 150..280: valid rows including minimal legacy user 160 and corrupt user 161.
+  for (let i = 1; i <= 280; i++) {
+    const qid = String(84000000 + i);
+    const ts = new Date(baseTs - i * 1000).toISOString();
+    insU.run(i, qid, `leg_x_${i}`, `跨批${i}`, 'hash', ts);
+
+    if (corruptIds.has(i)) {
+      const badJson = '{corrupt_legacy';
+      insS.run(i, `坏档${i}`, ts, badJson, null);
+      beforeMap.set(i, { payload_json: badJson, updated_at: ts, version: 1, row_rev: 1 });
+      continue;
+    }
+
+    if (minimalLegacyIds.has(i)) {
+      const minPayload = JSON.stringify({
+        playerName: `残缺老档${i}`,
+        gender: 'F',
+        party: [{ uid: `min_${i}`, speciesId: 'huoxintu', level: 22 }],
+      });
+      insS.run(i, `残缺老档${i}`, ts, minPayload, null);
+      beforeMap.set(i, { payload_json: minPayload, updated_at: ts, version: 1, row_rev: 1 });
+      continue;
+    }
+
+    const isEmpty = i <= 149;
+    const pet = isEmpty ? null : validPet;
+    const payload = JSON.stringify({
+      playerName: `跨批${i}`,
+      gender: 'M',
+      party: pet ? [pet] : [],
+      followUid: pet ? pet.uid : '',
+    });
+    const summary = buildSummaryFixtureJson({ userId: i, updatedAt: ts, playerName: `跨批${i}`, pet });
+    insS.run(i, `跨批${i}`, ts, payload, summary);
+    beforeMap.set(i, { payload_json: payload, updated_at: ts, version: 1, row_rev: 1 });
+  }
+  raw.exec('COMMIT');
+  // Ensure leaderboard_scores is empty so computeSaveCombatPower fallback executes for minimal legacy saves in both batches
+  raw.exec('DELETE FROM leaderboard_scores');
+
+  const firstRun = spyMirrorSqlScans(raw, () => db.listTownMirrorCandidates(120));
+  assert.equal(firstRun.result.length, 120);
+  assert.ok(firstRun.sqlExecCount >= 2, 'must exercise cursor continuation into batch 2');
+
+  for (const id of minimalLegacyIds) {
+    const found = firstRun.result.find((c) => c.userId === id);
+    assert.ok(found, `minimal legacy user ${id} must appear in candidates`);
+    assert.equal(found.avatar.gender, 'F');
+    assert.equal(found.avatar.followerSpeciesId, 'huoxintu');
+    assert.ok(found.totalPower > 0, `minimal legacy user ${id} must compute positive CP`);
+
+    const row = raw
+      .prepare('SELECT payload_json, updated_at, version, row_rev, summary_json FROM saves WHERE user_id = ? AND slot_index = 0')
+      .get(id);
+    const before = beforeMap.get(id);
+    assert.equal(row.payload_json, before.payload_json, `user ${id} payload_json must remain untouched`);
+    assert.equal(row.updated_at, before.updated_at, `user ${id} updated_at must remain untouched`);
+    assert.equal(row.version, before.version);
+    assert.equal(row.row_rev, before.row_rev);
+    assert.equal(typeof row.summary_json, 'string', `user ${id} summary_json must be lazily backfilled`);
+  }
+
+  for (const id of corruptIds) {
+    assert.ok(!firstRun.result.some((c) => c.userId === id), `corrupt user ${id} must not leak`);
+    const row = raw
+      .prepare('SELECT payload_json, updated_at, summary_json FROM saves WHERE user_id = ? AND slot_index = 0')
+      .get(id);
+    const before = beforeMap.get(id);
+    assert.equal(row.payload_json, before.payload_json);
+    assert.equal(row.updated_at, before.updated_at);
+    assert.equal(row.summary_json, null);
+  }
+
+  // Second call must hit backfilled summary_json + mirrorNullSummaryCache -> ZERO payload_json queries across both batches
+  const secondRun = spyMirrorSqlScans(raw, () => db.listTownMirrorCandidates(120));
+  assert.equal(secondRun.result.length, 120);
+  assert.equal(
+    secondRun.preparedSqls.filter((s) => s.includes('payload_json')).length,
+    0,
+    'steady-state cross-batch call must execute zero payload_json fallback queries',
+  );
+});
+
+test('town-mirrors adversarial #4: extreme & boundary limits (0, -5, 1, total < safeLimit, total === firstBatchLimit, empty DB, all-empty candidates) exit cleanly with zero infinite loops', (t) => {
+  const leadPet = makeReadyPet('huoxintu', 20);
+  leadPet.uid = 'edge_pet';
+
+  const seedRows = (db, total, emptyCount = 0) => {
+    const raw = db.getRawDb();
+    const baseTs = Date.UTC(2026, 11, 28, 7, 0, 0);
+    raw.exec('BEGIN IMMEDIATE');
+    const insU = raw.prepare(
+      'INSERT INTO users (id, quwan_id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    const insS = raw.prepare(`
+      INSERT INTO saves (
+        user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+        pearls, badge_count, updated_at, payload_json, summary_json, dual_write_gen, row_rev
+      ) VALUES (?, 0, 1, ?, '0001 源深镇', 'shanbei', 'huoxintu', 0, 1, ?, ?, ?, 1, 1)
+    `);
+    for (let i = 1; i <= total; i++) {
+      const qid = String(85000000 + i);
+      const ts = new Date(baseTs - i * 1000).toISOString();
+      const pet = i <= emptyCount ? null : leadPet;
+      const name = `边界${i}`;
+      insU.run(i, qid, `edge_u_${i}`, name, 'hash', ts);
+      const payload = JSON.stringify({ playerName: name, gender: 'M', party: pet ? [pet] : [], followUid: pet ? pet.uid : '' });
+      const summary = buildSummaryFixtureJson({ userId: i, updatedAt: ts, playerName: name, pet });
+      insS.run(i, name, ts, payload, summary);
+    }
+    raw.exec('COMMIT');
+  };
+
+  // 1. Empty DB
+  {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    assert.deepEqual(db.listTownMirrorCandidates(120), []);
+    assert.deepEqual(db.listTownMirrorCandidates(1), []);
+    assert.deepEqual(db.listTownMirrorCandidates(0), []);
+  }
+
+  // 2. safeLimit = 0 / negative -> returns [] with ZERO SQL queries; safeLimit = 1 -> skips leading empty row cleanly
+  {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    seedRows(db, 10, 1); // row 1 empty, rows 2..10 valid
+    const raw = db.getRawDb();
+
+    const zeroRun = spyMirrorSqlScans(raw, () => db.listTownMirrorCandidates(0));
+    assert.deepEqual(zeroRun.result, []);
+    assert.equal(zeroRun.sqlExecCount, 0, 'limit=0 must return [] without querying SQLite');
+
+    const negRun = spyMirrorSqlScans(raw, () => db.listTownMirrorCandidates(-5));
+    assert.deepEqual(negRun.result, []);
+    assert.equal(negRun.sqlExecCount, 0, 'negative limit must return [] without querying SQLite');
+
+    const oneRun = spyMirrorSqlScans(raw, () => db.listTownMirrorCandidates(1));
+    assert.equal(oneRun.result.length, 1);
+    assert.equal(oneRun.result[0].userId, 2);
+    assert.equal(oneRun.sqlExecCount, 1);
+
+    // Total rows (10) < safeLimit (120) -> returns all 9 valid in 1 query without continuation
+    const smallRun = spyMirrorSqlScans(raw, () => db.listTownMirrorCandidates(120));
+    assert.equal(smallRun.result.length, 9);
+    assert.equal(smallRun.sqlExecCount, 1);
+  }
+
+  // 3. Total rows === firstBatchLimit (144): all valid -> 1 query; mixed (30 empty + 114 valid) -> exits cleanly on empty 2nd batch; all 144 empty -> [] cleanly
+  for (const [label, emptyCount, expectedValid, expectedSql] of [
+    ['exact144_all_valid', 0, 120, 1],
+    ['exact144_partial_valid', 30, 114, 2],
+    ['exact144_no_valid', 144, 0, 2],
+  ]) {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    seedRows(db, 144, emptyCount);
+    const run = spyMirrorSqlScans(db.getRawDb(), () => db.listTownMirrorCandidates(120));
+    assert.equal(run.result.length, expectedValid, `[${label}] unexpected candidate count`);
+    assert.equal(run.sqlExecCount, expectedSql, `[${label}] unexpected SQL batch count`);
+    assert.equal(run.scannedRows, 144, `[${label}] must scan exactly 144 rows without re-scanning`);
+  }
+});
+
+test('town-mirrors adversarial #5: real file SQLite enforces PRAGMA cache_size=-8000 & temp_store=MEMORY (2) and survives interleaved WAL multi-connection read/write without lock errors', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-mirror-pragma-'));
+  const dbPath = path.join(dir, 'pragma-wal.sqlite');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  // Check :memory: DB PRAGMAs too
+  const memDb = new AppDatabase(':memory:');
+  t.after(() => memDb.close());
+  assert.equal(memDb.getRawDb().prepare('PRAGMA cache_size').get().cache_size, -8000);
+  assert.equal(memDb.getRawDb().prepare('PRAGMA temp_store').get().temp_store, 2);
+
+  // Check real file-backed DB PRAGMAs
+  const db1 = new AppDatabase(dbPath);
+  t.after(() => db1.close());
+  const raw1 = db1.getRawDb();
+  assert.equal(raw1.prepare('PRAGMA cache_size').get().cache_size, -8000);
+  assert.equal(raw1.prepare('PRAGMA temp_store').get().temp_store, 2);
+  assert.equal(String(raw1.prepare('PRAGMA journal_mode').get().journal_mode).toLowerCase(), 'wal');
+  assert.equal(raw1.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+
+  // Seed 40 users on connection 1
+  const createdUsers = [];
+  for (let i = 1; i <= 40; i++) {
+    const reg = db1.createUser({
+      username: `wal_u_${i}`,
+      password: 'Password123!',
+      preferredQuwanId: String(86000000 + i),
+    });
+    assert.equal(reg.ok, true);
+    const save = createFreshSave(0, `并发${i}`, 'M', '0001 源深镇', 'huoxintu', reg.user.quwanId);
+    save.party = [makeReadyPet('huoxintu', 25)];
+    assert.equal(db1.upsertSaveSlot(reg.user.id, 0, save).ok, true);
+    createdUsers.push({ id: reg.user.id, quwanId: reg.user.quwanId, save });
+  }
+
+  // Open second connection on the same WAL file and verify PRAGMAs + interleaved writes/reads
+  const db2 = new AppDatabase(dbPath);
+  t.after(() => db2.close());
+  const raw2 = db2.getRawDb();
+  assert.equal(raw2.prepare('PRAGMA cache_size').get().cache_size, -8000);
+  assert.equal(raw2.prepare('PRAGMA temp_store').get().temp_store, 2);
+
+  for (let round = 0; round < 15; round++) {
+    const target = createdUsers[round];
+    const updated = { ...target.save, playerName: `并发改名${round}`, pearls: 1000 + round };
+    const up = db2.upsertSaveSlot(target.id, 0, updated, 1);
+    assert.equal(up.ok, true);
+    if (round % 3 === 0) {
+      db2.setUserAllowTownMirror(target.id, false);
+    }
+    const candidates = db1.listTownMirrorCandidates(120);
+    assert.ok(candidates.length > 0);
+    if (round % 3 === 0) {
+      assert.ok(
+        !candidates.some((c) => c.userId === target.id),
+        `WAL concurrent opt-out for user ${target.id} must be immediately visible to reader`,
+      );
+    } else {
+      const updatedCandidate = candidates.find((c) => c.userId === target.id);
+      assert.equal(updatedCandidate?.nickname, `并发改名${round}`);
+    }
   }
 });
