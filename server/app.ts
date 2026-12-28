@@ -1311,8 +1311,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const pvpStore = new PvpStore(rawDb, { now });
   const pvpRooms = new PvpRoomManager({
     store: pvpStore,
-    resolveUserSave: (userId, slotIndex) =>
-      db.getPreferredOrLatestSaveSlot(userId, slotIndex)?.save ?? null,
+    resolveUserSave: (userId, slotIndex) => db.getPvpSavedRoster(userId, slotIndex),
     resolveTownMirrorTarget: (quwanId) => db.getTownMirrorSparTarget(quwanId),
     claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
     onTelemetry: (event, userId, meta) => {

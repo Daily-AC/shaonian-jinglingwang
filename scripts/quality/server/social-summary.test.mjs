@@ -676,7 +676,7 @@ test('social-summary direct-write maintenance: authoritative actions, mail credi
     targetUserId: viewer.id,
     rewardDate: '2026-12-24',
     matchId: 'mirror_m_summary_1',
-    slotIndex: 0,
+    challengerSlot: app.db.getPvpSavedRoster(actor.id, 0).selectedSlot,
   });
   assert.equal(sparReward.updatedSlot?.slotIndex, 0);
   actor.version = sparReward.updatedSlot.version;

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import type { SaveSlot, SpriteInstance } from '../../src/data/types.ts';
+import type { SpriteInstance } from '../../src/data/types.ts';
+import type { PvpSavedRoster, PvpSlotSelection } from '../db.ts';
 import type {
   PvpBotDifficulty,
   PvpClientWsMessage,
@@ -111,7 +112,7 @@ export interface PvpRoomManagerOptions {
   seedFactory?: (roomId: string, p1UserId: number, p2UserId: number) => number;
   idFactory?: () => string;
   codeFactory?: () => string;
-  resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
+  resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => PvpSavedRoster | null;
   resolveTownMirrorTarget?: (quwanId: string) => {
     userId: number;
     quwanId: string;
@@ -124,7 +125,7 @@ export interface PvpRoomManagerOptions {
     targetUserId: number;
     matchId: string;
     rewardDate: string;
-    slotIndex?: 0 | 1 | 2;
+    challengerSlot: PvpSlotSelection | null;
   }) => TownMirrorSparRewardInfo;
   onTelemetry?: (
     event: PvpTelemetryEvent,
@@ -184,7 +185,7 @@ interface ActiveRoomRecord {
   mirrorTargetUserId?: number;
   mirrorTargetQuwanId?: string;
   mirrorRule?: TownMirrorSparRule;
-  challengerSlotIndex?: 0 | 1 | 2;
+  challengerSlot?: PvpSlotSelection | null;
 }
 
 export function createSystemScheduler(): PvpScheduler {
@@ -311,7 +312,7 @@ export class PvpRoomManager {
   private readonly seedFactory: (roomId: string, p1UserId: number, p2UserId: number) => number;
   private readonly idFactory: () => string;
   private readonly codeFactory: () => string;
-  private readonly resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
+  private readonly resolveUserSave?: PvpRoomManagerOptions['resolveUserSave'];
   private readonly resolveTownMirrorTarget?: PvpRoomManagerOptions['resolveTownMirrorTarget'];
   private readonly claimTownMirrorReward?: PvpRoomManagerOptions['claimTownMirrorReward'];
   private readonly onTelemetry?: PvpRoomManagerOptions['onTelemetry'];
@@ -627,7 +628,7 @@ export class PvpRoomManager {
       slotIndex?: 0 | 1 | 2;
     },
     roomIdForError?: string,
-  ): { ok: true; party: SpriteInstance[]; nickname: string } | { ok: false } {
+  ): { ok: true; party: SpriteInstance[]; nickname: string; selectedSlot: PvpSlotSelection | null } | { ok: false } {
     if (mode === 'casual_free' && this.resolveUserSave) {
       const save = this.resolveUserSave(conn.userId, msg.slotIndex);
       if (!save || !Array.isArray(save.party) || save.party.length === 0) {
@@ -672,6 +673,7 @@ export class PvpRoomManager {
         ok: true,
         party: validation.normalizedParty,
         nickname: sanitizeNickname(save.playerName, conn.displayName),
+        selectedSlot: save.selectedSlot,
       };
     }
 
@@ -703,6 +705,7 @@ export class PvpRoomManager {
       ok: true,
       party: validation.normalizedParty,
       nickname,
+      selectedSlot: resolvedSave?.selectedSlot ?? null,
     };
   }
 
@@ -1023,6 +1026,7 @@ export class PvpRoomManager {
     const mode: PvpMode = msg.rule === 'fair_100' ? 'ranked_fair' : 'casual_free';
     let challengerParty: SpriteInstance[];
     let challengerNickname: string;
+    let challengerSlot: PvpSlotSelection | null;
 
     if (msg.rule === 'fair_100') {
       if (Array.isArray(msg.fairBuilds) && msg.fairBuilds.length > 0) {
@@ -1030,6 +1034,7 @@ export class PvpRoomManager {
         if (!resolved.ok) return;
         challengerParty = resolved.party;
         challengerNickname = resolved.nickname;
+        challengerSlot = resolved.selectedSlot;
       } else {
         const save = this.resolveUserSave ? this.resolveUserSave(conn.userId, msg.slotIndex) : null;
         const sourceParty =
@@ -1049,6 +1054,7 @@ export class PvpRoomManager {
           return;
         }
         challengerParty = check.normalizedParty;
+        challengerSlot = save?.selectedSlot ?? null;
         challengerNickname = save?.playerName?.trim()
           ? sanitizeNickname(save.playerName, conn.displayName)
           : msg.nickname
@@ -1060,6 +1066,7 @@ export class PvpRoomManager {
       if (!resolved.ok) return;
       challengerParty = resolved.party;
       challengerNickname = resolved.nickname;
+      challengerSlot = resolved.selectedSlot;
     }
 
     if (this.userQueuedMode.has(conn.userId)) {
@@ -1122,7 +1129,7 @@ export class PvpRoomManager {
       mirrorTargetUserId: target.userId,
       mirrorTargetQuwanId: target.quwanId,
       mirrorRule: msg.rule,
-      challengerSlotIndex: msg.slotIndex,
+      challengerSlot,
     });
   }
 
@@ -1306,7 +1313,7 @@ export class PvpRoomManager {
       mirrorTargetUserId?: number;
       mirrorTargetQuwanId?: string;
       mirrorRule?: TownMirrorSparRule;
-      challengerSlotIndex?: 0 | 1 | 2;
+      challengerSlot?: PvpSlotSelection | null;
     },
   ): void {
     const nowMs = this.scheduler.now();
@@ -1378,9 +1385,7 @@ export class PvpRoomManager {
         ? { mirrorTargetQuwanId: botConfig.mirrorTargetQuwanId }
         : {}),
       ...(botConfig?.mirrorRule ? { mirrorRule: botConfig.mirrorRule } : {}),
-      ...(botConfig?.challengerSlotIndex !== undefined
-        ? { challengerSlotIndex: botConfig.challengerSlotIndex }
-        : {}),
+      challengerSlot: botConfig?.challengerSlot,
     };
 
     this.activeRooms.set(roomId, room);
@@ -1754,7 +1759,7 @@ export class PvpRoomManager {
           targetUserId: room.mirrorTargetUserId,
           matchId: state.roomId,
           rewardDate,
-          slotIndex: room.challengerSlotIndex,
+          challengerSlot: room.challengerSlot ?? null,
         });
       } catch {
         // Never fail match finalization if reward credit hits a transient error

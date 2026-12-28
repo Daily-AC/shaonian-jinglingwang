@@ -467,7 +467,9 @@ export const PvpSettlementPlate: React.FC<PvpSettlementPlateProps> = ({
                     <span className="pvp-stl-strip-muted">
                       {mirrorReward.targetAlreadyRewarded
                         ? `今日已领过该训练师留影奖励（${mirrorReward.dailyRewardedCount}/${mirrorReward.dailyRewardLimit}）`
-                        : `今日切磋奖励 ${mirrorReward.dailyRewardedCount}/${mirrorReward.dailyRewardLimit} 已领完`}
+                        : mirrorReward.dailyCapReached
+                          ? `今日切磋奖励 ${mirrorReward.dailyRewardedCount}/${mirrorReward.dailyRewardLimit} 已领完`
+                          : '本场未发放奖励，不消耗今日次数'}
                     </span>
                   ) : (
                     <span className="pvp-stl-strip-muted">
