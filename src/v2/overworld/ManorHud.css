@@ -91,6 +91,19 @@
 .courtyard-free svg { position: absolute; left: -43%; top: -11%; color: #fff; fill: #fffded; filter: drop-shadow(0 0 4px #ffba00); }
 .courtyard-free svg:last-of-type { left: -49%; top: 79%; }
 .courtyard-door { left: 0; bottom: 0; width: 133px; height: 209px; }
+.courtyard-door .courtyard-sign {
+  left: 50%;
+  top: 72%;
+  width: 96%;
+  height: 46px;
+  scale: none;
+  pointer-events: none;
+}
+.courtyard-door:is(:hover,:focus-visible) .courtyard-sign { filter: brightness(1.13); }
+.courtyard .courtyard-door:focus-visible {
+  outline-offset: -6px;
+  box-shadow: inset 0 0 0 8px #84480a;
+}
 .courtyard-dock { position: absolute; left: 265px; top: 588px; width: 750px; height: 120px; }
 .courtyard-dock > img { width: 100%; height: 100%; filter: var(--manor-shadow); }
 .courtyard-dock button, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button {
@@ -105,7 +118,7 @@
 }
 .courtyard-dock button { left: 71px; top: -11px; }
 .courtyard-dock button:last-child { left: 575px; z-index: 2; }
-.courtyard-dock button img, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button img {
+.courtyard-dock button > img, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button img {
   filter: var(--manor-shadow);
   height: 78px;
   width: auto;
@@ -119,6 +132,18 @@
   background: radial-gradient(closest-side, #ffda7490, transparent);
 }
 .courtyard-dock button:hover { scale: 1.05; filter: brightness(1.08); }
+.courtyard-dock kbd { font: inherit; color: #ffdf75; }
+.courtyard-dock .courtyard-sign {
+  display: none;
+  top: -24px;
+  left: 50%;
+  width: 174px;
+  height: 48px;
+  font-size: 17px;
+  scale: none;
+  pointer-events: none;
+}
+.courtyard-dock button:is(:hover,:focus-visible,:active):enabled .courtyard-sign { display: grid; }
 [class~="v2-ow-live-manor"] [class~="flash-icon-label"] { margin: 0; font-size: 22px; line-height: 1; }
 [class~="v2-ow-live-manor"] {
   z-index: var(--z-hud);
@@ -266,7 +291,7 @@
   .courtyard-dock button:last-child {
     left: 401px;
   }
-  .courtyard-dock button img, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) img {
+  .courtyard-dock button > img, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) img {
     height: 54px;
   }
   .courtyard-dock button::before, [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child)::before {
@@ -311,6 +336,9 @@
   .courtyard .courtyard-free { scale: 1.2; }
   .courtyard-sign { scale: 1.38; pointer-events: none; }
   .courtyard [data-manor]:is(:hover,:focus-visible) .courtyard-sign { scale: 1.4; }
+  /* Keep both signs above the story reward and the enlarged dock. */
+  .courtyard-door .courtyard-sign { top: 16%; }
+  .courtyard-dock .courtyard-sign { left: 78%; top: -54px; }
   .courtyard-dock { scale: 1.6; top: 668px; }
   [class~="v2-ow-live-manor"] button[aria-label="游戏设置"] { scale: 1.8; top: 26px; right: 35px; }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child,:last-child) { scale: 1.6; top: 649px; }
@@ -427,11 +455,19 @@
 }
 [data-scene="manor"] .courtyard-dock button { left: 10%; bottom: .6dvh; }
 [data-scene="manor"] .courtyard-dock button:last-child { left: 74%; }
+[data-scene="manor"] .courtyard-dock .courtyard-sign {
+  left: 90%;
+  top: -19px;
+  width: min(46vw, 156px);
+  height: 40px;
+  padding-top: 10px;
+  font-size: min(4vw, 15px);
+}
 [class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:nth-child(2) { left: 26%; }
 [class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:nth-child(3) { left: 42%; }
 [class~="game-stage"]:has([data-scene="manor"]) [aria-label="庄园快捷栏"] button:nth-child(4) { left: 58%; }
-[class~="game-stage"]:has([data-scene="manor"]) :is(.courtyard-dock,[aria-label="庄园快捷栏"]) button:not(:last-child) img,
-[data-scene="manor"] .courtyard-dock button img { height: min(11vw, 5.6dvh); }
+[class~="game-stage"]:has([data-scene="manor"]) :is(.courtyard-dock,[aria-label="庄园快捷栏"]) button:not(:last-child) > img,
+[data-scene="manor"] .courtyard-dock button > img { height: min(11vw, 5.6dvh); }
 [class~="game-stage"]:has([data-scene="manor"]) :is(.courtyard-dock,[aria-label="庄园快捷栏"]) button span {
   font-size: min(3.8vw, 1.9dvh);
   -webkit-text-stroke-width: 3px;

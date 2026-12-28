@@ -45,6 +45,7 @@ import {
   toggleDisplayStage,
 } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { V2GameButton } from '../kit/V2SurfaceKit.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import {
   ActionPlateButton,
@@ -456,6 +457,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const charmHintId = React.useId();
   const [selectedUid, setSelectedUid] = useState<string>(() => {
     if (initialSelectedUid && save.party.some((p) => p.uid === initialSelectedUid)) {
       return initialSelectedUid;
@@ -1699,18 +1701,20 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                           <div className="v2-pt-bio-meta">
                             <span>相遇日期：{formatV2CaughtDate(selected.caughtDate)}</span>
                             {onOpenCharmBoard ? (
-                              <button
-                                type="button"
+                              <V2GameButton
+                                tone="wood"
                                 className="v2-pt-charm-link"
+                                hidden={cpInfoOpen || sixStarOpen}
                                 aria-label="打开护符盘"
-                                title="打开六芒星护符盘"
+                                aria-describedby={charmHintId}
                                 onClick={() => {
                                   audio.playSfx('click');
                                   onOpenCharmBoard(selected.uid);
                                 }}
                               >
-                                护符盘 {equippedCharms}/6 ›
-                              </button>
+                                <span id={charmHintId}>打开六芒星护符盘 {equippedCharms}/6</span>
+                                <span aria-hidden="true"> ›</span>
+                              </V2GameButton>
                             ) : (
                               <span>护符：{equippedCharms}/6</span>
                             )}
