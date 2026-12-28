@@ -13,6 +13,7 @@ import {
   calcBattleExpReward,
   calcPearlReward,
   calcPetCp,
+  cloneSprite,
   createSpriteInstance,
   expForLevel,
   MAX_EV_SINGLE,
@@ -272,15 +273,7 @@ export function buildDemoEvParty(): SpriteInstance[] {
 }
 
 export function cloneSpriteInstance(inst: SpriteInstance): SpriteInstance {
-  return {
-    ...inst,
-    ivs: { ...inst.ivs },
-    evs: { ...inst.evs },
-    skillIds: [...inst.skillIds],
-    skillPps: { ...inst.skillPps },
-    learnedSkillIds: [...inst.learnedSkillIds],
-    charms: [...inst.charms],
-  };
+  return cloneSprite(inst);
 }
 
 export { MAX_EV_SINGLE, MAX_EV_TOTAL };

@@ -49,6 +49,7 @@ import {
   calcStats,
   calcWave2BattleExpShare,
   checkPreActionStatus,
+  cloneSprite,
   getCapturePityThreshold,
   getDisplaySpeciesId,
   getEffectiveSpeed,
@@ -1055,25 +1056,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     const earnedStamps = preset.rewardStamps ?? 0;
     const earnedItems = preset.rewardItems ? preset.rewardItems.map((it) => ({ ...it })) : [];
 
-    const updatedParty = playerPartyRef.current.map((pet) => ({
-      ...pet,
-      ivs: { ...pet.ivs },
-      evs: { ...pet.evs },
-      skillIds: [...pet.skillIds],
-      learnedSkillIds: [...pet.learnedSkillIds],
-      skillPps: { ...pet.skillPps },
-      charms: [...pet.charms],
-    }));
+    const updatedParty = playerPartyRef.current.map(cloneSprite);
     const preExpLead = updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance;
-    const preExpHeroPet: SpriteInstance = {
-      ...preExpLead,
-      ivs: { ...preExpLead.ivs },
-      evs: { ...preExpLead.evs },
-      skillIds: [...preExpLead.skillIds],
-      learnedSkillIds: [...preExpLead.learnedSkillIds],
-      skillPps: { ...preExpLead.skillPps },
-      charms: [...preExpLead.charms],
-    };
+    const preExpHeroPet: SpriteInstance = cloneSprite(preExpLead);
 
     const pendingEvolveUids: string[] = [];
     let anyLeveledUp = false;
@@ -1343,7 +1328,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
       const result: V2BattleCompleteResult = {
         outcome: finalOutcome,
-        updatedParty: playerPartyRef.current.map((p) => ({ ...p, skillPps: { ...p.skillPps } })),
+        updatedParty: playerPartyRef.current.map(cloneSprite),
         consumedItems,
         earnedPearls: 0,
         earnedStamps: 0,

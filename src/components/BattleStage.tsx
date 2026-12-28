@@ -48,6 +48,7 @@ import {
   calcWave2BattleExpShare,
   canUseItemOnPet,
   checkPreActionStatus,
+  cloneSprite,
   createDefaultStages,
   evaluateGymRank,
   evaluateLegendRank,
@@ -196,16 +197,6 @@ class AbortWaitError extends Error {
     super('aborted');
   }
 }
-
-const cloneSprite = (s: SpriteInstance): SpriteInstance => ({
-  ...s,
-  ivs: { ...s.ivs },
-  evs: { ...s.evs },
-  skillIds: [...s.skillIds],
-  skillPps: { ...s.skillPps },
-  learnedSkillIds: [...s.learnedSkillIds],
-  charms: [...s.charms],
-});
 
 const spriteLabel = (s: SpriteInstance): string => s.nickname?.trim() || getSpecies(s.speciesId).name;
 const shieldLabel = (k: ShieldState['kind']): string =>

@@ -1,4 +1,5 @@
 import { getPageAccountEpoch, openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { cloneSprite } from '../../engine/core.ts';
 import { SPECIES, getSpecies } from '../../data/sprites.ts';
 import { NATURES } from '../../data/world.ts';
 import type { SpriteInstance } from '../../data/types.ts';
@@ -396,15 +397,9 @@ export function clampCasualPartyForPvp(party: readonly SpriteInstance[]): Sprite
         over -= drop;
       }
     }
-    return {
-      ...pet,
-      ivs: { ...pet.ivs },
-      evs,
-      skillIds: [...pet.skillIds],
-      skillPps: { ...pet.skillPps },
-      learnedSkillIds: [...pet.learnedSkillIds],
-      charms: [...pet.charms],
-    };
+    const cloned = cloneSprite(pet);
+    cloned.evs = evs;
+    return cloned;
   });
 }
 

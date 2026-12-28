@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { SpriteInstance } from '../data/types.ts';
-import { MAX_PARTY_SIZE } from '../engine/core.ts';
+import { cloneSprite, MAX_PARTY_SIZE } from '../engine/core.ts';
 import { GYMS, ITEMS } from '../data/world.ts';
 import { BattleV2 } from '../v2/battle/BattleV2.tsx';
 import {
@@ -29,15 +29,7 @@ export interface BattleV2AdapterProps extends BattleStageProps {
 }
 
 function cloneParty(list: readonly SpriteInstance[]): SpriteInstance[] {
-  return list.map((p) => ({
-    ...p,
-    ivs: { ...p.ivs },
-    evs: { ...p.evs },
-    skillIds: [...p.skillIds],
-    learnedSkillIds: [...p.learnedSkillIds],
-    skillPps: { ...p.skillPps },
-    charms: [...p.charms],
-  }));
+  return list.map(cloneSprite);
 }
 
 function resolveV2Mode(mode: BattleStageProps['config']['mode']): V2BattleMode {
