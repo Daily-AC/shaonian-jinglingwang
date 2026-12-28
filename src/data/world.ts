@@ -654,7 +654,7 @@ export const COSTUMES: readonly CostumeDef[] = [
     charmValue: 990,
     pricePearls: 36000,
     priceStamps: 18,
-    description: '「王者之战」总冠军荣耀神装！黑金镶边长披风与鎏金王冠，全面强化出战六维！',
+    description: '「王者之战」总冠军荣耀神装！黑金镶边长披风与鎏金王冠，冒险出战时全面强化六维！',
     bonus: { hpPct: 0.08, atkPct: 0.08, defPct: 0.06, spatkPct: 0.08, spdefPct: 0.06, spdPct: 0.08 },
     bonusLabel: 'HP/攻/特攻/速 +8% · 双防 +6%',
     palette: {
@@ -3892,7 +3892,7 @@ export const QUWAN_TIMES_ISSUES: readonly QuwanTimesIssueDef[] = [
     archiveDexId: 386,
     teaseQuote: '哼哼，本大爷先闪去下一页耍酷咯！',
     catchHint: '第 2 页左上角闪过一道墨镜反光！',
-    newsItems: ['人物时装直接提供全队战斗属性与战力加成。', '每日活跃度满 100 即可领取秘制升级大餐。'],
+    newsItems: ['人物时装在冒险战斗中提供全队属性与战力加成。', '每日活跃度满 100 即可领取秘制升级大餐。'],
   },
   {
     issueNo: 8,

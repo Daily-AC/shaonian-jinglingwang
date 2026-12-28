@@ -72,6 +72,13 @@ const COSTUME_FILE_MAP: Record<string, { boy: string; girl: string }> = {
   },
 };
 
+export const COSTUME_PVE_ONLY_RULE_COPY = '属性加成仅在冒险战斗生效，不带入竞技场与各类切磋';
+
+export function hasCostumeStatBonus(bonus?: CostumeDef['bonus']): boolean {
+  if (!bonus) return false;
+  return Object.values(bonus).some((v) => typeof v === 'number' && v > 0);
+}
+
 export function resolveV2CostumeSprite(gender: 'boy' | 'girl', costumeId: string): string {
   const entry = COSTUME_FILE_MAP[costumeId] ?? COSTUME_FILE_MAP.starter_cap;
   return entry[gender];
@@ -138,6 +145,8 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
 
   const activeCostume = COSTUMES_BY_ID[previewId] ?? COSTUMES[0];
   const equippedCostume = COSTUMES_BY_ID[save.equippedCostumeId] ?? COSTUMES[0];
+  const activeBonusLabel = activeCostume.bonusLabel.trim();
+  const hasActiveBonus = hasCostumeStatBonus(activeCostume.bonus);
   const isEquipped = save.equippedCostumeId === activeCostume.id;
   const isOwned = ownedSet.has(activeCostume.id) || activeCostume.pricePearls === 0;
   const canBuyPearls = save.pearls >= activeCostume.pricePearls;
@@ -214,8 +223,14 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
     } catch {
       // The wardrobe remains usable without audio.
     }
-    if (owned) flashToast(`已换上【${costume.name}】！（${costume.bonusLabel}）`);
-    else if (byStamp) flashToast(`用 ${cost} 张邮票兑换并穿戴【${costume.name}】！`);
+    if (owned) {
+      const equipBonusLabel = costume.bonusLabel.trim();
+      flashToast(
+        hasCostumeStatBonus(costume.bonus) && equipBonusLabel
+          ? `已换上【${costume.name}】！（${equipBonusLabel}，仅冒险生效）`
+          : `已换上【${costume.name}】！`,
+      );
+    } else if (byStamp) flashToast(`用 ${cost} 张邮票兑换并穿戴【${costume.name}】！`);
     else flashToast(`成功购买并穿戴【${costume.name}】！装扮战力 +${Math.floor(costume.charmValue * 0.2)}`);
   };
 
@@ -342,7 +357,14 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
 
               <div className="v2-sh-mirror-meta">
                 <div className="v2-sh-mirror-name">{activeCostume.name}</div>
-                <span className="v2-sh-mirror-bonus">{activeCostume.bonusLabel}</span>
+                {hasActiveBonus && activeBonusLabel && (
+                  <span className="v2-sh-mirror-bonus">{activeBonusLabel}</span>
+                )}
+                {hasActiveBonus && (
+                  <p className="v2-sh-mirror-scope" data-v2-costume-scope="true">
+                    {COSTUME_PVE_ONLY_RULE_COPY}
+                  </p>
+                )}
                 <div className="v2-sh-mirror-desc">{activeCostume.description}</div>
               </div>
 
@@ -441,7 +463,9 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
                     </div>
 
                     <div className="v2-sh-costume-name">{c.name}</div>
-                    <div className="v2-sh-costume-bonus">{c.bonusLabel}</div>
+                    {hasCostumeStatBonus(c.bonus) && c.bonusLabel.trim() && (
+                      <div className="v2-sh-costume-bonus">{c.bonusLabel.trim()}</div>
+                    )}
                     <div className="v2-sh-costume-price">
                       {eq ? (
                         '✓ 已装备'

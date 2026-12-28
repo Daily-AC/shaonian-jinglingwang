@@ -16,7 +16,7 @@ test('all six outfits, both silhouettes and currency-specific ownership stay sep
   p.draw(Wardrobe);
   assert.equal(all('[data-v2-costume-card]').length,6);
   assert.ok(by('costume-state','equipped'));
-  expectRender(one('#root'), 'b6ac3cca04b6999c3c442b3a2a3e3d129d9a4b9bc0bc63d9016af846d26f15a7', 'wardrobe-base');
+  expectRender(one('#root'), '2a224d6be5943877402bb3a0c1e2d3d676db640f479a51833cb251fcfacead60', 'wardrobe-base');
   for(const gender of ['girl','boy']){
     pick('costume-gender',gender);
     for(const outfit of COSTUMES){
@@ -32,7 +32,7 @@ test('all six outfits, both silhouettes and currency-specific ownership stay sep
   assert.equal(by('costume-action','buy-stamps').disabled,true);
   card('cute_duck');
   assert.equal(by('costume-action','buy-pearls').disabled,false);
-  expectRender(one('#root'), '494d64979610ece3a16f7effe7ab495af3abe8038a64a9536e85d49a5fd096ae', 'wardrobe-budget');
+  expectRender(one('#root'), '76c6f4f0c004703e2fe3c00c70ae9ee41a36346d9a987e72b31e47b1d322ac1f', 'wardrobe-budget');
   action('buy-pearls');
   assert.equal(p.read().pearls,0);assert.equal(p.read().stamps,8);
   assert.equal(p.read().equippedCostumeId,'cute_duck');
@@ -41,7 +41,7 @@ test('all six outfits, both silhouettes and currency-specific ownership stay sep
   assert.equal(p.read().stamps,0);
   assert.deepEqual(p.read().ownedCostumes,['starter_cap','cute_duck','sprite_knight']);
   assert.match(p.notices().at(-1),/8 张邮票/);
-  expectRender(one('#root'), '0393fb5eeb8dbe0491ba84fd92970b7efdb05cac95d1c7a396c8d564c9fb64c9', 'wardrobe-claimed');
+  expectRender(one('#root'), '85c81131aebd2bf4160d4da769555a3dd12231a574cfd3686cf26ded0968407a', 'wardrobe-claimed');
   card('cute_duck');action('equip');
   assert.deepEqual(p.read().ownedCostumes,['starter_cap','cute_duck','sprite_knight']);
   assert.equal(p.read().equippedCostumeId,'cute_duck');
