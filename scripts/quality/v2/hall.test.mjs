@@ -265,6 +265,81 @@ test('the ribbon reads a long server name without changing roles or triggering a
   for (const action of ['enter', 'delete', 'create', 'switch', 'back']) assert.deepEqual(q.calls(action), []);
 });
 
+test('only the selected pedestal receives Tab after reading the second or third role', async t => {
+  const slots = demoSlots();
+  slots[2] = { ...slots[0], slotIndex: 2, playerName: '晴空', serverName: 'Ｗ'.repeat(40) };
+  const q = await characters(t, { slots });
+  const option = i => pedestal(i).querySelector('button');
+  for (const i of [1, 2]) {
+    focus(option(i));
+    key('ArrowUp', {}, option(i));
+    const info = document.activeElement;
+    click(info);
+    const close = one('[role=dialog] button');
+    assert.equal(key('Enter', { repeat: true }, close), true);
+    assert.ok(document.activeElement === close);
+    key('Escape');
+    assert.ok(document.activeElement === info);
+    assert.deepEqual(all('[role=option]').map(b => b.tabIndex), [0, 1, 2].map(n => n === i ? 0 : -1));
+    key('ArrowDown', {}, info);
+    assert.ok(document.activeElement === option(i));
+    assert.equal(option(i).ariaSelected, 'true');
+  }
+  key('ArrowLeft', {}, option(2));
+  assert.ok(document.activeElement === option(1));
+  key('ArrowRight', {}, option(1));
+  assert.ok(document.activeElement === option(2));
+  for (const action of ['enter', 'delete', 'create', 'switch', 'back']) assert.deepEqual(q.calls(action), []);
+});
+
+test('empty slots stay reachable by arrow keys without creating a role on focus or key repeat', async t => {
+  const q = await characters(t, { slots: [null, demoSlots()[1], null] });
+  const option = i => pedestal(i).querySelector('button');
+  focus(option(1));
+  key('ArrowRight', {}, option(1));
+  assert.ok(document.activeElement === option(2));
+  assert.equal(all('.v2-ob-party-details').length, 0);
+  assert.equal(key('Enter', { repeat: true }, option(2)), true);
+  key('ArrowUp', {}, option(2));
+  assert.ok(document.activeElement === option(2));
+  key('ArrowLeft', {}, option(2));
+  assert.ok(document.activeElement === option(1));
+  assert.equal(one('.v2-ob-party-trainer').textContent, q.slots[1].playerName);
+  assert.deepEqual(q.calls('create'), []);
+  clickSlot(0);
+  assert.deepEqual(q.calls('create'), [[0]]);
+});
+
+test('the unscaled server shortcut uses the same detail reader and retries the artwork on reconnect', async t => {
+  one('main').className = 'viewport-shell';
+  one('#root').className = 'stage-scaler';
+  const q = await characters(t);
+  const shortcut = one('.stage-scaler > .v2-ob-phone-server');
+  assert.equal(shortcut.textContent, '查看区服');
+  assert.equal(shortcut.tabIndex, -1);
+  click(shortcut);
+  const frame = one('[data-modal=char_server]');
+  const body = frame.querySelector('[data-modal-body]');
+  Object.defineProperties(body, { clientHeight: { value: 80 }, scrollHeight: { value: 160 } });
+  key('PageDown', {}, document.activeElement);
+  assert.equal(body.scrollTop, 80);
+  key('PageUp', {}, document.activeElement);
+  assert.equal(body.scrollTop, 0);
+  const art = frame.querySelector('button img');
+  assert.equal(art.hasAttribute('data-reader-ready'), false);
+  assert.ok(frame.textContent.includes(q.slots[0].serverName));
+  act(() => window.dispatchEvent(new Event('online')));
+  const replacement = one('[data-modal=char_server] button img');
+  assert.ok(replacement !== art);
+  trigger(replacement, 'load');
+  assert.equal(replacement.hasAttribute('data-reader-ready'), true);
+  choose('关闭所在区服');
+  assert.ok(document.activeElement === one('.v2-ob-party-details'));
+  focus(pedestal(2).querySelector('button'));
+  assert.equal(all('.v2-ob-phone-server').length, 0);
+  for (const action of ['enter', 'delete', 'create', 'switch', 'back']) assert.deepEqual(q.calls(action), []);
+});
+
 test('TrainerRegistration validates drafts, randomizes names, toggles gender and handles dismissal',async t=>{
   resetStage();
   const r=prepare(t);

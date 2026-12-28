@@ -1223,6 +1223,116 @@
   text-decoration: underline;
 }
 
+.v2-ob-phone-server {
+  display: none;
+}
+
+/* A second touch target below the scaled hall, anchored to its actual bottom edge. */
+@media (orientation: portrait) and (max-width: 820px) {
+  .v2-ob-phone-server {
+    display: block;
+    position: absolute;
+    top: calc(100% + clamp(8px, 2.5dvh, 22px));
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 28px;
+  }
+
+  .v2-ob-phone-server .v2-ob-sunny-pill-badge {
+    height: 50px;
+    min-width: 164px;
+  }
+
+  .v2-ob-phone-server .v2-ob-sunny-pill-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 18px;
+    color: #155f88;
+  }
+
+  body:has([aria-modal="true"]) .v2-ob-phone-server {
+    display: none;
+  }
+}
+
+/* Near-square phones have less than one button of sky before the rotation hint. */
+@media (orientation: portrait) and (min-aspect-ratio: 4/5) and (max-width: 820px) {
+  [data-screen="login"]:has([data-v2-screen="char_select"]) {
+    margin-bottom: 60px;
+  }
+}
+
+/* Only the character reader reserves space for both ends of the painted banner. */
+.v2-ob-server-reader {
+  display: contents;
+}
+
+.v2-ob-server-reader div[data-v2-modal="char_server"] {
+  padding: 40px 24px 34px;
+}
+
+.v2-ob-server-reader [data-modal="char_server"] > div {
+  background-color: #fff8e3;
+  padding: 0 6px 10px;
+  gap: 10px;
+}
+
+.v2-ob-server-reader [data-modal] div:has(> h2) {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  flex: none;
+  align-self: center;
+  width: min(288px, 76%);
+  margin-top: -44px;
+}
+
+/* Show ink on solid paper while loading, including a visible way out if art fails. */
+.v2-ob-server-reader img:not([data-reader-ready]) {
+  visibility: hidden;
+}
+
+.v2-ob-server-reader img:not([data-reader-ready]) + h2 {
+  background: #fff8e3;
+  padding: 2px 12px;
+  border: 2px solid #a0692b;
+  border-radius: 14px;
+}
+
+.v2-ob-server-reader button:not(:has([data-reader-ready])) {
+  color: #fff;
+  background: #165781;
+  border: 3px solid #efb553;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.v2-ob-server-reader button:not(:has([data-reader-ready]))::before {
+  content: '关闭';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+@media (max-height: 320px) {
+  .v2-ob-server-reader div[data-v2-modal="char_server"] {
+    padding: 28px 20px 14px;
+  }
+
+  .v2-ob-server-reader [data-modal] div:has(> h2) {
+    width: min(214px, 70%);
+    margin-top: -34px;
+  }
+
+  .v2-ob-server-reader [data-modal] h2 {
+    font-size: 18px;
+    margin-bottom: 7%;
+  }
+}
+
 .v2-ob-party-server-details {
   margin: auto 0;
   display: flex;
@@ -1230,6 +1340,7 @@
   align-items: center;
   gap: 12px;
   text-align: center;
+  text-wrap: balance;
   color: #7c4d1e;
   font-size: 16px;
   font-weight: 800;
@@ -1241,6 +1352,13 @@
   overflow-wrap: anywhere;
   font-size: 20px;
   color: #3e1f0d;
+}
+
+@media (max-height: 320px), (max-width: 320px) {
+  .v2-ob-party-server-details {
+    gap: 8px;
+    line-height: 1.3;
+  }
 }
 
 .v2-ob-party-medallions {

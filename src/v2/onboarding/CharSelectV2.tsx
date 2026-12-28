@@ -9,7 +9,7 @@
  *   - Safe 2-step Delete confirmation plaque (`tooltip_plaque.png`) with focus trap & ESC cancel
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search } from 'lucide-react';
 import type { SaveSlotSummary, SaveSlotsTuple } from '../../../shared/protocol.ts';
@@ -58,13 +58,33 @@ export interface CharSelectV2Props {
 const RANDOM_NAMES_M = ['星焰少年', '追风小智', '炽炎翼', '苍穹骑士', '雷鸣阿泽'] as const;
 const RANDOM_NAMES_F = ['青芽少女', '星月小羽', '微光晴儿', '琉璃梦', '花语小桃'] as const;
 
-function TrainerRibbonInfo({ slot, buttonRef }: {
+function TrainerRibbonInfo({ slot, buttonRef, returnToRole }: {
   slot: SaveSlotSummary;
-  buttonRef: React.Ref<HTMLButtonElement>;
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  returnToRole: () => void;
 }) {
+  const [stage, setStage] = useState<HTMLElement | null>(null);
   const [readingHost, setReadingHost] = useState<HTMLElement | null>(null);
+  const [artRevision, setArtRevision] = useState(0);
   const { playerName, serverName, badgeCount } = slot;
   const pearls = formatHudPearls(slot.pearls);
+
+  useLayoutEffect(() => {
+    setStage(buttonRef.current?.closest<HTMLElement>('.stage-scaler') ?? null);
+  }, [buttonRef]);
+
+  useEffect(() => {
+    if (!readingHost) return;
+    const retryArt = () => setArtRevision(n => n + 1);
+    window.addEventListener('online', retryArt);
+    return () => window.removeEventListener('online', retryArt);
+  }, [readingHost]);
+
+  const openDetails = () => {
+    // The phone shortcut shares the ribbon's keyboard stop and focus return.
+    buttonRef.current?.focus({ preventScroll: true });
+    setReadingHost(buttonRef.current?.closest<HTMLElement>('.viewport-shell') ?? document.body);
+  };
 
   return (
     <>
@@ -75,11 +95,12 @@ function TrainerRibbonInfo({ slot, buttonRef }: {
         aria-label={`查看${playerName}的区服全名，${serverName}，${badgeCount} 徽章，${pearls.exact} 珍珠`}
         aria-haspopup="dialog"
         aria-keyshortcuts="ArrowUp"
-        onClick={(event) => {
-          // Give the focus trap a return target even on browsers that do not focus tapped buttons.
-          event.currentTarget.focus({ preventScroll: true });
-          // Keep the reading surface outside the scaled stage, including in fullscreen.
-          setReadingHost(event.currentTarget.closest<HTMLElement>('.viewport-shell') ?? document.body);
+        onClick={openDetails}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            returnToRole();
+          }
         }}
       >
         <span className={`v2-ob-party-trainer${playerName.length >= 10 ? ' v2-ob-party-trainer--compact' : ''}`}>
@@ -91,19 +112,55 @@ function TrainerRibbonInfo({ slot, buttonRef }: {
           <Search size={15} strokeWidth={2.6} aria-hidden="true" />
         </span>
       </button>
-      {readingHost && createPortal(
-        <V2ModalFrame
-          modalId="char_server"
-          heading="所在区服"
-          width={450}
-          height={244}
-          onClose={() => setReadingHost(null)}
+      {stage && createPortal(
+        <button
+          className="v2-ob-phone-server"
+          type="button"
+          tabIndex={-1}
+          aria-haspopup="dialog"
+          onClick={openDetails}
         >
-          <div className="v2-ob-party-server-details">
-            <strong>{serverName}</strong>
-            <span>{badgeCount} 徽章 · {pearls.exact} 珍珠</span>
-          </div>
-        </V2ModalFrame>,
+          <SunnyPillBadge><Search size={20} aria-hidden="true" />查看区服</SunnyPillBadge>
+        </button>,
+        stage,
+      )}
+      {readingHost && createPortal(
+        <div
+          className="v2-ob-server-reader"
+          onKeyDown={(event) => {
+            // The frame keeps keyboard focus on Close, even in a very short window.
+            const body = event.currentTarget.querySelector<HTMLElement>('[data-modal-body]');
+            if (!body || body.scrollHeight <= body.clientHeight) return;
+            const page = body.clientHeight;
+            const distances: Record<string, number> = {
+              ArrowUp: -32, ArrowDown: 32, PageUp: -page, PageDown: page,
+              Home: -body.scrollHeight, End: body.scrollHeight,
+            };
+            const delta = distances[event.key];
+            if (delta) {
+              event.preventDefault();
+              body.scrollTop += delta;
+            }
+          }}
+          onLoadCapture={(event) => {
+            const target = event.target;
+            if (target instanceof HTMLElement && target.tagName === 'IMG') target.dataset.readerReady = '';
+          }}
+        >
+          <V2ModalFrame
+            key={artRevision}
+            modalId="char_server"
+            heading="所在区服"
+            width={450}
+            height={244}
+            onClose={() => setReadingHost(null)}
+          >
+            <div className="v2-ob-party-server-details">
+              <strong>{serverName}</strong>
+              <span>{badgeCount} 徽章 · {pearls.exact} 珍珠</span>
+            </div>
+          </V2ModalFrame>
+        </div>,
         readingHost,
       )}
     </>
@@ -415,6 +472,8 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   const [deleteFinished, setDeleteFinished] = useState(false);
   const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  const ribbonInfoRef = useRef<HTMLButtonElement | null>(null);
+  const pedestalRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selectedSlot = slots[selectedIdx];
   const modalOpen = deletingSlot !== null;
   useV2FocusTrap(deleteModalRef, modalOpen);
@@ -422,7 +481,8 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     if (busy) return;
     if (modalOpen) setDeletingSlot(null);
     else if (loadError) setLoadError(null);
-    else onBack();
+    // Holding Escape after closing the reader must not leave the hall.
+    else if (document.activeElement !== ribbonInfoRef.current) onBack();
   }, 58);
 
   const handleFocusPedestal = (idx: 0 | 1 | 2) => {
@@ -472,7 +532,6 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   });
 
   const allEmpty = slots.every((s) => s === null);
-  const ribbonInfoRef = useRef<HTMLButtonElement | null>(null);
 
   const selectedMedallions = selectedSlot
     ? selectedSlot.partyPreview && selectedSlot.partyPreview.length > 0
@@ -582,7 +641,12 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
         </button>
       }
     >
-      <div className="v2-ob-char-stage">
+      <div
+        className="v2-ob-char-stage"
+        onKeyDownCapture={(event) => {
+          if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+        }}
+      >
         {loadError ? (
           <div className="v2-ob-state-center" data-testid="v2-char-error">
             <p className="v2-ob-state-title">{loadError}</p>
@@ -616,7 +680,12 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
               />
               <div className="v2-ob-party-ribbon-inner">
                 {selectedSlot ? (
-                  <TrainerRibbonInfo key={selectedIdx} slot={selectedSlot} buttonRef={ribbonInfoRef} />
+                  <TrainerRibbonInfo
+                    key={selectedIdx}
+                    slot={selectedSlot}
+                    buttonRef={ribbonInfoRef}
+                    returnToRole={() => pedestalRefs.current[selectedIdx]?.focus()}
+                  />
                 ) : (
                   <div className="v2-ob-party-info">
                     <span className="v2-ob-party-trainer is-invite">新训练师启程</span>
@@ -694,15 +763,20 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                     <button
                       type="button"
                       role="option"
+                      ref={(el) => { pedestalRefs.current[idx] = el; }}
+                      tabIndex={isSelected ? 0 : -1}
                       aria-selected={isSelected}
                       className={`v2-ob-pedestal-trigger j92-role-card csel-gh-slot${slot ? ' is-filled' : ''}`}
                       disabled={modalOpen || busy}
                       onFocus={() => handleFocusPedestal(idx)}
                       onKeyDown={(event) => {
-                        // Tabbing through other pedestals would change the selected trainer.
-                        if (slot && event.key === 'ArrowUp' && ribbonInfoRef.current) {
+                        // One Tab stop for the listbox. Only deliberate navigation changes roles.
+                        if (event.key === 'ArrowUp' && slot) {
                           event.preventDefault();
-                          ribbonInfoRef.current.focus();
+                          ribbonInfoRef.current?.focus();
+                        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                          event.preventDefault();
+                          pedestalRefs.current[idx + (event.key === 'ArrowLeft' ? -1 : 1)]?.focus();
                         }
                       }}
                       onClick={() => slot ? handleFocusPedestal(idx) : onCreateNew(idx)}
