@@ -310,6 +310,22 @@ test('empty slots stay reachable by arrow keys without creating a role on focus 
   assert.deepEqual(q.calls('create'), [[0]]);
 });
 
+test('pointer focus does not move an empty slot before click and only leaving the roster resets scroll', async t => {
+  const shell = one('main');
+  shell.className = 'viewport-shell';
+  const q = await characters(t, { slots: [null, demoSlots()[1], null] });
+  shell.scrollTop = 49;
+  const empty = pedestal(2).querySelector('button');
+  if (!trigger(empty, 'mousedown', { button: 0 })) focus(empty);
+  assert.equal(one('.v2-ob-party-trainer').textContent, q.slots[1].playerName);
+  assert.equal(shell.scrollTop, 49);
+  click(empty);
+  assert.ok(document.activeElement === empty);
+  assert.deepEqual(q.calls('create'), [[2]]);
+  unmount();
+  assert.equal(shell.scrollTop, 0);
+});
+
 test('the unscaled server shortcut uses the same detail reader and retries the artwork on reconnect', async t => {
   one('main').className = 'viewport-shell';
   one('#root').className = 'stage-scaler';

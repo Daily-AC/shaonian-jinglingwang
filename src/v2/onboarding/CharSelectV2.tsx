@@ -472,17 +472,29 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   const [deleteFinished, setDeleteFinished] = useState(false);
   const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const ribbonInfoRef = useRef<HTMLButtonElement | null>(null);
   const pedestalRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selectedSlot = slots[selectedIdx];
   const modalOpen = deletingSlot !== null;
+  // The next screen reuses the viewport but no longer allows touch scrolling.
+  useLayoutEffect(() => {
+    const viewport = stageRef.current?.closest<HTMLElement>('.viewport-shell');
+    return () => {
+      if (viewport) viewport.scrollTop = 0;
+    };
+  }, []);
   useV2FocusTrap(deleteModalRef, modalOpen);
   useV2EscapeHatch('v2-char-back-esc', true, () => {
     if (busy) return;
     if (modalOpen) setDeletingSlot(null);
     else if (loadError) setLoadError(null);
     // Holding Escape after closing the reader must not leave the hall.
-    else if (document.activeElement !== ribbonInfoRef.current) onBack();
+    else if (document.activeElement !== ribbonInfoRef.current) {
+      // Leave focus on the departing screen, not on the shared installation guide.
+      pedestalRefs.current[selectedIdx]?.focus({ preventScroll: true });
+      onBack();
+    }
   }, 58);
 
   const handleFocusPedestal = (idx: 0 | 1 | 2) => {
@@ -642,6 +654,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
       }
     >
       <div
+        ref={stageRef}
         className="v2-ob-char-stage"
         onKeyDownCapture={(event) => {
           if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
@@ -768,6 +781,10 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                       aria-selected={isSelected}
                       className={`v2-ob-pedestal-trigger j92-role-card csel-gh-slot${slot ? ' is-filled' : ''}`}
                       disabled={modalOpen || busy}
+                      onMouseDown={(event) => {
+                        // Focusing an empty slot would remove the shortcut and move the target before click.
+                        if (event.button === 0 && !slot && selectedSlot) event.preventDefault();
+                      }}
                       onFocus={() => handleFocusPedestal(idx)}
                       onKeyDown={(event) => {
                         // One Tab stop for the listbox. Only deliberate navigation changes roles.
@@ -779,7 +796,11 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                           pedestalRefs.current[idx + (event.key === 'ArrowLeft' ? -1 : 1)]?.focus();
                         }
                       }}
-                      onClick={() => slot ? handleFocusPedestal(idx) : onCreateNew(idx)}
+                      onClick={(event) => {
+                        if (slot) return handleFocusPedestal(idx);
+                        event.currentTarget.focus({ preventScroll: true });
+                        onCreateNew(idx);
+                      }}
                     >
                       <div
                         className="v2-ob-pedestal-actors"
