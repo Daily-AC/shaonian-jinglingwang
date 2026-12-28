@@ -804,3 +804,34 @@ for (const [step, title] of [[1, '精灵捕捉'], [2, '世界地图'], [3, '我�
     assert.ok(child.home.currentTutDef.hint.length > 0);
   });
 }
+
+test('a retired-role prompt owns keyboard input across rotation and returns control after reselection', async t => {
+  const q = await start(t);
+  await q.world();
+  await q.resize(390, 844);
+  assert.equal(child.world.disabled, false);
+  await press(() => one('.festival-door').click());
+  const report = child.festival.onSessionError;
+  await press(() => child.festival.onClose());
+  assert.equal(child.world.disabled, false);
+  await press(() => report(new ApiError({ status: 412, code: 'SLOT_RETIRED', message: 'expired' })));
+  const dialog = one('[aria-labelledby="sguard-lock-title"]');
+  const action = dialog.querySelector('button');
+  for (const [width, height] of [[390, 844], [844, 390], [1280, 720]]) {
+    await q.resize(width, height, width < 1024);
+    // The world listens on window, so an inert DOM subtree alone cannot
+    // keep it from consuming Space or reacting to movement keys.
+    assert.equal(child.world.disabled, true);
+    assert(one('.stage-scaler').hasAttribute('inert'));
+    assert.equal(dialog.closest('.game-stage'), null);
+    assert.equal(has('rotate'), false);
+    assert.equal(document.activeElement, action);
+    assert.equal(key('Escape'), true);
+  }
+  await press(() => action.click());
+  await q.world(1);
+  assert.equal(child.world.save.slotIndex, 1);
+  assert.equal(child.world.disabled, false);
+  assert(!one('.stage-scaler').hasAttribute('inert'));
+  assert.equal(all('#sguard-lock-title').length, 0);
+});

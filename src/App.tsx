@@ -7421,7 +7421,7 @@ export default function App() {
                   }
                 }}
                 playerChatBubble={chatBubbleText}
-                disabled={Boolean(activeModal || dialogue || battle || megaCinema || loadingState || assetLoading)}
+                disabled={Boolean(roleChanged || activeModal || dialogue || battle || megaCinema || loadingState || assetLoading)}
                 handleRef={worldRef}
               />
 
