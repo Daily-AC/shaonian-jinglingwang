@@ -592,6 +592,118 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
   };
 }
 
+// Keep the desktop guide open and leave a scrolled roster through both routes.
+async function checkScrolledRosterExit(cdp, evalJs, assertCheck) {
+  const touch = (type, x, y) => cdp('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, radiusX: 5, radiusY: 5 }],
+  });
+  const tap = async selector => {
+    const point = await evalJs(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null;
+      const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    if (!point) throw new Error('Unreachable roster control: ' + selector);
+    await touch('touchStart', point.x, point.y);
+    await touch('touchEnd');
+  };
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 401, mobile: true, deviceScaleFactor: 1 });
+  await cdp('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 34 } });
+  const enter = '[data-testid="v2-char-enter-cta"]';
+  const back = '[data-testid="v2-server-back"]';
+  const guide = "document.querySelector('.mob-gh-install-card')";
+  const frame = () => evalJs('new Promise(resolve => requestAnimationFrame(() => resolve(true)))');
+  const role = await evalJs("document.querySelector('.v2-ob-party-trainer').textContent");
+  for (const [kind, target] of [['occupied', enter], ['empty', '.is-empty .v2-ob-pedestal-trigger']]) {
+    await waitFor(evalJs, `document.querySelector('${enter}') && document.querySelector('.mob-gh-portrait-btn--save')`);
+    await frame();
+    if (!await evalJs(`Boolean(${guide})`)) await tap('.mob-gh-portrait-btn--save');
+    if (!await waitFor(evalJs, guide, 2500)) throw new Error('Desktop guide did not open');
+    // Drag just far enough to scroll the hall while the empty pedestal is still on screen.
+    await touch('touchStart', 154, 340);
+    for (let y = 330; y >= 260; y -= 10) {
+      await touch('touchMove', 154, y);
+      await frame();
+    }
+    await touch('touchEnd');
+    await frame();
+    const before = await evalJs("document.querySelector('.viewport-shell').scrollTop");
+    await tap(target);
+    if (!await waitFor(evalJs, `document.querySelector('${back}')`)) throw new Error('Server list did not open');
+    const result = await evalJs(`(async () => {
+      await document.fonts.ready;
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const buttons = document.querySelectorAll('${back}, [data-testid="v2-server-quick-enter"], .v2-ob-server-bar');
+      const visible = [...buttons].filter(el => {
+        const b = el.getBoundingClientRect();
+        return b.top >= 0 && b.bottom <= innerHeight - 34 &&
+          el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+      });
+      return { scroll: document.querySelector('.viewport-shell').scrollTop, visible: visible.length,
+        pilot: document.querySelector('.v2-ob-server-pilot strong').textContent, guide: Boolean(${guide}) };
+    })()`);
+    // First Tab should reach Back, not scroll the retained guide's close button into view.
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    }
+    await frame();
+    result.tab = await evalJs(`document.activeElement === document.querySelector('${back}') &&
+      document.querySelector('.viewport-shell').scrollTop === 0`);
+    assertCheck('roster_scrolled_exit_' + kind, before > 0 && result.scroll === 0 && result.visible === 10 && result.tab &&
+      result.guide && result.pilot === (kind === 'occupied' ? role : '趣丸岛'), { before, ...result });
+    // Recover only after recording a failed check so the other route runs independently.
+    if ((result.scroll !== 0 || !result.tab) && result.guide) {
+      await tap('.mob-gh-portrait-btn--save');
+      await waitFor(evalJs, '!' + guide);
+    }
+    await tap(back);
+  }
+  await waitFor(evalJs, `document.querySelector('${enter}')`);
+}
+
+// The role shortcut and rotation controls must both fit between the safe insets.
+async function checkPortraitRoster(cdp, evalJs, assertCheck) {
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  try {
+    for (const [width, height, top, bottom] of [[390, 488, 47, 34], [320, 401, 0, 34], [320, 401, 47, 34]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, mobile: true, deviceScaleFactor: 1 });
+      await cdp('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom } });
+      await waitFor(evalJs, `document.querySelector('.mob-gh-portrait-bar') && innerWidth === ${width}`);
+      const fit = await evalJs(`(async () => {
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const shortcut = document.querySelector('.v2-ob-phone-server');
+        const hint = document.querySelector('.mob-gh-portrait-bar');
+        if (!shortcut || !hint) return null;
+        const stage = document.querySelector('.game-stage').getBoundingClientRect();
+        const b = shortcut.getBoundingClientRect();
+        const corners = [0.12, 0.5, 0.88];
+        const clear = corners.every(x => corners.every(y =>
+          shortcut.contains(document.elementFromPoint(b.left + b.width * x, b.top + b.height * y))));
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, clear,
+          above: b.top - stage.bottom, below: hint.getBoundingClientRect().top - b.bottom,
+          available: b.top >= ${top} && b.bottom <= innerHeight - ${bottom} && b.height >= 44 };
+      })()`);
+      let opened = false;
+      if (fit) {
+        await cdp('Input.dispatchTouchEvent', {
+          type: 'touchStart', touchPoints: [{ x: fit.x, y: fit.y, radiusX: 5, radiusY: 5 }],
+        });
+        await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        opened = await waitFor(evalJs, `document.querySelector('[data-modal="char_server"]')`, 2000);
+        if (opened) await evalJs(`document.querySelector('[data-modal="char_server"] button').click()`);
+      }
+      assertCheck(`roster_portrait_${width}_${height}_${top}_${bottom}`,
+        fit?.clear && fit.available && fit.above > 0 && fit.below > 0 && opened, { fit, opened });
+    }
+    await checkScrolledRosterExit(cdp, evalJs, assertCheck);
+  } finally {
+    await cdp('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, mobile: false, deviceScaleFactor: 1 });
+  }
+}
+
 async function main() {
   const report = {
     startedAt: new Date().toISOString(),
@@ -1063,12 +1175,21 @@ async function main() {
       resolve();
     });
   });
+  // Exercise the in-game desktop instructions, without triggering a native install prompt.
+  const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true })`,
+  });
   await cdp('Page.reload', { ignoreCache: true });
   await reloadedPage;
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   await requireScreen(`document.querySelector('button[aria-label="开始游戏"]')`, 'reload_splash');
   await sleep(800);
   await evalJs(`document.querySelector('button[aria-label="开始游戏"]').click()`);
   await requireScreen(`document.querySelector('button[aria-label="进入冒险"]')`, 'reload_roster');
+  await checkPortraitRoster(cdp, evalJs, assertCheck);
   await evalJs(`document.querySelector('button[aria-label="进入冒险"]').click()`);
   await requireScreen(`document.body.innerText.includes('快速进入')`, 'reload_server');
   await clickByText(evalJs, '快速进入');

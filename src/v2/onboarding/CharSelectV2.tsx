@@ -10,6 +10,8 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Search } from 'lucide-react';
 import type { SaveSlotSummary, SaveSlotsTuple } from '../../../shared/protocol.ts';
 import { getSpriteAssetPath } from '../../data/sprites.ts';
 import { MAPS } from '../../data/world.ts';
@@ -17,6 +19,7 @@ import { isApiError } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { formatHudPearls } from '../../utils/formatHudPearls.ts';
+import { V2ModalFrame } from '../kit/V2SurfaceKit.tsx';
 import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2ActionLock, useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
@@ -55,44 +58,113 @@ export interface CharSelectV2Props {
 const RANDOM_NAMES_M = ['星焰少年', '追风小智', '炽炎翼', '苍穹骑士', '雷鸣阿泽'] as const;
 const RANDOM_NAMES_F = ['青芽少女', '星月小羽', '微光晴儿', '琉璃梦', '花语小桃'] as const;
 
-type PartyStatsDensity = 'normal' | 'compact' | 'dense';
+function TrainerRibbonInfo({ slot, buttonRef, returnToRole }: {
+  slot: SaveSlotSummary;
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  returnToRole: () => void;
+}) {
+  const [viewport, setViewport] = useState<HTMLElement | null>(null);
+  const [readingHost, setReadingHost] = useState<HTMLElement | null>(null);
+  const [artRevision, setArtRevision] = useState(0);
+  const { playerName, serverName, badgeCount } = slot;
+  const pearls = formatHudPearls(slot.pearls);
 
-const PARTY_STATS_FIT_RESERVE_PX = 4;
+  useLayoutEffect(() => {
+    setViewport(buttonRef.current?.closest<HTMLElement>('.viewport-shell') ?? null);
+  }, [buttonRef]);
 
-function computeWeightedStatsWidth(text: string): number {
-  let score = 0;
-  for (const ch of text) {
-    score += ch.charCodeAt(0) > 0x2e7f ? 1.7 : 1;
-  }
-  return score;
-}
+  useEffect(() => {
+    if (!readingHost) return;
+    const retryArt = () => setArtRevision(n => n + 1);
+    window.addEventListener('online', retryArt);
+    return () => window.removeEventListener('online', retryArt);
+  }, [readingHost]);
 
-function getPartyStatsDensity(text: string, medallionCount: number): PartyStatsDensity {
-  const wLen = computeWeightedStatsWidth(text);
-  if (medallionCount <= 2) {
-    return wLen <= 46 ? 'normal' : 'compact';
-  }
-  if (medallionCount === 3) {
-    if (wLen <= 38) return 'normal';
-    if (wLen <= 43) return 'compact';
-    return 'dense';
-  }
-  if (wLen <= 33) return 'normal';
-  if (wLen <= 36.5) return 'compact';
-  return 'dense';
-}
+  const openDetails = () => {
+    // The phone shortcut shares the ribbon's keyboard stop and focus return.
+    buttonRef.current?.focus({ preventScroll: true });
+    setReadingHost(viewport ?? document.body);
+  };
 
-function syncPartyStatsFit(slotEl: HTMLElement | null, statsEl: HTMLElement | null): void {
-  if (!slotEl || !statsEl) return;
-  const availableWidth = slotEl.clientWidth - PARTY_STATS_FIT_RESERVE_PX;
-  const naturalWidth = statsEl.offsetWidth;
-  if (availableWidth <= 0 || naturalWidth <= 0) return;
-  if (naturalWidth > availableWidth) {
-    const nextFit = Math.max(0.68, Math.floor((availableWidth / naturalWidth) * 1000) / 1000);
-    statsEl.style.setProperty('--v2-ob-stats-fit', String(nextFit));
-  } else {
-    statsEl.style.removeProperty('--v2-ob-stats-fit');
-  }
+  return (
+    <>
+      <button
+        type="button"
+        ref={buttonRef}
+        className="v2-ob-party-info v2-ob-party-details"
+        aria-label={`查看${playerName}的区服全名，${serverName}，${badgeCount} 徽章，${pearls.exact} 珍珠`}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="ArrowUp"
+        onClick={openDetails}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            returnToRole();
+          }
+        }}
+      >
+        <span className={`v2-ob-party-trainer${playerName.length >= 10 ? ' v2-ob-party-trainer--compact' : ''}`}>
+          {playerName}
+        </span>
+        <span className="v2-ob-party-stats">{badgeCount} 徽章 · {pearls.display} 珍珠</span>
+        <span className="v2-ob-party-server-link">
+          <span className="v2-ob-party-server-name">{serverName}</span>
+          <Search size={15} strokeWidth={2.6} aria-hidden="true" />
+        </span>
+      </button>
+      {viewport && createPortal(
+        <button
+          className="v2-ob-phone-server"
+          type="button"
+          tabIndex={-1}
+          aria-haspopup="dialog"
+          onClick={openDetails}
+        >
+          <SunnyPillBadge><Search size={20} aria-hidden="true" />查看区服</SunnyPillBadge>
+        </button>,
+        viewport,
+      )}
+      {readingHost && createPortal(
+        <div
+          className="v2-ob-server-reader"
+          onKeyDown={(event) => {
+            // The frame keeps keyboard focus on Close, even in a very short window.
+            const body = event.currentTarget.querySelector<HTMLElement>('[data-modal-body]');
+            if (!body || body.scrollHeight <= body.clientHeight) return;
+            const page = body.clientHeight;
+            const distances: Record<string, number> = {
+              ArrowUp: -32, ArrowDown: 32, PageUp: -page, PageDown: page,
+              Home: -body.scrollHeight, End: body.scrollHeight,
+            };
+            const delta = distances[event.key];
+            if (delta) {
+              event.preventDefault();
+              body.scrollTop += delta;
+            }
+          }}
+          onLoadCapture={(event) => {
+            const target = event.target;
+            if (target instanceof HTMLElement && target.tagName === 'IMG') target.dataset.readerReady = '';
+          }}
+        >
+          <V2ModalFrame
+            key={artRevision}
+            modalId="char_server"
+            heading="所在区服"
+            width={450}
+            height={244}
+            onClose={() => setReadingHost(null)}
+          >
+            <div className="v2-ob-party-server-details">
+              <strong>{serverName}</strong>
+              <span>{badgeCount} 徽章 · {pearls.exact} 珍珠</span>
+            </div>
+          </V2ModalFrame>
+        </div>,
+        readingHost,
+      )}
+    </>
+  );
 }
 
 const MAP_NAME_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
@@ -400,14 +472,29 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   const [deleteFinished, setDeleteFinished] = useState(false);
   const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const ribbonInfoRef = useRef<HTMLButtonElement | null>(null);
+  const pedestalRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selectedSlot = slots[selectedIdx];
   const modalOpen = deletingSlot !== null;
+  // The next screen reuses the viewport but no longer allows touch scrolling.
+  useLayoutEffect(() => {
+    const viewport = stageRef.current?.closest<HTMLElement>('.viewport-shell');
+    return () => {
+      if (viewport) viewport.scrollTop = 0;
+    };
+  }, []);
   useV2FocusTrap(deleteModalRef, modalOpen);
   useV2EscapeHatch('v2-char-back-esc', true, () => {
     if (busy) return;
     if (modalOpen) setDeletingSlot(null);
     else if (loadError) setLoadError(null);
-    else onBack();
+    // Holding Escape after closing the reader must not leave the hall.
+    else if (document.activeElement !== ribbonInfoRef.current) {
+      // Leave focus on the departing screen, not on the shared installation guide.
+      pedestalRefs.current[selectedIdx]?.focus({ preventScroll: true });
+      onBack();
+    }
   }, 58);
 
   const handleFocusPedestal = (idx: 0 | 1 | 2) => {
@@ -457,57 +544,13 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   });
 
   const allEmpty = slots.every((s) => s === null);
-  const partyStatsSlotRef = useRef<HTMLSpanElement | null>(null);
-  const partyStatsRef = useRef<HTMLSpanElement | null>(null);
 
   const selectedMedallions = selectedSlot
     ? selectedSlot.partyPreview && selectedSlot.partyPreview.length > 0
       ? selectedSlot.partyPreview.slice(0, 4)
       : [{ uid: 'lead', speciesId: selectedSlot.starterId || 'huoxintu', level: 5, isShiny: false }]
     : null;
-  const ribbonMedallionCount = selectedMedallions ? selectedMedallions.length : STARTER_INVITE_RING.length;
-  const selectedPearls = selectedSlot ? formatHudPearls(selectedSlot.pearls) : null;
-  const partyStatsText =
-    selectedSlot && selectedPearls
-      ? `${selectedSlot.badgeCount} 徽章 · ${selectedPearls.display} 珍珠 · ${selectedSlot.serverName}`
-      : allEmpty
-        ? '创建首位训练师，前往源深镇领取主宠'
-        : '源深镇三大初始伙伴等待结伴';
-  const partyStatsAriaLabel =
-    selectedSlot && selectedPearls
-      ? `${selectedSlot.badgeCount} 徽章，${selectedPearls.exact} 珍珠，${selectedSlot.serverName}`
-      : undefined;
-  const partyStatsDensity: PartyStatsDensity = selectedSlot
-    ? getPartyStatsDensity(partyStatsText, ribbonMedallionCount)
-    : 'normal';
-  const showPartyRibbon = !loadError && !loadingSlots && !(busy && !modalOpen) && !modalOpen;
 
-  useLayoutEffect(() => {
-    if (!showPartyRibbon) return;
-    syncPartyStatsFit(partyStatsSlotRef.current, partyStatsRef.current);
-  }, [showPartyRibbon, selectedIdx, partyStatsText, partyStatsDensity, ribbonMedallionCount]);
-
-  useEffect(() => {
-    if (!showPartyRibbon) return undefined;
-    let cancelled = false;
-    const recalc = () => {
-      if (!cancelled) syncPartyStatsFit(partyStatsSlotRef.current, partyStatsRef.current);
-    };
-    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    if (fonts?.ready) {
-      void fonts.ready.then(recalc);
-    }
-    const slotEl = partyStatsSlotRef.current;
-    let ro: ResizeObserver | null = null;
-    if (slotEl && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(recalc);
-      ro.observe(slotEl);
-    }
-    return () => {
-      cancelled = true;
-      ro?.disconnect();
-    };
-  }, [showPartyRibbon, selectedIdx, partyStatsText, partyStatsDensity, ribbonMedallionCount]);
   const modalOverlays = (
     <>
       {/* Safe 2-Step Sunny Winged Delete Confirmation */}
@@ -610,7 +653,13 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
         </button>
       }
     >
-      <div className="v2-ob-char-stage">
+      <div
+        ref={stageRef}
+        className="v2-ob-char-stage"
+        onKeyDownCapture={(event) => {
+          if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+        }}
+      >
         {loadError ? (
           <div className="v2-ob-state-center" data-testid="v2-char-error">
             <p className="v2-ob-state-title">{loadError}</p>
@@ -643,23 +692,21 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 aria-hidden="true"
               />
               <div className="v2-ob-party-ribbon-inner">
-                <div className="v2-ob-party-info">
-                  <span
-                    className={`v2-ob-party-trainer${selectedSlot ? (selectedSlot.playerName.length >= 10 ? ' v2-ob-party-trainer--compact' : '') : ' is-invite'}`}
-                  >
-                    {selectedSlot ? selectedSlot.playerName : '新训练师启程'}
-                  </span>
-                  <span className="v2-ob-party-stats-slot" ref={partyStatsSlotRef}>
-                    <span
-                      ref={partyStatsRef}
-                      className="v2-ob-party-stats"
-                      data-density={partyStatsDensity}
-                      aria-label={partyStatsAriaLabel}
-                    >
-                      {partyStatsText}
+                {selectedSlot ? (
+                  <TrainerRibbonInfo
+                    key={selectedIdx}
+                    slot={selectedSlot}
+                    buttonRef={ribbonInfoRef}
+                    returnToRole={() => pedestalRefs.current[selectedIdx]?.focus()}
+                  />
+                ) : (
+                  <div className="v2-ob-party-info">
+                    <span className="v2-ob-party-trainer is-invite">新训练师启程</span>
+                    <span className="v2-ob-party-stats">
+                      {allEmpty ? '创建首位训练师，前往源深镇领取主宠' : '源深镇三大初始伙伴等待结伴'}
                     </span>
-                  </span>
-                </div>
+                  </div>
+                )}
                 {selectedMedallions ? (
                   <div className="v2-ob-party-medallions" aria-label="出战精灵小队">
                     {selectedMedallions.map((mon) => (
@@ -729,11 +776,31 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                     <button
                       type="button"
                       role="option"
+                      ref={(el) => { pedestalRefs.current[idx] = el; }}
+                      tabIndex={isSelected ? 0 : -1}
                       aria-selected={isSelected}
                       className={`v2-ob-pedestal-trigger j92-role-card csel-gh-slot${slot ? ' is-filled' : ''}`}
                       disabled={modalOpen || busy}
+                      onMouseDown={(event) => {
+                        // Focusing an empty slot would remove the shortcut and move the target before click.
+                        if (event.button === 0 && !slot && selectedSlot) event.preventDefault();
+                      }}
                       onFocus={() => handleFocusPedestal(idx)}
-                      onClick={() => slot ? handleFocusPedestal(idx) : onCreateNew(idx)}
+                      onKeyDown={(event) => {
+                        // One Tab stop for the listbox. Only deliberate navigation changes roles.
+                        if (event.key === 'ArrowUp' && slot) {
+                          event.preventDefault();
+                          ribbonInfoRef.current?.focus();
+                        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                          event.preventDefault();
+                          pedestalRefs.current[idx + (event.key === 'ArrowLeft' ? -1 : 1)]?.focus();
+                        }
+                      }}
+                      onClick={(event) => {
+                        if (slot) return handleFocusPedestal(idx);
+                        event.currentTarget.focus({ preventScroll: true });
+                        onCreateNew(idx);
+                      }}
                     >
                       <div
                         className="v2-ob-pedestal-actors"
