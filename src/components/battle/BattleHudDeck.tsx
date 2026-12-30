@@ -738,7 +738,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
             <div className="battle-hd-bench-grid">
               {Array.from({ length: 6 }).map((_, i) => {
                 const m = playerTeam[i];
-                const h = 80;
+                const h = 76;
                 if (!m) {
                   return (
                     <GhibliEmptySlot

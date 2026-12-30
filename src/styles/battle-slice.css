@@ -672,9 +672,12 @@
 
 .battle-hd-bench-wrap {
   width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 10px;
+  padding-bottom: 1px;
 }
 
 .battle-hd-bench-head {
@@ -682,8 +685,8 @@
   align-items: baseline;
   justify-content: flex-start;
   gap: 12px;
-  padding: 0 6px;
-  line-height: 1.2;
+  padding: 0 6px 0 32px;
+  line-height: 1.15;
   min-width: 0;
 }
 
