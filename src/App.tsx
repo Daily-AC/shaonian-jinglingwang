@@ -448,6 +448,17 @@ interface LootToastState {
   text: string;
 }
 
+// A touch can outlive the manor reward. Cancel its synthetic click at the
+// source, before the browser can retarget it to the kitchen on dismissal.
+function guardManorReward(node: HTMLDivElement | null) {
+  if (!node) return;
+  const preventTap = (event: TouchEvent) => {
+    if (event.cancelable) event.preventDefault();
+  };
+  node.addEventListener('touchstart', preventTap, { passive: false });
+  return () => node.removeEventListener('touchstart', preventTap);
+}
+
 const PREF_STORAGE_KEY = 'snjlw_ui_prefs_v2';
 
 function loadUiPrefs(): {
@@ -6793,6 +6804,8 @@ export default function App() {
     reviewSandboxActive,
   ]);
 
+  const portraitManor = save?.mapId === 'manor' && tutorialStep >= 6 && isPortrait && HD_WIDTH * stageScale <= 600;
+
   // The game may shrink to a quarter of its design size. Keep reading and
   // recovery controls at viewport scale, behind mandatory notices.
   const readingHost = stageScale < 0.92 && !sessionLock && !showMandatoryUpdateModal && !showReconnectOverlay
@@ -7357,7 +7370,7 @@ export default function App() {
                 invitation={invitation?.epoch === slotEntryEpochRef.current ? invitation.guest : undefined}
                 onInvitationSettled={finishInvite}
                 map={currentMap}
-                portraitManor={save.mapId === 'manor' && tutorialStep >= 6 && isPortrait && HD_WIDTH * stageScale <= 600}
+                portraitManor={portraitManor}
                 save={save}
                 activeQuest={activeQuest}
                 hideMode={hideMode}
@@ -9471,6 +9484,7 @@ export default function App() {
           {lootToast && !battle && (
             <div
               key={lootToast.id}
+              ref={portraitManor ? guardManorReward : undefined}
               className="sn-loot-toast"
               style={(() => {
                 const isRoom = save?.mapId === 'home' || save?.mapId === 'manor';

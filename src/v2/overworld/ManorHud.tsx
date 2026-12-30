@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Sparkle } from 'lucide-react';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
@@ -18,7 +18,9 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
   onHome: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [holdingHome, setHoldingHome] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const homeHintId = useId();
   function close() {
     setOpen(false);
     toggle.current?.focus({ preventScroll: true });
@@ -46,12 +48,31 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
           <Picture path="v3-scenes/b2-manor-star.webp" />今日免费宠
           <Sparkle size={13} aria-hidden /><Sparkle size={8} aria-hidden />
         </button>}
-        <button type="button" className="courtyard-door" tabIndex={-1} aria-label="进入小屋" title="进入小屋" onClick={onHome} />
+        <button type="button" className="courtyard-door" aria-label="进入小屋" onClick={onHome}>
+          <span className="courtyard-sign"><Picture path="v3-scenes/b2-manor-sign.webp" />进入小屋</span>
+        </button>
       </div>
       <div className="courtyard-dock">
         <Picture path="v3-scenes/b2-manor-dock.webp" />
-        <button type="button" disabled={open} aria-label="返回我的小屋" title="返回我的小屋 (H)" onClick={onHome}>
-          <Picture path="v2/overworld/dock_home.png" /><span>回家</span>
+        <button type="button" disabled={open} aria-label="返回我的小屋" aria-keyshortcuts="H"
+          aria-describedby={homeHintId} data-held={holdingHome || undefined}
+          onTouchStart={() => setHoldingHome(true)}
+          onTouchEnd={event => {
+            // Even a short slide off the sign can synthesize a click on the map.
+            const touch = event.changedTouches[0];
+            if (event.cancelable && touch && !event.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+              event.preventDefault();
+            }
+            setHoldingHome(false);
+          }}
+          onTouchCancel={() => setHoldingHome(false)}
+          onClick={onHome}>
+          <Picture path="v2/overworld/dock_home.png" /><span>回家 <kbd>(H)</kbd></span>
+          <span className="courtyard-home-space">
+            <strong id={homeHintId} className="courtyard-sign">
+              <Picture path="v3-scenes/b2-manor-sign.webp" />返回我的小屋 (H)
+            </strong>
+          </span>
         </button>
         <button type="button" aria-expanded={open} ref={toggle} onClick={() => setOpen(!open)}>
           <Picture path="v2/overworld/dock_shop.png" /><span>{open ? '收起' : '百宝箱'}</span>

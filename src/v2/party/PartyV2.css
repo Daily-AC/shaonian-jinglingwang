@@ -1280,34 +1280,78 @@
   white-space: nowrap;
 }
 
-.v2-pt-charm-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1.5px solid #c97f24;
-  background: linear-gradient(180deg, #fff8dc 0%, #f7dc94 100%);
-  color: #8a3a07;
-  font: inherit;
-  line-height: 1.3;
-  cursor: pointer;
+.v2-pt-bio-meta .v2-pt-charm-link[data-tone] {
+  min-height: 28px;
+  padding: 0 18px;
+  font-size: 14px;
   touch-action: manipulation;
-  transition: filter 120ms ease, transform 120ms ease;
-}
-
-.v2-pt-charm-link:hover {
-  filter: brightness(1.06);
-  transform: translateY(-1px);
-}
-
-.v2-pt-charm-link:active {
-  transform: scale(0.97);
 }
 
 .v2-pt-charm-link:focus-visible {
-  outline: 2.5px solid #ffba00;
+  outline: 3px solid #1964a8;
   outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.v2-pt-charm-owner { display: none; }
+[class~="game-stage"]:has([role="alertdialog"]) .v2-pt-charm-link { display: none; }
+
+@media (orientation: landscape) and (pointer: coarse) {
+  .v2-pt-charm-link::after {
+    content: "";
+    position: absolute;
+    inset: -17px 0 -10px;
+  }
+}
+
+/* Anchor the same button to the book instead of the right page, in the
+   portrait margin below the scaled 1280px stage. Keep popovers on their page. */
+@media (orientation: portrait) {
+  [class~="game-stage"]:has(.v2-pt-charm-link:not([hidden])):not(:has([role="alertdialog"])) {
+    overflow: visible;
+  }
+  .v2-pt-detail-body:has(.v2-pt-charm-link:not([hidden])) { position: static; }
+  .v2-pt-bio-meta .v2-pt-charm-link[data-tone] {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + var(--charm-page-gap, 32px));
+    translate: -50%;
+    width: max-content;
+    max-width: calc(100% + 1.25em);
+    font-size: clamp(20px, 72px - 6vw, 52px);
+    min-height: 3.4em;
+    padding: 0 1.35em;
+  }
+  .v2-pt-charm-link > span:last-child,
+  .v2-pt-charm-label, .v2-pt-charm-owner {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    gap: .3em;
+  }
+  .v2-pt-charm-owner {
+    color: #963908;
+    margin-right: .3em;
+    padding-right: .6em;
+    border-right: .08em solid #d3a15e;
+  }
+  .v2-pt-charm-owner img { width: 2.1em; height: 2.1em; object-fit: contain; flex: none; }
+  .v2-pt-charm-owner span { overflow: hidden; text-overflow: ellipsis; }
+  .v2-pt-charm-link:focus-visible { outline-width: .17em; outline-offset: .1em; }
+}
+
+/* Reserve the actual rotate bar height. Keep the book still across tabs
+   and popovers, even while the charm action itself is not visible. */
+@media (orientation: portrait) and (max-height: 540px) {
+  [class~="viewport-shell"]:has(.v2-pt-shell--party):has([class~="mob-gh-portrait-wrap"]) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 14px;
+  }
+  [class~="viewport-shell"]:has(.v2-pt-shell--party):has([class~="mob-gh-portrait-bar--dual"]) {
+    row-gap: 40px;
+    --charm-page-gap: 16px;
+  }
 }
 
 .v2-pt-bio-text {
