@@ -2545,6 +2545,16 @@
   flex: 1;
 }
 
+.pvp-gh-switch-rule {
+  padding-left: 10px;
+  border-left: 1.5px solid rgba(110, 62, 22, 0.34);
+  font-size: 13px;
+  font-weight: 800;
+  color: #6E3E16;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .pvp-gh-narration-btn {
   height: 26px;
   padding: 0 10px;

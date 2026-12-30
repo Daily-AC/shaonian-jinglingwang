@@ -2,6 +2,9 @@ import type { StatStages } from '../data/types.ts';
 import { getHurtSpriteAssetPath, getSpecies, SHINY_HURT_SPRITE_IDS } from '../data/sprites.ts';
 import { createDefaultStages } from './core.ts';
 
+/** Shared player-facing rule note shown on every reachable in-battle switch panel. */
+export const BATTLE_SWITCH_STAGE_RESET_TIP = '精灵下场会重置能力升降，持久异常状态保留';
+
 /** Rebuild on each entry. This is an opening bonus, not a permanent stat change. */
 export function startingPlayerStages(blessing = 0, excluded = false): StatStages {
   const bonus = excluded ? 0 : Math.min(6, Math.max(0, blessing));
