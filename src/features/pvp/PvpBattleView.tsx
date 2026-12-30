@@ -28,7 +28,7 @@ import {
   resolveElementalVfxFamily,
   type ElementalVfxFamily,
 } from '../../components/battle/ElementalVfxBurst.tsx';
-import { getBattleHurtPath } from '../../engine/battleSetup.ts';
+import { BATTLE_SWITCH_STAGE_RESET_TIP, getBattleHurtPath } from '../../engine/battleSetup.ts';
 import { resolveBattleSpriteFlip } from '../../v2/battle/battleTypes.ts';
 import { useTraumaShake } from '../../components/battle/useTraumaShake.ts';
 import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
@@ -1527,6 +1527,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
               <span className="pvp-gh-narration-txt" title={latestNarration}>
                 {latestNarration}
               </span>
+              {!hasSubmittedThisTurn && !waitingOppSwitch && (snapshot.mustSwitch || deckTab === 'switch' || !selfActiveFull) && (
+                <span className="pvp-gh-switch-rule" data-battle-switch-rule="1">
+                  {BATTLE_SWITCH_STAGE_RESET_TIP}
+                </span>
+              )}
               <button
                 type="button"
                 className="pvp-gh-narration-btn"

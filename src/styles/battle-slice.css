@@ -670,6 +670,57 @@
   paint-order: stroke fill;
 }
 
+.battle-hd-bench-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-bottom: 1px;
+}
+
+.battle-hd-bench-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 6px 0 32px;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.battle-hd-bench-force {
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFE45E;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.battle-hd-bench-rule {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #F7DFB0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.battle-hd-bench-rule--paired {
+  padding-left: 12px;
+  border-left: 1.5px solid rgba(255, 228, 120, 0.38);
+  font-size: 12px;
+  color: #F3D498;
+}
+
+.battle-hd-bench-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
 .battle-hd-bench-strong {
   position: absolute;
   top: -9px;

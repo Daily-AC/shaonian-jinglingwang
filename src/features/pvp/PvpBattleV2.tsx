@@ -25,6 +25,7 @@ import type {
 } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import {
+  BATTLE_SWITCH_STAGE_RESET_TIP,
   cycleBattleSpeed,
   initialBattleSpeed,
   rememberBattleSpeed,
@@ -1509,63 +1510,72 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="v2-bat-party-grid" role="group" aria-label="切换出战精灵">
-                    {snapshot.yourParty.map((pet, idx) => {
-                      const petName = pet.nickname || getSpecies(pet.speciesId).name;
-                      const isActive = idx === authSelfPub.active.activeIndex && !pet.fainted;
-                      const fainted = pet.fainted || pet.hp <= 0;
-                      const isCounter = !isActive && !fainted && hasStrongMove(pet, oppTypes);
-                      const hpPct = Math.round((pet.hp / Math.max(1, pet.maxHp)) * 100);
-                      const hpTier = getHpTier(pet.hp, pet.maxHp);
+                  <div className="v2-bat-party-panel">
+                    <div className="v2-bat-party-rule-anchor">
+                      <BattleSunnyPill className="v2-bat-party-rule-pill">
+                        <span className="v2-bat-party-rule-text" data-battle-switch-rule="1">
+                          {BATTLE_SWITCH_STAGE_RESET_TIP}
+                        </span>
+                      </BattleSunnyPill>
+                    </div>
+                    <div className="v2-bat-party-grid" role="group" aria-label="切换出战精灵">
+                      {snapshot.yourParty.map((pet, idx) => {
+                        const petName = pet.nickname || getSpecies(pet.speciesId).name;
+                        const isActive = idx === authSelfPub.active.activeIndex && !pet.fainted;
+                        const fainted = pet.fainted || pet.hp <= 0;
+                        const isCounter = !isActive && !fainted && hasStrongMove(pet, oppTypes);
+                        const hpPct = Math.round((pet.hp / Math.max(1, pet.maxHp)) * 100);
+                        const hpTier = getHpTier(pet.hp, pet.maxHp);
 
-                      return (
-                        <button
-                          key={pet.uid}
-                          type="button"
-                          data-v2-switch-idx={idx}
-                          className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
-                          style={getSunnyTile9SliceStyle(10, 8)}
-                          disabled={isActionDisabled || isActive || fainted}
-                          onClick={() => {
-                            audio.playSfx('cardSnap');
-                            onAction('switch', idx);
-                          }}
-                        >
-                          <div className="v2-bat-pet-card-body">
-                            <div className="v2-bat-pet-portrait-well">
-                              <span
-                                className={`v2-bat-pet-stage-glow${isActive ? ' v2-bat-pet-stage-glow--active' : ''}`}
-                                aria-hidden="true"
-                              />
-                              <PvpBenchPortrait pet={pet} />
-                            </div>
-                            <div className="v2-bat-pet-info-col">
-                              <span className="v2-bat-pet-name">{petName}</span>
-                              <span className="v2-bat-pet-lv">Lv.{pet.level}</span>
-                              <div className="v2-bat-pet-hpbar">
-                                <div
-                                  className={`v2-bat-pet-hpfill v2-bat-hp-fill--${hpTier}`}
-                                  style={{ width: `${hpPct}%` }}
+                        return (
+                          <button
+                            key={pet.uid}
+                            type="button"
+                            data-v2-switch-idx={idx}
+                            className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
+                            style={getSunnyTile9SliceStyle(10, 8)}
+                            disabled={isActionDisabled || isActive || fainted}
+                            onClick={() => {
+                              audio.playSfx('cardSnap');
+                              onAction('switch', idx);
+                            }}
+                          >
+                            <div className="v2-bat-pet-card-body">
+                              <div className="v2-bat-pet-portrait-well">
+                                <span
+                                  className={`v2-bat-pet-stage-glow${isActive ? ' v2-bat-pet-stage-glow--active' : ''}`}
+                                  aria-hidden="true"
                                 />
+                                <PvpBenchPortrait pet={pet} />
                               </div>
-                              <span className="v2-bat-pet-hpnum">
-                                {fainted ? '已倒下' : `${pet.hp}/${pet.maxHp}`}
-                              </span>
+                              <div className="v2-bat-pet-info-col">
+                                <span className="v2-bat-pet-name">{petName}</span>
+                                <span className="v2-bat-pet-lv">Lv.{pet.level}</span>
+                                <div className="v2-bat-pet-hpbar">
+                                  <div
+                                    className={`v2-bat-pet-hpfill v2-bat-hp-fill--${hpTier}`}
+                                    style={{ width: `${hpPct}%` }}
+                                  />
+                                </div>
+                                <span className="v2-bat-pet-hpnum">
+                                  {fainted ? '已倒下' : `${pet.hp}/${pet.maxHp}`}
+                                </span>
+                              </div>
                             </div>
-                          </div>
 
-                          {isActive && (
-                            <span className="v2-bat-pet-active-ribbon">
-                              <img src={art.activeRibbon} alt="" className="v2-bat-pet-active-ribbon-img" />
-                              <span className="v2-bat-pet-active-ribbon-text">出战</span>
-                            </span>
-                          )}
-                          {isCounter && (
-                            <span className="v2-bat-pet-counter-pos">{renderEffShield('strong', true)}</span>
-                          )}
-                        </button>
-                      );
-                    })}
+                            {isActive && (
+                              <span className="v2-bat-pet-active-ribbon">
+                                <img src={art.activeRibbon} alt="" className="v2-bat-pet-active-ribbon-img" />
+                                <span className="v2-bat-pet-active-ribbon-text">出战</span>
+                              </span>
+                            )}
+                            {isCounter && (
+                              <span className="v2-bat-pet-counter-pos">{renderEffShield('strong', true)}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

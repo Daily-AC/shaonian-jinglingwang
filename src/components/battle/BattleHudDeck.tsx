@@ -14,6 +14,7 @@ import type {
 } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { getDecodedImage, rememberDecodedImage } from '../../engine/assetCache.ts';
+import { BATTLE_SWITCH_STAGE_RESET_TIP } from '../../engine/battleSetup.ts';
 import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, getSkillRemainingPp, isSpriteShiny, MAX_LEVEL } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useSkillLongPressTooltip } from '../../utils/useSkillLongPressTooltip.ts';
@@ -720,16 +721,24 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
 
         {/* Bench 6-Slot Switch Strip */}
         {dockMode === 'party' && (
-          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {phase === 'force_switch' && (
-              <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE45E', paddingLeft: 6 }}>
-                当前伙伴体力耗尽啦，请选择下一位出战伙伴！
-              </div>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8, width: '100%' }}>
+          <div className="battle-hd-bench-wrap">
+            <div className="battle-hd-bench-head">
+              {phase === 'force_switch' && (
+                <span className="battle-hd-bench-force">
+                  当前伙伴体力耗尽啦，请选择下一位出战伙伴！
+                </span>
+              )}
+              <span
+                className={`battle-hd-bench-rule${phase === 'force_switch' ? ' battle-hd-bench-rule--paired' : ''}`}
+                data-battle-switch-rule="1"
+              >
+                {BATTLE_SWITCH_STAGE_RESET_TIP}
+              </span>
+            </div>
+            <div className="battle-hd-bench-grid">
               {Array.from({ length: 6 }).map((_, i) => {
                 const m = playerTeam[i];
-                const h = phase === 'force_switch' ? 82 : 94;
+                const h = 76;
                 if (!m) {
                   return (
                     <GhibliEmptySlot
