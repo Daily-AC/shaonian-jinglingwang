@@ -1103,6 +1103,18 @@ export interface TownMirrorSparTargetRecord {
   lastActiveAt: string | null;
 }
 
+export interface PvpSlotSelection {
+  readonly userId: number;
+  readonly slotIndex: 0 | 1 | 2;
+  readonly version: number;
+}
+
+export interface PvpSavedRoster {
+  playerName: string;
+  party: SpriteInstance[];
+  selectedSlot: PvpSlotSelection | null;
+}
+
 interface SaveMetaRow {
   slot_index: number;
   version: number;
@@ -6919,6 +6931,20 @@ export class AppDatabase {
     return candidate;
   }
 
+  getPvpSavedRoster(userId: number, slotIndex?: 0 | 1 | 2): PvpSavedRoster | null {
+    const row = this.getPreferredOrLatestSaveSlot(userId, slotIndex);
+    if (!row) return null;
+    // Keep the existing roster lookup for battle compatibility. Only an exact
+    // selection can receive rewards. Use the version from the same SQL row.
+    return {
+      playerName: row.save.playerName,
+      party: row.save.party,
+      selectedSlot: row.slotIndex === slotIndex && row.save.slotIndex === slotIndex
+        ? { userId, slotIndex, version: row.version }
+        : null,
+    };
+  }
+
   /** Look up an offline player's latest party snapshot for town mirror sparring. */
   getTownMirrorSparTarget(quwanId: string): TownMirrorSparTargetRecord | null {
     const user = this.findUserByQuwanId(quwanId);
@@ -6949,7 +6975,7 @@ export class AppDatabase {
     targetUserId: number;
     matchId: string;
     rewardDate: string;
-    slotIndex?: 0 | 1 | 2;
+    challengerSlot: PvpSlotSelection | null;
     pearls?: number;
   }): TownMirrorSparRewardInfo {
     const rewardPearls = Math.max(0, Math.floor(params.pearls ?? TOWN_MIRROR_REWARD_PEARLS));
@@ -6976,31 +7002,42 @@ export class AppDatabase {
         .get(params.challengerUserId, params.rewardDate) as { cnt?: number } | undefined;
       const usedCount = Number(countRow?.cnt ?? 0);
 
-      if (existingTarget) {
+      const noReward: TownMirrorSparRewardInfo = {
+        pearlsGranted: 0,
+        dailyRewardedCount: usedCount,
+        dailyRewardLimit: limit,
+        targetAlreadyRewarded: Boolean(existingTarget),
+        dailyCapReached: usedCount >= limit,
+        updatedSlot: null,
+      };
+      if (existingTarget || usedCount >= limit) {
         this.db.exec('COMMIT');
-        return {
-          pearlsGranted: 0,
-          dailyRewardedCount: usedCount,
-          dailyRewardLimit: limit,
-          targetAlreadyRewarded: true,
-          dailyCapReached: usedCount >= limit,
-          updatedSlot: null,
-        };
+        return noReward;
       }
 
-      if (usedCount >= limit) {
-        this.db.exec('COMMIT');
-        return {
-          pearlsGranted: 0,
-          dailyRewardedCount: usedCount,
-          dailyRewardLimit: limit,
-          targetAlreadyRewarded: false,
-          dailyCapReached: true,
-          updatedSlot: null,
-        };
+      // Deletion retires the entire range of versions up to that point.
+      // Autosaves can advance the same character; even a same-timestamp
+      // replacement cannot inherit a match from a retired version.
+      const selected = params.challengerSlot;
+      if (
+        !selected || selected.userId !== params.challengerUserId ||
+        parseSlotIndex(selected.slotIndex) === null || !Number.isSafeInteger(selected.version)
+      ) {
+        this.db.exec('ROLLBACK');
+        return noReward;
+      }
+      const current = this.getSaveSlot(params.challengerUserId, selected.slotIndex);
+      if (
+        !current ||
+        current.save.slotIndex !== selected.slotIndex ||
+        selected.version > current.version ||
+        selected.version <= retiredSlotVersion(this.db, params.challengerUserId, selected.slotIndex)
+      ) {
+        this.db.exec('ROLLBACK');
+        return noReward;
       }
 
-      this.db
+      const ledger = this.db
         .prepare(
           `INSERT INTO town_mirror_spar_rewards (
              challenger_user_id, target_user_id, reward_date, match_id, pearls_granted, created_at
@@ -7014,125 +7051,72 @@ export class AppDatabase {
           rewardPearls,
           nowIso,
         );
-
-      let saveRow: (SaveFullRow & { slot_index: number }) | undefined;
-      if (params.slotIndex !== undefined) {
-        saveRow = this.db
-          .prepare(
-            'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
-          )
-          .get(params.challengerUserId, params.slotIndex) as
-          | (SaveFullRow & { slot_index: number })
-          | undefined;
-      }
-      if (!saveRow) {
-        saveRow = this.db
-          .prepare(
-            'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',
-          )
-          .get(params.challengerUserId) as (SaveFullRow & { slot_index: number }) | undefined;
-      }
-
-      let updatedSlot: TownMirrorSparRewardInfo['updatedSlot'] = null;
-      if (saveRow && rewardPearls > 0) {
-        const targetSlotIndex = parseSlotIndex(saveRow.slot_index);
-        if (targetSlotIndex !== null) {
-          const parsedSave = JSON.parse(saveRow.payload_json) as SaveSlot;
-          const curPearls =
-            typeof parsedSave.pearls === 'number' && Number.isFinite(parsedSave.pearls)
-              ? Math.max(0, Math.floor(parsedSave.pearls))
-              : 0;
-          const curStamps =
-            typeof parsedSave.stamps === 'number' && Number.isFinite(parsedSave.stamps)
-              ? Math.max(0, Math.floor(parsedSave.stamps))
-              : 0;
-          const nextPearls = curPearls + rewardPearls;
-          const nextVersion = saveRow.version + 1;
-
-          parsedSave.pearls = nextPearls;
-          parsedSave.updatedAt = nowIso;
-          const payloadJson = JSON.stringify(parsedSave);
-          const artifacts = prepareSaveDualWriteArtifacts(
-            params.challengerUserId,
-            targetSlotIndex,
-            nextVersion,
-            nowIso,
-            parsedSave,
-            payloadJson,
-          );
-
-          const credit = this.db
-            .prepare(
-              `UPDATE saves
-               SET version = ?,
-                   pearls = ?,
-                   updated_at = ?,
-                   payload_json = ?,
-                   payload_bin = ?,
-                   state_hash = ?,
-                   last_write_id = NULL,
-                   last_write_hash = NULL,
-                   last_write_overrides = NULL,
-                   summary_json = ?,
-                   dual_write_gen = dual_write_gen + 1,
-                   row_rev = row_rev + 1
-               WHERE user_id = ? AND slot_index = ?`,
-            )
-            .run(
-              nextVersion,
-              nextPearls,
-              nowIso,
-              payloadJson,
-              artifacts.payloadBin,
-              artifacts.stateHash,
-              artifacts.summaryJson,
-              params.challengerUserId,
-              targetSlotIndex,
-            );
-          if (credit.changes === 1) {
-            syncLeaderboardScoreRow(
-              this.db,
-              params.challengerUserId,
-              targetSlotIndex,
-              nextVersion,
-              parsedSave,
-              nowIso,
-            );
-            updatedSlot = {
-              slotIndex: targetSlotIndex,
-              version: nextVersion,
-              pearls: nextPearls,
-              stamps: curStamps,
-            };
-          }
-        }
-      }
-
-      if (rewardPearls > 0 && !updatedSlot) {
-        // Must never record a reward ledger row or consume a daily quota slot when no save slot could be credited.
+      if (ledger.changes !== 1) {
         this.db.exec('ROLLBACK');
-        return {
-          pearlsGranted: 0,
-          dailyRewardedCount: usedCount,
-          dailyRewardLimit: limit,
-          targetAlreadyRewarded: false,
-          dailyCapReached: usedCount >= limit,
-          updatedSlot: null,
-        };
+        return noReward;
       }
-
-      this.db.exec('COMMIT');
-      if (updatedSlot) {
-        this.deleteHotSaveCache(this.hotCacheKey(params.challengerUserId, updatedSlot.slotIndex));
-      }
-      return {
+      const result: TownMirrorSparRewardInfo = {
         pearlsGranted: rewardPearls,
         dailyRewardedCount: usedCount + 1,
         dailyRewardLimit: limit,
         targetAlreadyRewarded: false,
         dailyCapReached: usedCount + 1 >= limit,
-        updatedSlot,
+        updatedSlot: null,
       };
+      if (rewardPearls === 0) {
+        this.db.exec('COMMIT');
+        return result;
+      }
+
+      const { slotIndex, save } = current;
+      const pearls = Number.isFinite(save.pearls) ? Math.max(0, Math.floor(save.pearls)) : 0;
+      const stamps = Number.isFinite(save.stamps) ? Math.max(0, Math.floor(save.stamps)) : 0;
+      const nextVersion = current.version + 1;
+      save.pearls = pearls + rewardPearls;
+      save.updatedAt = nowIso;
+      const payloadJson = JSON.stringify(save);
+      const artifacts = prepareSaveDualWriteArtifacts(
+        params.challengerUserId, slotIndex, nextVersion, nowIso, save, payloadJson,
+      );
+      const credit = this.db
+        .prepare(
+          `UPDATE saves
+           SET version = ?,
+               pearls = ?,
+               updated_at = ?,
+               payload_json = ?,
+               payload_bin = ?,
+               state_hash = ?,
+               last_write_id = NULL,
+               last_write_hash = NULL,
+               last_write_overrides = NULL,
+               summary_json = ?,
+               dual_write_gen = dual_write_gen + 1,
+               row_rev = row_rev + 1
+           WHERE user_id = ? AND slot_index = ? AND version = ?`,
+        )
+        .run(
+          nextVersion,
+          save.pearls,
+          nowIso,
+          payloadJson,
+          artifacts.payloadBin,
+          artifacts.stateHash,
+          artifacts.summaryJson,
+          params.challengerUserId,
+          slotIndex,
+          current.version,
+        );
+      if (credit.changes !== 1) {
+        this.db.exec('ROLLBACK');
+        return noReward;
+      }
+
+      syncLeaderboardScoreRow(this.db, params.challengerUserId, slotIndex, nextVersion, save, nowIso);
+      this.db.exec('COMMIT');
+      this.deleteHotSaveCache(this.hotCacheKey(params.challengerUserId, slotIndex));
+      result.updatedSlot = { slotIndex, version: nextVersion, pearls: save.pearls, stamps };
+      return result;
     } catch (err) {
       try {
         this.db.exec('ROLLBACK');

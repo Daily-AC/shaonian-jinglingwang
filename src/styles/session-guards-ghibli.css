@@ -417,3 +417,69 @@
   outline: 2px solid #ffedb7;
   outline-offset: 2px;
 }
+
+/* Only the retired-role prompt lives outside the scaled game stage. */
+.sguard-gh-scrim--lock[data-viewport] {
+  padding:
+    max(12px, env(safe-area-inset-top, 0px) + 6px)
+    max(12px, env(safe-area-inset-right, 0px) + 6px)
+    max(12px, env(safe-area-inset-bottom, 0px) + 6px)
+    max(12px, env(safe-area-inset-left, 0px) + 6px);
+}
+
+.sguard-gh-scrim--lock[data-viewport] .sguard-gh-frame {
+  width: min(556px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sguard-gh-scrim--lock[data-viewport] .sguard-gh-body {
+  text-wrap: balance;
+}
+
+.sguard-gh-scrim--lock[data-viewport] .sguard-gh-body > span {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.sguard-gh-scrim--lock[data-viewport] .sguard-gh-cta {
+  min-width: min(236px, 100%);
+  max-width: 100%;
+  padding-inline: clamp(8px, 4vw, 30px);
+  touch-action: manipulation;
+}
+
+.sguard-gh-scrim--lock[data-viewport] .sguard-gh-cta:focus-visible {
+  outline: 3px solid #703606;
+  outline-offset: 3px;
+}
+
+.sguard-gh-scrim--lock[data-viewport] .sguard-gh-cta[aria-disabled] {
+  cursor: wait;
+}
+
+@media (max-width: 480px), (max-height: 320px) {
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-header {
+    padding: 6px 8px;
+    margin-bottom: 8px;
+  }
+
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-parchment {
+    padding: 12px 10px 14px;
+    gap: 8px;
+  }
+
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-body {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-height: 280px) {
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-frame { padding-block: 8px; }
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-header { padding-block: 4px; margin-bottom: 6px; }
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-emblem { width: 28px; height: 28px; }
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-parchment { padding-block: 6px 10px; gap: 4px; }
+  .sguard-gh-scrim--lock[data-viewport] .sguard-gh-body { font-size: 15px; line-height: 1.35; }
+}

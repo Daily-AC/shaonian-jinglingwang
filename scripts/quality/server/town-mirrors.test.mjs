@@ -319,7 +319,7 @@ test('town-mirrors: pvp_mirror_spar plays full original & fair_100 battles via a
     store,
     scheduler,
     botThinkDelayRangeMs: [500, 600],
-    resolveUserSave: (uid, slot) => db.getPreferredOrLatestSaveSlot(uid, slot)?.save ?? null,
+    resolveUserSave: (uid, slot) => db.getPvpSavedRoster(uid, slot),
     resolveTownMirrorTarget: (qid) => db.getTownMirrorSparTarget(qid),
     claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
   });
@@ -529,7 +529,7 @@ test('town-mirrors adversarial: turn-1 disconnect (30s disconnect_timeout & 20s 
     store,
     scheduler,
     botThinkDelayRangeMs: [500, 600],
-    resolveUserSave: (uid, slot) => db.getPreferredOrLatestSaveSlot(uid, slot)?.save ?? null,
+    resolveUserSave: (uid, slot) => db.getPvpSavedRoster(uid, slot),
     resolveTownMirrorTarget: (qid) => db.getTownMirrorSparTarget(qid),
     claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
   });
@@ -628,7 +628,7 @@ test('town-mirrors adversarial: claimTownMirrorSparReward rolls back ledger & pr
     targetUserId: regTarget.user.id,
     matchId: 'match_nosave_direct',
     rewardDate: '2026-12-22',
-    slotIndex: 0,
+    challengerSlot: null,
   });
   assert.equal(direct.pearlsGranted, 0);
   assert.equal(direct.dailyRewardedCount, 0);
@@ -646,7 +646,7 @@ test('town-mirrors adversarial: claimTownMirrorSparReward rolls back ledger & pr
     store,
     scheduler,
     botThinkDelayRangeMs: [500, 600],
-    resolveUserSave: (uid, slot) => db.getPreferredOrLatestSaveSlot(uid, slot)?.save ?? null,
+    resolveUserSave: (uid, slot) => db.getPvpSavedRoster(uid, slot),
     resolveTownMirrorTarget: (qid) => db.getTownMirrorSparTarget(qid),
     claimTownMirrorReward: (params) => db.claimTownMirrorSparReward(params),
   });
@@ -697,7 +697,7 @@ test('town-mirrors adversarial: claimTownMirrorSparReward rolls back ledger & pr
     targetUserId: regTarget.user.id,
     matchId: 'match_after_save',
     rewardDate: '2026-12-22',
-    slotIndex: 0,
+    challengerSlot: db.getPvpSavedRoster(regNoSave.user.id, 0).selectedSlot,
   });
   assert.equal(afterSaveCreated.pearlsGranted, TOWN_MIRROR_REWARD_PEARLS);
   assert.equal(afterSaveCreated.dailyRewardedCount, 1);

@@ -7,7 +7,8 @@ import './ArenaGate.css';
 import type { SaveSlot } from '../../data/types.ts';
 import { sendDuelInviteApi } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
-import { pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { getPageAccountEpoch, pageAccountHeaders } from '../../engine/pageAccount.ts';
+import { currentSlotSelection } from '../../engine/slotEffects.ts';
 import type {
   PvpFairBuildEntry,
   PvpMode,
@@ -62,7 +63,8 @@ export interface PvpArenaModalProps {
   /** Invoked when WebGL/Pixi fails in PVP and falls back to classic PvpBattleView. */
   onFallbackClassic?: () => void;
   /** Flush pending local save to cloud before starting casual_free PVP so server reads latest EVs/party. */
-  onFlushSaveBeforePvp?: () => Promise<void>;
+  onFlushSaveBeforePvp?: () => Promise<void | boolean>;
+  onMirrorRoleChanged?: () => void;
   /** Synchronize server-credited town-mirror spar rewards (works for both shared and standalone controllers). */
   onTownMirrorReward?: (roomId: string, reward: TownMirrorSparRewardInfo) => void;
   onToast?: (msg: string) => void;
@@ -102,20 +104,26 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   screenShakeEnabled = true,
   onFallbackClassic,
   onFlushSaveBeforePvp,
+  onMirrorRoleChanged,
   onTownMirrorReward,
   onToast,
   onClose,
 }) => {
-  const internalController = useMemo(() => new PvpClientController(), []);
+  const accountEpoch = getPageAccountEpoch();
+  const selection = currentSlotSelection();
+  const internalController = useMemo(() => new PvpClientController({ onMirrorRoleChanged }),
+    [currentUserId, accountEpoch, selection, save.slotIndex, onMirrorRoleChanged]);
   const controller = externalController ?? internalController;
 
   // An invitation belongs to the trainer who opened this screen. Changing
   // both account and connection must not replay it on the new socket.
-  const [openingUserId] = useState(currentUserId);
-  const sameAccount = currentUserId === openingUserId;
+  const [opening] = useState(() => ({ userId: currentUserId, accountEpoch, slotIndex: save.slotIndex, selection }));
+  const sameAccount = currentUserId === opening.userId;
+  const sameMirrorRole = sameAccount && opening.accountEpoch === accountEpoch &&
+    save.slotIndex === opening.slotIndex && opening.selection === selection;
   const autoJoinRoomCode = sameAccount ? invitationCode : undefined;
   const autoCreateFriendTarget = sameAccount ? invitationTarget : null;
-  const autoMirrorSparTarget = sameAccount ? mirrorSparProp : null;
+  const autoMirrorSparTarget = sameMirrorRole ? mirrorSparProp : null;
   const cleanedAutoJoinCode = useMemo(
     () =>
       autoJoinRoomCode
@@ -189,29 +197,20 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    return controller.subscribe((next) => {
-      setState(next);
-      const end = next.lastMatchEnd;
-      const reward = end?.townMirrorReward;
-      if (
-        end?.isTownMirror &&
-        reward &&
-        reward.pearlsGranted > 0 &&
-        reward.updatedSlot
-      ) {
-        onTownMirrorRewardRef.current?.(end.roomId, reward);
-      }
-    });
-  }, [controller]);
+  useLayoutEffect(() => controller.subscribe(setState), [controller]);
+  useEffect(() => controller.subscribeMirrorRewards((roomId, reward) => {
+    if (sameMirrorRole) onTownMirrorRewardRef.current?.(roomId, reward);
+  }), [controller, sameMirrorRole]);
 
   // Wait only for this visit's initial read. Starting a game never grants
   // permission to overwrite a preset with a default or cached lineup.
   // Establish ownership before any control can accept input.
   useLayoutEffect(() => {
     const account = pageAccountHeaders()['X-Page-Account'];
+    const epoch = getPageAccountEpoch();
     let closed = false;
-    const current = () => !closed && pageAccountHeaders()['X-Page-Account'] === account;
+    const current = () => !closed && pageAccountHeaders()['X-Page-Account'] === account &&
+      epoch === getPageAccountEpoch();
     if (!sameAccount) setJoinCode('');
     fairTeamDirtyRef.current = false;
     actionBusyRef.current = false;
@@ -381,7 +380,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   // A room code doesn't specify the mode, so joining needs both lineups.
   const prepareLineup = useCallback(
-    async (kind: PvpMode | 'join', send: () => void) => {
+    async (kind: PvpMode | 'join' | 'mirror', send: () => void) => {
       const live = controller.getState();
       if (actionBusyRef.current || live.pendingLobby || live.createdRoom || live.queuedMode ||
           live.recoverableRoomId || live.view !== 'lobby') return;
@@ -389,7 +388,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       actionBusyRef.current = true;
       setActionBusy(true);
       try {
-        if (kind !== 'casual_free') {
+        if (kind !== 'casual_free' && kind !== 'mirror') {
           const loaded = await read.ready;
           if (!read.current()) return;
           if (!loaded && !fairTeamDirtyRef.current) {
@@ -397,7 +396,13 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
           }
           if (fairTeamSyncTimerRef.current !== undefined) saveEditedTeam();
         }
-        if (kind !== 'ranked_fair') await onFlushSaveBeforePvpRef.current?.();
+        if (kind !== 'ranked_fair') {
+          const saved = await onFlushSaveBeforePvpRef.current?.();
+          if (kind === 'mirror' && saved === false) {
+            if (read.current()) onToastRef.current?.('阵容还没同步好，请稍后重试。');
+            return;
+          }
+        }
         if (read.current() && controller.getState().connectionStatus === 'connected') send();
       } catch {
         if (read.current()) onToastRef.current?.('阵容还没同步好，请稍后重试。');
@@ -444,6 +449,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   const handleStartMirrorSpar = useCallback(
     (target: { quwanId: string; nickname: string; rule: TownMirrorSparRule }) => {
+      if (!sameMirrorRole) return;
       if (saveRef.current.party.length === 0) {
         onToastRef.current?.('随身背包还没有出战精灵，先去带上伙伴吧！');
         return;
@@ -453,7 +459,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         return;
       }
       const targetMode: PvpMode = target.rule === 'fair_100' ? 'ranked_fair' : 'casual_free';
-      return prepareLineup('casual_free', () => {
+      return prepareLineup('mirror', () => {
+        if (opening.selection !== currentSlotSelection() || opening.slotIndex !== saveRef.current.slotIndex) return;
         audio.playSfx('turnBanner');
         const latestSave = saveRef.current;
         controller.startTownMirrorSpar({
@@ -462,11 +469,12 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
           party: clampCasualPartyForPvp(latestSave.party),
           nickname: latestSave.playerName,
           slotIndex: latestSave.slotIndex,
+          selectedVersion: opening.selection?.version,
         });
         setMode(targetMode);
       });
     },
-    [controller, prepareLineup],
+    [controller, opening, prepareLineup, sameMirrorRole],
   );
 
   // Auto-launch town offline mirror spar once when opened from an offline trainer's card

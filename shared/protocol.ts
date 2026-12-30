@@ -1600,11 +1600,15 @@ export type PvpClientWsMessage =
   | {
       type: 'pvp_reconnect';
       roomId?: string;
+      slotIndex?: 0 | 1 | 2;
+      selectedVersion?: number;
     }
   | {
       type: 'pvp_mirror_spar';
       targetQuwanId: string;
       rule: TownMirrorSparRule;
+      /** Cloud save version observed on entering this role, before any pre-battle flush. */
+      selectedVersion?: number;
       party?: SpriteInstance[];
       fairBuilds?: PvpFairBuildEntry[];
       nickname?: string;

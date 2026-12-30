@@ -8,6 +8,11 @@ interface Selection {
 let selection: Selection | null = null;
 let loadId = 0;
 
+/** The same object lasts from entering a role until the next selection. */
+export function currentSlotSelection(): Readonly<Selection> | null {
+  return selection;
+}
+
 export function clearSlotEffects(): void {
   loadId++;
   selection = null;

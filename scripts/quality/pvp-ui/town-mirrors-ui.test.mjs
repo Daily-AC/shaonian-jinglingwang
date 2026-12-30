@@ -352,7 +352,7 @@ test('PvpBattleView renders 【城镇留影】 badge, zero-rating note, and dail
     endReason: 'ko',
   };
 
-  p.open(PvpBattleView, {
+  const props = {
     snapshot,
     connectionStatus: 'connected',
     battleLog: [],
@@ -388,7 +388,8 @@ test('PvpBattleView renders 【城镇留影】 badge, zero-rating note, and dail
     onAction: () => {},
     onReconnect: () => {},
     onReturnToLobby: () => {},
-  });
+  };
+  const update = p.open(PvpBattleView, props);
   await tick();
 
   const result = one('[aria-label="对战结算"]');
@@ -404,6 +405,18 @@ test('PvpBattleView renders 【城镇留影】 badge, zero-rating note, and dail
   assert.match(result.textContent, /星夜训练师 的镜像 · 公平 100 级同步/);
   assert.match(result.textContent, /零排位分影响/);
   assert.match(result.textContent, /\+120 珍珠 · 今日留影奖励 1\/3/);
+
+  const noCredit = { ...props.lastMatchEnd.townMirrorReward, pearlsGranted: 0, updatedSlot: null };
+  for (const [changes, expected] of [
+    [{}, '本场未发放奖励，不消耗今日次数'],
+    [{ dailyCapReached: true, dailyRewardedCount: 3 }, '今日切磋奖励 3/3 已领完'],
+    [{ targetAlreadyRewarded: true }, '今日已领过该训练师留影奖励（1/3）'],
+  ]) {
+    update({ lastMatchEnd: { ...props.lastMatchEnd, townMirrorReward: { ...noCredit, ...changes } } });
+    await tick();
+    assert.equal(one('[data-town-mirror-reward]').textContent.includes(expected), true);
+    assert.doesNotMatch(one('[aria-label="对战结算"]').textContent, /\+120 珍珠/);
+  }
 });
 
 test('PvpArenaModal forwards townMirrorReward via onTownMirrorReward even when using a standalone PvpClientController', async (t) => {
