@@ -104,7 +104,9 @@ test('#125: classic BattleStage / BattleHudDeck (PVE fallback) shows the rule ti
 });
 
 test('#125: BattleV2.css keeps rule pill non-blocking and obeys V2 art discipline', () => {
-  const css = fs.readFileSync(new URL('../../../src/v2/battle/BattleV2.css', import.meta.url), 'utf8');
+  const css = fs
+    .readFileSync(new URL('../../../src/v2/battle/BattleV2.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
   const anchorRule = css.match(/\.v2-bat-party-rule-anchor\s*\{([^}]*)\}/);
   assert.ok(anchorRule, 'Expected .v2-bat-party-rule-anchor CSS rule');
   assert.match(anchorRule[1], /pointer-events\s*:\s*none/i);
