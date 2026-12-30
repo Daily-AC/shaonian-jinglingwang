@@ -60,7 +60,7 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
           onTouchEnd={event => {
             // Even a short slide off the sign can synthesize a click on the map.
             const touch = event.changedTouches[0];
-            if (touch && !event.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+            if (event.cancelable && touch && !event.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
               event.preventDefault();
             }
             setHoldingHome(false);

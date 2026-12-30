@@ -452,7 +452,9 @@ interface LootToastState {
 // source, before the browser can retarget it to the kitchen on dismissal.
 function guardManorReward(node: HTMLDivElement | null) {
   if (!node) return;
-  const preventTap = (event: TouchEvent) => event.preventDefault();
+  const preventTap = (event: TouchEvent) => {
+    if (event.cancelable) event.preventDefault();
+  };
   node.addEventListener('touchstart', preventTap, { passive: false });
   return () => node.removeEventListener('touchstart', preventTap);
 }
