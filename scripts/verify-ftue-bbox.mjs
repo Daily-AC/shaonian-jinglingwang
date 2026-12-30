@@ -626,7 +626,46 @@ async function checkScrolledRosterExit(cdp, evalJs, assertCheck) {
       await touch('touchMove', 154, y);
       await frame();
     }
+    // Pause before lifting and wait for scrollend so momentum fling cannot swallow the tap.
+    await evalJs(`(() => {
+      const shell = document.querySelector('.viewport-shell');
+      window.__ftueScrollSettled = new Promise((resolve) => {
+        if (!shell) return resolve();
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          shell.removeEventListener('scrollend', finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, 1200);
+        if ('onscrollend' in shell) {
+          shell.addEventListener('scrollend', finish, { once: true });
+        } else {
+          let last = shell.scrollTop;
+          let stable = 0;
+          const poll = () => {
+            if (done) return;
+            if (shell.scrollTop === last && ++stable >= 3) return finish();
+            if (shell.scrollTop !== last) { last = shell.scrollTop; stable = 0; }
+            requestAnimationFrame(poll);
+          };
+          window.__ftuePollScroll = () => requestAnimationFrame(poll);
+        }
+      });
+    })()`);
+    await sleep(120);
     await touch('touchEnd');
+    await evalJs(`(async () => {
+      try {
+        window.__ftuePollScroll?.();
+        await window.__ftueScrollSettled;
+      } finally {
+        delete window.__ftueScrollSettled;
+        delete window.__ftuePollScroll;
+      }
+    })()`);
     await frame();
     const before = await evalJs("document.querySelector('.viewport-shell').scrollTop");
     await tap(target);
