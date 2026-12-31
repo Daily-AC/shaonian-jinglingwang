@@ -305,7 +305,7 @@
   color: #fff3d2;
 }
 
-.desk-ny27-cta {
+[data-scene="mailbox"] .desk-ny27-cta {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -359,7 +359,7 @@
   color: #6b2e0c;
 }
 
-.desk-ny27-drawer-btn {
+[data-modal="mailbox"] .desk-ny27-drawer-btn {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;

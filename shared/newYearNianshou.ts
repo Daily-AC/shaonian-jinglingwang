@@ -7,7 +7,7 @@
  *   - 节后补领宽限截止：2027-01-10 23:59:59.999+08:00（仅限已锁定资格的账号）
  */
 
-import type { ElementType, SaveSlot, SpriteInstance, Stats } from '../src/data/types.ts';
+import type { CostumeBonus, ElementType, SaveSlot, SpriteInstance, Stats } from '../src/data/types.ts';
 import { getSkill } from '../src/data/skills.ts';
 import { getSpecies } from '../src/data/sprites.ts';
 import {
@@ -126,6 +126,7 @@ export interface BuildMaxedNianshouOptions {
   uid?: string;
   caughtDate?: string;
   nowMs?: number;
+  costumeBonus?: CostumeBonus;
 }
 
 /**
@@ -170,7 +171,7 @@ export function buildMaxedNianshouInstance(
     caughtDate,
   };
 
-  draft.hp = calcStats(draft).hp;
+  draft.hp = calcStats(draft, opts.costumeBonus).hp;
   return draft;
 }
 

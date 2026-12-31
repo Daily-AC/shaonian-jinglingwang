@@ -60,7 +60,7 @@ import {
   PLAYABLE_SPECIES,
   SPECIES,
 } from '../src/data/sprites.ts';
-import { CHARMS, CHARMS_BY_ID, COSTUMES } from '../src/data/world.ts';
+import { CHARMS, CHARMS_BY_ID, COSTUMES, COSTUMES_BY_ID } from '../src/data/world.ts';
 import { getBattleHurtPath } from '../src/engine/battleSetup.ts';
 import { calcPetCp, calcStats, createSpriteInstance, getTotalEvs } from '../src/engine/core.ts';
 import { createFreshSave } from '../src/engine/save.ts';
@@ -408,6 +408,12 @@ try {
   assert.equal(winner.result.destination, 'party');
   assert.equal(winner.result.pet.speciesId, 'nianshou');
   assert.equal(winner.result.pet.caughtDate, '2027-01-01');
+  const winnerCostumeBonus = COSTUMES_BY_ID[winner.save.equippedCostumeId]?.bonus;
+  assert.equal(
+    winner.result.pet.hp,
+    calcStats(winner.result.pet, winnerCostumeBonus).hp,
+    '领取年兽必须按当前装扮加成满血入队（不缺血）',
+  );
   assert.equal(winner.save.stats.wildCaught, 1, '领取年兽绝不可虚增野外捕捉数');
   assert.equal(
     winner.save.party.filter((p) => p.speciesId === 'nianshou').length,

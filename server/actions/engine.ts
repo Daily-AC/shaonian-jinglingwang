@@ -3048,7 +3048,8 @@ export class AuthoritativeActionsEngine {
         );
       }
 
-      const pet = buildMaxedNianshouInstance({ nowMs: eventNowMs });
+      const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+      const pet = buildMaxedNianshouInstance({ nowMs: eventNowMs, costumeBonus });
       const { destination } = addSpriteToSave(save, pet, false);
 
       const claimedAtMs = Math.floor(eventNowMs);

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   Clock,
@@ -67,7 +68,7 @@ export const NewYearNianshouModal: React.FC<NewYearNianshouModalProps> = ({
       ? '已锁定 2027 元旦资格 · 节后补领通道开放至 1 月 10 日 23:59'
       : '2027 元旦盛典限时馈赠 · 资格已锁定，补领保留至 1 月 10 日';
 
-  return (
+  const modalNode = (
     <div
       className="ny27-backdrop"
       role="presentation"
@@ -131,7 +132,7 @@ export const NewYearNianshouModal: React.FC<NewYearNianshouModalProps> = ({
 
             <div className="ny27-sprite-altar">
               <div className="ny27-sprite-halo" aria-hidden="true" />
-              <div className="ny27-sprite-ring" aria-hidden="true" />
+              <div className="ny27-sprite-shadow" aria-hidden="true" />
               <img
                 src={assetUrl('./assets/sprites/nianshou_shiny.png')}
                 alt="五品异色神兽年兽"
@@ -251,4 +252,9 @@ export const NewYearNianshouModal: React.FC<NewYearNianshouModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };

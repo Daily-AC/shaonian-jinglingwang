@@ -303,7 +303,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     newYearNianshouEligible && !early
       ? {
           id: 'newyear_nianshou',
-          label: '元旦年兽',
+          label: '年兽',
           image: './assets/sprites/nianshou_shiny.png',
           ariaLabel: '2027 元旦限定满配神兽年兽领取',
           badge: '领',

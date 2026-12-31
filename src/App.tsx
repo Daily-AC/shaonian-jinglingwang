@@ -3126,11 +3126,11 @@ export default function App() {
         entries: [
           {
             kind: 'sprite',
-            label: '年兽 · Lv.100 五品异色',
+            label: '年兽 · 黄金3星 6×31 全满',
             speciesId: 'nianshou',
             isShiny: true,
             rarity: 'legend',
-            badge: '黄金3星 · 6×31 · 6优秀护符',
+            badge: 'Lv.100 五品异色',
           },
         ],
         ctaLabel: '携年兽启程！',
@@ -3363,13 +3363,15 @@ export default function App() {
   );
 
   // Auto-open the New Year Nianshou celebration poster once per session for eligible players
-  // (strictly forbidden when tutorialStep < 2, demo saves, or mid-FTUE first-catch session).
+  // (strictly forbidden when tutorialStep < 2, demo saves, mid-FTUE first-catch session,
+  // or while a fresh tutorialStep===2 trainer is still standing on starter wild road route11).
   useEffect(() => {
-    if (!newYearNianshouEligible || !authUser || screen !== 'world' || leavingPage) return;
+    if (!newYearNianshouEligible || !authUser || !save || screen !== 'world' || leavingPage) return;
     if (battle || dialogue || activeModal || assetLoading || loadingState || activeReward) {
       return;
     }
     if (worldEntryTutorialStepRef.current < 2 && tutorialStep < 3) return;
+    if (save.mapId === 'route11' && tutorialStep < 3) return;
     const sessionKey = String(authUser.id);
     if (newYearDismissedSessionRef.current.has(sessionKey)) return;
     newYearDismissedSessionRef.current.add(sessionKey);
@@ -3378,6 +3380,7 @@ export default function App() {
   }, [
     newYearNianshouEligible,
     authUser,
+    save,
     screen,
     leavingPage,
     battle,
