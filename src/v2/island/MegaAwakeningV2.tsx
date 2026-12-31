@@ -5,6 +5,7 @@ import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { sequenceFor } from '../../engine/islandTour.ts';
 import {
   evaluateRoute19Awakening,
+  formatRoute19MissingBadgeSummary,
   formatRoute19PetMetReason,
   pickInitialRoute19AwakeningIndex,
   ROUTE19_AWAKENING_FRIENDSHIP,
@@ -86,7 +87,9 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
               {partnerLabel} · {formatRoute19PetMetReason(partnerGap)}
             </span>
             {evalState.hasAwakenedBefore && (
-              <span className='tour-awaken-chip tour-awaken-chip--sky'>已觉醒过</span>
+              <span className='tour-awaken-chip tour-awaken-chip--sky'>
+                {evalState.awakenedBitSet ? '已觉醒过' : '已拥有该形态'}
+              </span>
             )}
           </div>
           <p className='tour-awaken-rhythm'>
@@ -103,37 +106,45 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
     }
 
     if (status === 'already_awakened') {
+      const doneHeadline = evalState.awakenedBitSet
+        ? `已觉醒为「${evolved.name}」${ownsLocationNote}`
+        : `已拥有觉醒形态「${evolved.name}」${ownsLocationNote}`;
+      const doneSub = evalState.awakenedBitSet
+        ? `本馆免费试炼已完成；携新${info.baseName}入队仍可免费再觉醒。`
+        : `携带${info.baseName}入队仍可参加本馆免费试炼（无需晶核）。`;
       return (
         <div className='tour-awaken-card tour-awaken-card--done' data-route19-card='already_awakened'>
           <div className='tour-awaken-row tour-awaken-row--ok'>
             <Check size={16} strokeWidth={3} aria-hidden='true' />
-            <span>已觉醒为「{evolved.name}」{ownsLocationNote}</span>
+            <span>{doneHeadline}</span>
           </div>
-          <div className='tour-awaken-sub'>
-            本馆免费试炼已完成，无需晶核；带上新的{info.baseName}入队可再次觉醒。
-          </div>
+          <div className='tour-awaken-sub'>{doneSub}</div>
         </div>
       );
     }
 
     if (status === 'missing_badge') {
-      const badgeLine = evalState.hasTargetBadgeDirectly
-        ? `需按序集齐前 ${evalState.requiredRank} 馆勋章（缺${evalState.nextBlockingBadgeName}，当前 ${evalState.rank}/${evalState.requiredRank} 馆）`
-        : `缺少第 ${info.gymOrder} 馆「${info.badgeName}」（当前 ${evalState.rank}/${evalState.requiredRank} 馆）`;
+      const badgeLine = formatRoute19MissingBadgeSummary(evalState.badgeProgress, info, 'lab');
+      const parenIdx = badgeLine.lastIndexOf('（');
+      const badgeHead = parenIdx > 0 ? badgeLine.slice(0, parenIdx) : badgeLine;
+      const badgeTail = parenIdx > 0 ? badgeLine.slice(parenIdx) : '';
 
       const partnerLine = partyPool.anyMeetsGrowth
-        ? `队内${info.baseName}成长已达标，获得勋章后才能觉醒`
+        ? `队内${info.baseName}成长已达标，补齐勋章后才能觉醒`
         : partyPool.count > 0
           ? `队内${info.baseName}还差 ${partyPool.minLevelGap} 级达 Lv.${ROUTE19_AWAKENING_LEVEL}，或亲密差 ${partyPool.minFriendshipGap} 级`
           : storagePool.count > 0
-            ? `${info.baseName}在仓库中，拿到勋章后取出入队即可`
+            ? `${info.baseName}在仓库中，补齐勋章后取出入队即可`
             : `另需带${info.baseName}入队（Lv.${ROUTE19_AWAKENING_LEVEL} 或亲密≥${ROUTE19_AWAKENING_FRIENDSHIP}，二选一）`;
 
       return (
         <div className='tour-awaken-card tour-awaken-card--warn' data-route19-card='missing_badge'>
           <div className='tour-awaken-row tour-awaken-row--block'>
             <Lock size={15} strokeWidth={2.6} aria-hidden='true' />
-            <span>{badgeLine}</span>
+            <span>
+              {badgeHead}
+              {badgeTail && <span className='tour-awaken-nowrap'>{badgeTail}</span>}
+            </span>
           </div>
           <div
             className={
@@ -194,13 +205,17 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
           <Check size={15} strokeWidth={3} aria-hidden='true' />
           <span>
             第 {info.gymOrder} 馆「{info.badgeName}」已达成
-            {evalState.hasAwakenedBefore ? ' · 已觉醒过' : ''}
+            {evalState.awakenedBitSet
+              ? ' · 已觉醒过'
+              : evalState.hasAwakenedBefore
+                ? ' · 已拥有该形态'
+                : ''}
           </span>
         </div>
         <div className='tour-awaken-row tour-awaken-row--block'>
           <AlertCircle size={15} strokeWidth={2.6} aria-hidden='true' />
           <span>
-            队内{info.baseName}还差 {partyPool.minLevelGap} 级达 Lv.{ROUTE19_AWAKENING_LEVEL}，或亲密差{' '}
+            队内还差 {partyPool.minLevelGap} 级达 Lv.{ROUTE19_AWAKENING_LEVEL}，或亲密差{' '}
             {partyPool.minFriendshipGap} 级<span className='tour-awaken-nowrap'>（二选一）</span>
           </span>
         </div>
@@ -247,7 +262,7 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
           {(success || status === 'already_awakened') && (
             <span className='tour-awaken-stamp tour-awaken-stamp--done'>
               <Check size={13} strokeWidth={3} aria-hidden='true' />
-              已觉醒
+              {success || evalState.awakenedBitSet ? '已觉醒' : '已拥有'}
             </span>
           )}
           {!success && status === 'ready' && (

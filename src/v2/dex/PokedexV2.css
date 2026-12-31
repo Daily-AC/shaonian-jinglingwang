@@ -941,15 +941,40 @@
 }
 
 .v2-dx-rsec--bio {
-  flex: 0 0 66px;
+  flex: 0 0 76px;
 }
 
 .v2-dx-rsec--obtain {
-  flex: 0 0 108px;
+  flex: 0 0 92px;
 }
 
 .v2-dx-rsec--skills {
   flex: 1 1 0;
+}
+
+.v2-dx-col-right--route19 .v2-dx-rsec--bio {
+  flex: 0 0 68px;
+}
+
+.v2-dx-col-right--route19 .v2-dx-rsec--bio .v2-dx-rsec-text {
+  font-size: 11.5px;
+  line-height: 1.34;
+}
+
+.v2-dx-col-right--route19 .v2-dx-rsec--obtain {
+  flex: 0 0 110px;
+}
+
+.v2-dx-col-right--route19-stacked .v2-dx-rsec--bio {
+  flex: 0 0 68px;
+}
+
+.v2-dx-col-right--route19-stacked .v2-dx-rsec--obtain {
+  flex: 0 0 130px;
+}
+
+.v2-dx-col-right--route19-stacked .v2-dx-sk-plate {
+  height: 64px;
 }
 
 .v2-dx-rsec-rail {
@@ -1060,9 +1085,14 @@
 }
 
 .v2-dx-rsec-text--obtain {
+  font-size: 11.5px;
+  line-height: 1.34;
+  color: #6b3810;
+}
+
+.v2-dx-col-right--route19 .v2-dx-rsec-text--obtain {
   font-size: 11px;
   line-height: 1.28;
-  color: #6b3810;
 }
 
 .v2-dx-route19-banner {

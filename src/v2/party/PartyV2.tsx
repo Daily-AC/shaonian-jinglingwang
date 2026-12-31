@@ -1650,7 +1650,9 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 
                     {/* TAB 1: INFO (`精灵资料`) */}
                     {tab === 'info' && (
-                      <div className="v2-pt-info-pane">
+                      <div
+                        className={`v2-pt-info-pane${route19PartyGuide ? ' v2-pt-info-pane--route19' : ''}`}
+                      >
                         <div className="v2-pt-info-ribbons">
                           <SculptedRibbon label="编号">
                             <span className="v2-pt-ribbon-val">
@@ -1750,7 +1752,13 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                         </div>
 
                         {/* Bio & Obtain Card filling bottom cleanly */}
-                        <div className="v2-pt-bio-card" style={getSunnyTile9SliceStyle(12, 8)}>
+                        <div
+                          className="v2-pt-bio-card"
+                          style={getSunnyTile9SliceStyle(
+                            route19PartyGuide ? 10 : 12,
+                            route19PartyGuide ? 6 : 8,
+                          )}
+                        >
                           <div className="v2-pt-bio-meta">
                             <span>相遇日期：{formatV2CaughtDate(selected.caughtDate)}</span>
                             {onOpenCharmBoard ? (

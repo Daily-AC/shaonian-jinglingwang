@@ -470,7 +470,7 @@
 .tour-awaken-card {
   width: 100%;
   box-sizing: border-box;
-  padding: 9px 13px;
+  padding: 8px 11px;
   border-radius: 16px;
   border: 2px solid #d89b38;
   background: linear-gradient(180deg, #fffdf4 0%, #fff2cf 100%);
@@ -500,7 +500,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   line-height: 1.4;
 }

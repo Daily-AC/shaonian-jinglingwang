@@ -13,8 +13,10 @@ import {
   buildSpeciesEvoChain,
   computeRoute19PetGap,
   evaluateRoute19Awakening,
+  formatRoute19MissingBadgeSummary,
   formatRoute19PartyGuide,
   formatRoute19PokedexGuide,
+  formatRoute19StorageGuide,
   formatRoute19StorageHint,
   getRoute19AwakeningForBase,
   getRoute19AwakeningForMega,
@@ -23,6 +25,7 @@ import {
   ROUTE19_AWAKENING_FRIENDSHIP,
   ROUTE19_AWAKENING_LEVEL,
   ROUTE19_AWAKENINGS,
+  summarizeRoute19Badges,
 } from '../../../src/engine/route19Awakening.ts';
 import { MegaAwakeningV2 } from '../../../src/v2/island/MegaAwakeningV2.tsx';
 import { PartyV2 } from '../../../src/v2/party/PartyV2.tsx';
@@ -145,9 +148,115 @@ test('anti-case 1: missing badge (0 badges, 5 badges, out-of-order badge) blocks
   assert.equal(all('.tour-notes').length, 0);
   const text = textOf(one('.tour-detail'));
   assert.match(text, /缺少第 6 馆「天雷勋章」/);
-  assert.match(text, /5\/6 馆/);
+  assert.match(text, /前 6 馆已集齐 5\/6/);
   assert.equal(text.includes('可免费觉醒'), false);
   assert.equal(all('[title]').length, 0);
+});
+
+test('out-of-order badges stay factually accurate and numerically consistent across Lab, Party and Storage', (t) => {
+  // Case 1: 1-8 + 10 (9 badges total, missing ONLY Gym 9 斗士勋章)
+  const badges1to8Plus10 = [...TOUR_BADGES.slice(0, 8), TOUR_BADGES[9]];
+  const bugPet = createSpriteInstance('wushitanglang', 100, { friendship: 5 });
+  const fightPet = createSpriteInstance('orig_076', 100, { friendship: 5 });
+  const saveGap9 = makeBaseSave({
+    badges: badges1to8Plus10,
+    party: [bugPet, fightPet],
+    storage: [createSpriteInstance('wushitanglang', 100, { friendship: 5 })],
+  });
+
+  // Gym 10 (虫群勋章): player ALREADY owns 虫群勋章; only missing predecessor Gym 9 斗士勋章 -> 9/10
+  const eval10 = evaluateRoute19Awakening(saveGap9, 9);
+  assert.equal(eval10.status, 'missing_badge');
+  assert.equal(eval10.hasTargetBadgeDirectly, true);
+  assert.equal(eval10.ownedInRequiredCount, 9);
+  assert.equal(eval10.requiredRank, 10);
+  assert.equal(eval10.missingBadgeCount, 1);
+  assert.deepEqual(
+    eval10.missingPredecessorBadges.map((b) => b.gymOrder),
+    [9],
+  );
+  const lab10 = formatRoute19MissingBadgeSummary(eval10.badgeProgress, eval10.info, 'lab');
+  const party10 = formatRoute19PartyGuide(saveGap9, bugPet);
+  const storage10 = formatRoute19StorageGuide(saveGap9, saveGap9.storage[0], 'storage');
+  assert.match(lab10, /已获「虫群勋章」/);
+  assert.match(lab10, /缺前置第 9 馆「斗士勋章」/);
+  assert.match(lab10, /前 10 馆已集齐 9\/10/);
+  assert.equal(lab10.includes('8/10'), false);
+  assert.match(party10.text, /缺前置第 9 馆斗士勋章/);
+  assert.equal(party10.text.includes('缺第 10 馆虫群勋章'), false);
+  assert.match(storage10.detail, /缺前置第9馆斗士勋章/);
+  assert.equal(storage10.detail.includes('虫群勋章'), false);
+
+  // Gym 9 (斗士勋章): missing target only -> 8/9 of first 9 gyms
+  const eval9 = evaluateRoute19Awakening(saveGap9, 8);
+  assert.equal(eval9.ownedInRequiredCount, 8);
+  assert.equal(eval9.requiredRank, 9);
+  const lab9 = formatRoute19MissingBadgeSummary(eval9.badgeProgress, eval9.info, 'lab');
+  assert.match(lab9, /缺少第 9 馆「斗士勋章」（前 9 馆已集齐 8\/9）/);
+
+  // Render Lab on Gym 10 (initial pick focuses first party ace wushitanglang -> index 9)
+  renderLab(t, saveGap9);
+  const renderedLab10 = textOf(one('.tour-detail'));
+  assert.match(renderedLab10, /已获「虫群勋章」/);
+  assert.match(renderedLab10, /缺前置第 9 馆「斗士勋章」/);
+  assert.match(renderedLab10, /前 10 馆已集齐 9\/10/);
+  assert.equal(renderedLab10.includes('8/10'), false);
+
+  // Case 2: Missing Gyms 8 & 9 (has 1-7 + 10) viewing Gym 11 (冰雪勋章)
+  const badgesMiss89 = [...TOUR_BADGES.slice(0, 7), TOUR_BADGES[9]];
+  const icePet = createSpriteInstance('xueweishi', 80, { friendship: 2 });
+  const saveMiss89 = makeBaseSave({ badges: badgesMiss89, party: [icePet], storage: [icePet] });
+  const eval11 = evaluateRoute19Awakening(saveMiss89, 10);
+  assert.equal(eval11.status, 'missing_badge');
+  assert.equal(eval11.hasTargetBadgeDirectly, false);
+  assert.equal(eval11.ownedInRequiredCount, 8);
+  assert.equal(eval11.requiredRank, 11);
+  assert.deepEqual(
+    eval11.missingPredecessorBadges.map((b) => b.gymOrder),
+    [8, 9],
+  );
+  const lab11 = formatRoute19MissingBadgeSummary(eval11.badgeProgress, eval11.info, 'lab');
+  const party11 = formatRoute19PartyGuide(saveMiss89, icePet);
+  const storage11 = formatRoute19StorageGuide(saveMiss89, icePet, 'storage');
+  assert.match(lab11, /缺少第 11 馆「冰雪勋章」及前置 2 馆/);
+  assert.match(lab11, /首缺第 8 馆「飓风勋章」/);
+  assert.match(lab11, /前 11 馆 8\/11/);
+  assert.match(party11.text, /缺第 11 馆冰雪勋章及前置 2 馆（首缺第 8 馆飓风勋章）/);
+  assert.match(storage11.detail, /缺冰雪勋章及前置2馆/);
+
+  // Case 3: Front 5 gyms out-of-order (has Gym 2 烈焰勋章 + Gym 5 钢烈勋章, missing 1, 3, 4)
+  const front5OutOfOrder = [TOUR_BADGES[1], TOUR_BADGES[4]];
+  const cat = createSpriteInstance('juanjuanmao', 100, { friendship: 5 });
+  const crab = createSpriteInstance('cilijuxie', 60, { friendship: 2 });
+  const ape = createSpriteInstance('feifeitouling', 100, { friendship: 5 });
+  const saveFront5 = makeBaseSave({ badges: front5OutOfOrder, party: [cat, crab, ape] });
+
+  // Gym 2 (has 烈焰勋章, missing Gym 1)
+  const bp2 = summarizeRoute19Badges(front5OutOfOrder, ROUTE19_AWAKENINGS[1]);
+  assert.equal(bp2.ownedInRequiredCount, 1);
+  assert.equal(bp2.hasTargetBadgeDirectly, true);
+  assert.match(formatRoute19MissingBadgeSummary(bp2, ROUTE19_AWAKENINGS[1], 'lab'), /已获「烈焰勋章」，缺前置第 1 馆「胜利勋章」（前 2 馆已集齐 1\/2）/);
+  assert.match(formatRoute19PartyGuide(saveFront5, cat).text, /缺前置第 1 馆胜利勋章/);
+  assert.equal(formatRoute19PartyGuide(saveFront5, cat).text.includes('缺第 2 馆烈焰勋章'), false);
+  assert.match(formatRoute19StorageGuide(saveFront5, cat, 'storage').detail, /缺前置第1馆胜利勋章/);
+
+  // Gym 5 (has 钢烈勋章, missing Gyms 1, 3, 4) + dual-path crystal core consistency in guide state
+  const bp5 = summarizeRoute19Badges(front5OutOfOrder, ROUTE19_AWAKENINGS[4]);
+  assert.equal(bp5.ownedInRequiredCount, 2);
+  assert.equal(bp5.missingPredecessorBadges.length, 3);
+  assert.match(formatRoute19MissingBadgeSummary(bp5, ROUTE19_AWAKENINGS[4], 'lab'), /已获「钢烈勋章」，缺前置 3 馆（首缺第 1 馆「胜利勋章」，前 5 馆 2\/5）/);
+  const crabGuide = formatRoute19PartyGuide(saveFront5, crab);
+  assert.match(crabGuide.text, /无需晶核，也可用晶核/);
+  assert.match(crabGuide.text, /缺前置 3 馆（首缺第 1 馆胜利勋章）/);
+  assert.equal(crabGuide.text.includes('缺第 5 馆钢烈勋章'), false);
+  assert.match(formatRoute19StorageGuide(saveFront5, crab, 'storage').detail, /缺前置3馆·先补胜利勋章/);
+
+  // Gym 1 (missing Gym 1 only)
+  const bp1 = summarizeRoute19Badges(front5OutOfOrder, ROUTE19_AWAKENINGS[0]);
+  assert.equal(bp1.ownedInRequiredCount, 0);
+  assert.match(formatRoute19MissingBadgeSummary(bp1, ROUTE19_AWAKENINGS[0], 'lab'), /缺少第 1 馆「胜利勋章」（前 1 馆已集齐 0\/1）/);
+  assert.match(formatRoute19PartyGuide(saveFront5, ape).text, /缺第 1 馆胜利勋章/);
+  assert.match(formatRoute19PartyGuide(saveFront5, ape).text, /无需晶核，也可用晶核/);
 });
 
 test('anti-case 2: dual same-species pets in party (Lv.50 f4 + Lv.99 f1) & party+storage split stay 100% co-sourced with eligible()', (t) => {
@@ -310,11 +419,31 @@ test('already_awakened state shows clean completed state with zero unmet-gap cop
   renderLab(t, saveAwakened);
   assert.equal(one('[data-route19-status]').getAttribute('data-route19-status'), 'already_awakened');
   const text = textOf(one('.tour-detail'));
-  assert.match(text, /已觉醒/);
+  assert.match(text, /已觉醒为「雷霆战犬」/);
+  assert.match(text, /本馆免费试炼已完成/);
   assert.equal(text.includes('未达标'), false);
   assert.equal(text.includes('还差'), false);
   assert.equal(text.includes('缺少'), false);
   assert.equal(all('.tour-notes').length, 0);
+});
+
+test('non-trial owned mega (awakenedBitSet=false) says 已拥有觉醒形态 without falsely claiming trial completed', (t) => {
+  const lianpaoyu = createSpriteInstance('lianpaoyu', 100, { friendship: 5 });
+  const saveNonTrialOwned = makeBaseSave({
+    badges: [...TOUR_BADGES],
+    party: [lianpaoyu],
+  });
+  assert.equal(pickInitialRoute19AwakeningIndex(saveNonTrialOwned), 6);
+  const evalNonTrial = evaluateRoute19Awakening(saveNonTrialOwned, 6);
+  assert.equal(evalNonTrial.status, 'already_awakened');
+  assert.equal(evalNonTrial.awakenedBitSet, false);
+
+  renderLab(t, saveNonTrialOwned);
+  const nonTrialText = textOf(one('.tour-detail'));
+  assert.match(nonTrialText, /已拥有觉醒形态「链炮鱼」/);
+  assert.match(nonTrialText, /仍可参加本馆免费试炼/);
+  assert.equal(nonTrialText.includes('本馆免费试炼已完成'), false);
+  assert.match(textOf(one('.tour-awaken-stamp--done')), /已拥有/);
 });
 
 test('co-source invariant across all 12 gyms: status === ready iff eligible() matches a party pet', () => {
@@ -387,13 +516,15 @@ test('rendered PartyV2, SpriteStorageV2 and PokedexV2 show unified Route 19 guid
   assert.match(textOf(partyGuide), /还差 12 级达 Lv\.100/);
   assert.match(textOf(partyGuide), /亲密差 4 级/);
 
-  // Slot 2: orig_167 (awakened form) -> shows awakened origin without duplicate bare tip
+  // Slot 2: orig_167 (awakened form) -> shows awakened origin without duplicate bare tip or spaced 19 号公路
   click(one('[data-v2-party-slot="2"]'));
   const leitingPartyText = textOf(one('.v2-pt-info-pane'));
   assert.match(leitingPartyText, /已觉醒形态/);
   const megaGuide = one('[data-v2-party-route19-guide="awakened"]');
-  assert.match(textOf(megaGuide), /19 号公路找张博士免费觉醒/);
+  assert.match(textOf(megaGuide), /19号公路觉醒/);
+  assert.match(textOf(megaGuide), /由闪电猎犬找张博士免费觉醒/);
   assert.match(textOf(megaGuide), /无需晶核/);
+  assert.equal(textOf(megaGuide).includes('19 号公路'), false);
 
   // Slot 3: kelebing (non-Route-19) -> untouched
   click(one('[data-v2-party-slot="3"]'));
@@ -439,11 +570,89 @@ test('rendered PartyV2, SpriteStorageV2 and PokedexV2 show unified Route 19 guid
   assert.equal(all('[title]').length, 0);
 });
 
-test('all playable species produce valid non-empty evo chains with no cycles or duplicates', () => {
+test('all 206 playable species evo-chain invariant: non-Route-19 matches baseline byte-for-byte & all 12 Route-19 chains are node-invariant', () => {
+  const baselineBuildEvoChain = (sp) => {
+    const group = PLAYABLE_SPECIES.filter((s) => s.baseStageId === sp.baseStageId);
+    if (group.length <= 1) return [sp];
+    const out = [];
+    const seen = new Set();
+    const walk = (node) => {
+      if (!node || seen.has(node.id)) return;
+      seen.add(node.id);
+      out.push(node);
+      if (node.evolvesTo && SPECIES[node.evolvesTo]) walk(SPECIES[node.evolvesTo]);
+      if (node.megaTo && SPECIES[node.megaTo]) walk(SPECIES[node.megaTo]);
+    };
+    walk(SPECIES[sp.baseStageId] ?? group[0]);
+    for (const r of group) if (!seen.has(r.id)) out.push(r);
+    return out;
+  };
+
+  // Collect all species belonging to the 12 Route 19 lines (pre-evos + bases + megas)
+  const route19ChainIds = new Set();
+  for (const [baseId, megaId] of AWAKENINGS) {
+    const chain = buildSpeciesEvoChain(SPECIES[baseId]);
+    const ids = chain.map((s) => s.id);
+    assert.ok(ids.includes(baseId) && ids.includes(megaId));
+    assert.ok(ids.indexOf(baseId) < ids.indexOf(megaId));
+    // Every node in the Route 19 line must generate the exact same ordered array (zero flip on click)
+    for (const node of chain) {
+      route19ChainIds.add(node.id);
+      assert.deepEqual(
+        buildSpeciesEvoChain(node).map((s) => s.id),
+        ids,
+        `order flipped when clicking ${node.id} inside Route 19 line ${baseId}->${megaId}`,
+      );
+    }
+  }
+
+  // Explicit regression guard for shared megaTo hub: yadi / zhenyadi lineages must NEVER cross-merge or flip
+  for (const id of ['yadi', 'yaqi', 'yagusi']) {
+    assert.deepEqual(
+      buildSpeciesEvoChain(SPECIES[id]).map((s) => s.id),
+      ['yadi', 'yaqi', 'yagusi', 'zhenyagusi'],
+      `${id} evo chain regression`,
+    );
+  }
+  for (const id of ['zhenyadi', 'zhenyaqi', 'zhenyagusi']) {
+    assert.deepEqual(
+      buildSpeciesEvoChain(SPECIES[id]).map((s) => s.id),
+      ['zhenyadi', 'zhenyaqi', 'zhenyagusi'],
+      `${id} evo chain regression`,
+    );
+  }
+
+  // All 206 playable species: valid non-empty acyclic chains, AND every non-Route-19 species matches baseline 100%
+  assert.equal(PLAYABLE_SPECIES.length, 206);
   for (const sp of PLAYABLE_SPECIES) {
     const chain = buildSpeciesEvoChain(sp);
-    assert.ok(chain.length >= 1, `${sp.id} empty evo chain`);
-    assert.ok(chain.some((s) => s.id === sp.id), `${sp.id} missing from its own evo chain`);
-    assert.equal(new Set(chain.map((s) => s.id)).size, chain.length, `${sp.id} duplicate node in evo chain`);
+    const ids = chain.map((s) => s.id);
+    assert.ok(ids.length >= 1, `${sp.id} empty evo chain`);
+    assert.ok(ids.includes(sp.id), `${sp.id} missing from its own evo chain`);
+    assert.equal(new Set(ids).size, ids.length, `${sp.id} duplicate node in evo chain`);
+    if (!route19ChainIds.has(sp.id)) {
+      const expected = baselineBuildEvoChain(sp).map((s) => s.id);
+      assert.deepEqual(ids, expected, `non-Route-19 species ${sp.id} diverged from baseline evo chain`);
+    }
+  }
+
+  // Copy hygiene: zero spaced "19 号公路" across all 12 gyms and states
+  for (const info of ROUTE19_AWAKENINGS) {
+    const dexBase = formatRoute19PokedexGuide(info.baseSpeciesId);
+    const dexMega = formatRoute19PokedexGuide(info.megaSpeciesId);
+    assert.equal(dexBase.text.includes('19 号公路'), false);
+    assert.equal(dexMega.text.includes('19 号公路'), false);
+    for (const pet of [
+      createSpriteInstance(info.baseSpeciesId, 50, { friendship: 1 }),
+      createSpriteInstance(info.baseSpeciesId, 100, { friendship: 5 }),
+      createSpriteInstance(info.megaSpeciesId, 100, { friendship: 5 }),
+    ]) {
+      for (const badges of [[], [...TOUR_BADGES]]) {
+        const pg = formatRoute19PartyGuide({ badges }, pet);
+        assert.ok(pg && !pg.text.includes('19 号公路') && !pg.badgeLabel.includes('19 号公路'));
+        const sg = formatRoute19StorageGuide({ badges }, pet, 'storage');
+        if (sg) assert.equal(sg.text.includes('19 号公路'), false);
+      }
+    }
   }
 });

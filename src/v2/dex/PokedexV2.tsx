@@ -1222,7 +1222,9 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             </div>
 
             {/* RIGHT COLUMN (~33%): 3 Sunlit Painted Sections (简介 / 获得途径 / 特色技能) */}
-            <div className="v2-dx-col-right">
+            <div
+              className={`v2-dx-col-right${activeRoute19Guide ? ' v2-dx-col-right--route19' : ''}${activeRoute19Guide && isUnshinyView && activeMissingShinyState && !activeRoute19Guide.replaceBaseObtainTip ? ' v2-dx-col-right--route19-stacked' : ''}`}
+            >
               <div className="v2-dx-rsec v2-dx-rsec--bio" style={getSunnyTile9SliceStyle(10, 6)}>
                 <div className="v2-dx-rsec-rail">精灵简介</div>
                 <div className="v2-dx-rsec-body">

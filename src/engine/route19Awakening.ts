@@ -45,6 +45,25 @@ export interface Route19PoolSummary {
   readonly bestReadyUid: string | null;
 }
 
+export interface Route19MissingBadge {
+  readonly index: number;
+  readonly gymOrder: number;
+  readonly badgeId: string;
+  readonly badgeName: string;
+}
+
+export interface Route19BadgeProgress {
+  readonly rank: number;
+  readonly requiredRank: number;
+  readonly ownedInRequiredCount: number;
+  readonly badgeMet: boolean;
+  readonly hasTargetBadgeDirectly: boolean;
+  readonly missingBadges: readonly Route19MissingBadge[];
+  readonly missingPredecessorBadges: readonly Route19MissingBadge[];
+  readonly missingBadgeCount: number;
+  readonly nextBlockingBadge: Route19MissingBadge | null;
+}
+
 export type Route19AwakeningStatus =
   | 'ready'
   | 'already_awakened'
@@ -56,11 +75,15 @@ export type Route19AwakeningStatus =
 export interface Route19AwakeningEvaluation {
   readonly info: Route19AwakeningInfo;
   readonly status: Route19AwakeningStatus;
+  readonly badgeProgress: Route19BadgeProgress;
   readonly rank: number;
   readonly requiredRank: number;
+  readonly ownedInRequiredCount: number;
   readonly badgeMet: boolean;
   readonly hasTargetBadgeDirectly: boolean;
   readonly missingBadgeCount: number;
+  readonly missingBadges: readonly Route19MissingBadge[];
+  readonly missingPredecessorBadges: readonly Route19MissingBadge[];
   readonly nextBlockingBadgeName: string | null;
   readonly awakenedBitSet: boolean;
   readonly ownsMegaInParty: boolean;
@@ -72,6 +95,13 @@ export interface Route19AwakeningEvaluation {
   readonly storagePool: Route19PoolSummary;
   readonly storageHasReadyCandidate: boolean;
   readonly storageHasCloserCandidate: boolean;
+}
+
+export interface Route19StorageGuide {
+  readonly info: Route19AwakeningInfo;
+  readonly headline: string;
+  readonly detail: string;
+  readonly text: string;
 }
 
 export interface Route19PokedexGuide {
@@ -216,6 +246,107 @@ export function summarizeRoute19Candidates(
   };
 }
 
+export function summarizeRoute19Badges(
+  badges: readonly string[],
+  info: Route19AwakeningInfo,
+): Route19BadgeProgress {
+  const requiredRank = info.index + 1;
+  const rank = tourRank(badges);
+  const badgeMet = rank > info.index;
+  const hasTargetBadgeDirectly = badges.includes(info.badgeId);
+  const missingBadges: Route19MissingBadge[] = [];
+  const missingPredecessorBadges: Route19MissingBadge[] = [];
+  let ownedInRequiredCount = 0;
+
+  for (let i = 0; i < requiredRank; i++) {
+    const target = ROUTE19_AWAKENINGS[i]!;
+    if (badges.includes(target.badgeId)) {
+      ownedInRequiredCount += 1;
+    } else {
+      const entry: Route19MissingBadge = {
+        index: i,
+        gymOrder: target.gymOrder,
+        badgeId: target.badgeId,
+        badgeName: target.badgeName,
+      };
+      missingBadges.push(entry);
+      if (i < info.index) {
+        missingPredecessorBadges.push(entry);
+      }
+    }
+  }
+
+  return {
+    rank,
+    requiredRank,
+    ownedInRequiredCount,
+    badgeMet,
+    hasTargetBadgeDirectly,
+    missingBadges,
+    missingPredecessorBadges,
+    missingBadgeCount: missingBadges.length,
+    nextBlockingBadge: missingBadges[0] ?? null,
+  };
+}
+
+export function formatRoute19MissingBadgeSummary(
+  badgeProgress: Route19BadgeProgress,
+  info: Route19AwakeningInfo,
+  style: 'lab' | 'party' | 'storage',
+): string {
+  const { requiredRank, ownedInRequiredCount, hasTargetBadgeDirectly, missingPredecessorBadges } =
+    badgeProgress;
+  const predCount = missingPredecessorBadges.length;
+  const firstPred = missingPredecessorBadges[0];
+
+  if (hasTargetBadgeDirectly && firstPred) {
+    if (predCount === 1) {
+      if (style === 'lab') {
+        return `已获「${info.badgeName}」，缺前置第 ${firstPred.gymOrder} 馆「${firstPred.badgeName}」（前 ${requiredRank} 馆已集齐 ${ownedInRequiredCount}/${requiredRank}）`;
+      }
+      if (style === 'party') {
+        return `缺前置第 ${firstPred.gymOrder} 馆${firstPred.badgeName}`;
+      }
+      return `缺前置第${firstPred.gymOrder}馆${firstPred.badgeName}`;
+    }
+    if (style === 'lab') {
+      return `已获「${info.badgeName}」，缺前置 ${predCount} 馆（首缺第 ${firstPred.gymOrder} 馆「${firstPred.badgeName}」，前 ${requiredRank} 馆 ${ownedInRequiredCount}/${requiredRank}）`;
+    }
+    if (style === 'party') {
+      return `缺前置 ${predCount} 馆（首缺第 ${firstPred.gymOrder} 馆${firstPred.badgeName}）`;
+    }
+    return `缺前置${predCount}馆·先补${firstPred.badgeName}`;
+  }
+
+  if (predCount === 0 || !firstPred) {
+    if (style === 'lab') {
+      return `缺少第 ${info.gymOrder} 馆「${info.badgeName}」（前 ${requiredRank} 馆已集齐 ${ownedInRequiredCount}/${requiredRank}）`;
+    }
+    if (style === 'party') {
+      return `缺第 ${info.gymOrder} 馆${info.badgeName}`;
+    }
+    return `缺第${info.gymOrder}馆${info.badgeName}`;
+  }
+
+  if (predCount === 1) {
+    if (style === 'lab') {
+      return `缺少第 ${info.gymOrder} 馆「${info.badgeName}」及前置第 ${firstPred.gymOrder} 馆「${firstPred.badgeName}」（前 ${requiredRank} 馆 ${ownedInRequiredCount}/${requiredRank}）`;
+    }
+    if (style === 'party') {
+      return `缺第 ${firstPred.gymOrder} 馆${firstPred.badgeName}与第 ${info.gymOrder} 馆${info.badgeName}`;
+    }
+    return `缺${firstPred.badgeName}与${info.badgeName}`;
+  }
+
+  if (style === 'lab') {
+    return `缺少第 ${info.gymOrder} 馆「${info.badgeName}」及前置 ${predCount} 馆（首缺第 ${firstPred.gymOrder} 馆「${firstPred.badgeName}」，前 ${requiredRank} 馆 ${ownedInRequiredCount}/${requiredRank}）`;
+  }
+  if (style === 'party') {
+    return `缺第 ${info.gymOrder} 馆${info.badgeName}及前置 ${predCount} 馆（首缺第 ${firstPred.gymOrder} 馆${firstPred.badgeName}）`;
+  }
+  return `缺${info.badgeName}及前置${predCount}馆`;
+}
+
 export function evaluateRoute19Awakening(
   save: SaveSlot,
   rawIndex: number,
@@ -227,14 +358,19 @@ export function evaluateRoute19Awakening(
   const party = Array.isArray(save.party) ? save.party : [];
   const storage = Array.isArray(save.storage) ? save.storage : [];
 
-  const rank = tourRank(badges);
-  const requiredRank = index + 1;
-  const badgeMet = rank > index;
-  const hasTargetBadgeDirectly = badges.includes(info.badgeId);
-  const missingBadgeCount = Math.max(0, requiredRank - rank);
-  const nextBlockingBadgeName = badgeMet
-    ? null
-    : (GYMS_24_ARCHIVE[rank]?.badgeName ?? info.badgeName);
+  const badgeProgress = summarizeRoute19Badges(badges, info);
+  const {
+    rank,
+    requiredRank,
+    ownedInRequiredCount,
+    badgeMet,
+    hasTargetBadgeDirectly,
+    missingBadges,
+    missingPredecessorBadges,
+    missingBadgeCount,
+    nextBlockingBadge,
+  } = badgeProgress;
+  const nextBlockingBadgeName = nextBlockingBadge?.badgeName ?? null;
 
   const awakenedMask = save.v4?.island?.awakened ?? 0;
   const awakenedBitSet = (awakenedMask & (1 << index)) !== 0;
@@ -280,11 +416,15 @@ export function evaluateRoute19Awakening(
   return {
     info,
     status,
+    badgeProgress,
     rank,
     requiredRank,
+    ownedInRequiredCount,
     badgeMet,
     hasTargetBadgeDirectly,
     missingBadgeCount,
+    missingBadges,
+    missingPredecessorBadges,
     nextBlockingBadgeName,
     awakenedBitSet,
     ownsMegaInParty,
@@ -369,6 +509,7 @@ export function formatRoute19PartyGuide(
   if (!found) return null;
   const { role, info } = found;
   const badges = Array.isArray(save.badges) ? save.badges : [];
+  const coreTag = info.alsoSupportsMegaCore ? '无需晶核，也可用晶核' : '无需晶核';
 
   if (role === 'mega') {
     return {
@@ -376,34 +517,34 @@ export function formatRoute19PartyGuide(
       info,
       tone: 'awakened',
       badgeLabel: '19号公路觉醒',
-      text: `由${info.baseName}在 19 号公路找张博士免费觉醒（${formatRoute19ConditionShort(info)}，无需晶核）。`,
+      text: `由${info.baseName}找张博士免费觉醒（${formatRoute19ConditionShort(info)}，无需晶核）。`,
     };
   }
 
-  const rank = tourRank(badges);
-  const badgeMet = rank > info.index;
+  const badgeProgress = summarizeRoute19Badges(badges, info);
   const gap = computeRoute19PetGap(pet);
 
-  if (badgeMet && gap.meetsGrowth) {
+  if (badgeProgress.badgeMet && gap.meetsGrowth) {
     return {
       role,
       info,
       tone: 'ready',
       badgeLabel: '可免费觉醒',
-      text: `19号公路找张博士免费觉醒 → ${info.megaName}（无需晶核${info.alsoSupportsMegaCore ? '，也可用晶核' : ''}）`,
+      text: `19号公路找张博士 → ${info.megaName}（${coreTag}）`,
     };
   }
 
-  if (!badgeMet) {
+  if (!badgeProgress.badgeMet) {
+    const missingBadgeText = formatRoute19MissingBadgeSummary(badgeProgress, info, 'party');
     const partnerNote = gap.meetsGrowth
       ? '伙伴已达标'
-      : `差 ${gap.levelGap} 级达 Lv.${ROUTE19_AWAKENING_LEVEL} 或亲密差 ${gap.friendshipGap} 级`;
+      : `差 ${gap.levelGap} 级或亲密差 ${gap.friendshipGap} 级`;
     return {
       role,
       info,
       tone: 'guide',
       badgeLabel: '19号公路觉醒',
-      text: `找张博士免费觉醒 → ${info.megaName}（无需晶核）：缺第 ${info.gymOrder} 馆${info.badgeName}，${partnerNote}`,
+      text: `找张博士免费觉醒 → ${info.megaName}（${coreTag}）：${missingBadgeText}，${partnerNote}`,
     };
   }
 
@@ -412,7 +553,40 @@ export function formatRoute19PartyGuide(
     info,
     tone: 'guide',
     badgeLabel: '19号公路觉醒',
-    text: `找张博士免费觉醒 → ${info.megaName}（无需晶核）：还差 ${gap.levelGap} 级达 Lv.${ROUTE19_AWAKENING_LEVEL}，或亲密差 ${gap.friendshipGap} 级`,
+    text: `找张博士免费觉醒 → ${info.megaName}（${coreTag}）：还差 ${gap.levelGap} 级达 Lv.${ROUTE19_AWAKENING_LEVEL}，或亲密差 ${gap.friendshipGap} 级`,
+  };
+}
+
+export function formatRoute19StorageGuide(
+  save: Pick<SaveSlot, 'badges'>,
+  pet: SpriteInstance,
+  zone: 'party' | 'storage',
+): Route19StorageGuide | null {
+  const info = getRoute19AwakeningForBase(pet.speciesId);
+  if (!info) return null;
+  const badges = Array.isArray(save.badges) ? save.badges : [];
+  const badgeProgress = summarizeRoute19Badges(badges, info);
+  const gap = computeRoute19PetGap(pet);
+  const headline = `19号公路免费觉醒 → ${info.megaName}`;
+
+  let detail: string;
+  if (!badgeProgress.badgeMet) {
+    detail = `${formatRoute19MissingBadgeSummary(badgeProgress, info, 'storage')}（无需晶核）`;
+  } else if (gap.meetsGrowth) {
+    detail =
+      zone === 'storage' ? '已达标，取出入队即可（无需晶核）' : '条件已齐，无需晶核';
+  } else {
+    detail =
+      zone === 'storage'
+        ? `需入队·差${gap.levelGap}级或亲密差${gap.friendshipGap}级·无需晶核`
+        : `差${gap.levelGap}级或亲密差${gap.friendshipGap}级（无需晶核）`;
+  }
+
+  return {
+    info,
+    headline,
+    detail,
+    text: `${headline}（${detail}）`,
   };
 }
 
@@ -421,96 +595,85 @@ export function formatRoute19StorageHint(
   pet: SpriteInstance,
   zone: 'party' | 'storage',
 ): string | null {
-  const info = getRoute19AwakeningForBase(pet.speciesId);
-  if (!info) return null;
-  const badges = Array.isArray(save.badges) ? save.badges : [];
-  const badgeMet = tourRank(badges) > info.index;
-  const gap = computeRoute19PetGap(pet);
-
-  if (zone === 'storage') {
-    if (badgeMet && gap.meetsGrowth) {
-      return `19号公路免费觉醒 → ${info.megaName}（已达标，取出入队即可，无需晶核）`;
-    }
-    if (!badgeMet) {
-      return `19号公路免费觉醒 → ${info.megaName}（缺第 ${info.gymOrder} 馆${info.badgeName}，无需晶核）`;
-    }
-    return `19号公路免费觉醒 → ${info.megaName}（需入队；差 ${gap.levelGap} 级或亲密差 ${gap.friendshipGap} 级，无需晶核）`;
-  }
-
-  if (badgeMet && gap.meetsGrowth) {
-    return `19号公路免费觉醒 → ${info.megaName}（条件已齐，无需晶核）`;
-  }
-  if (!badgeMet) {
-    return `19号公路免费觉醒 → ${info.megaName}（缺第 ${info.gymOrder} 馆${info.badgeName}，无需晶核）`;
-  }
-  return `19号公路免费觉醒 → ${info.megaName}（差 ${gap.levelGap} 级或亲密差 ${gap.friendshipGap} 级，无需晶核）`;
+  return formatRoute19StorageGuide(save, pet, zone)?.text ?? null;
 }
 
-// Build ordered evolution + Route-19 awakening chain for PokedexV2 without mutating SpeciesDef.baseStageId.
-const EVO_GRAPH: {
-  readonly childrenOf: ReadonlyMap<string, readonly string[]>;
-  readonly parentsOf: ReadonlyMap<string, readonly string[]>;
-} = (() => {
-  const children = new Map<string, string[]>();
-  const parents = new Map<string, string[]>();
-  const link = (from: string, to?: string) => {
-    if (!to || from === to || !SPECIES[from] || !SPECIES[to]) return;
-    const cList = children.get(from) ?? [];
-    if (!cList.includes(to)) cList.push(to);
-    children.set(from, cList);
-    const pList = parents.get(to) ?? [];
-    if (!pList.includes(from)) pList.push(from);
-    parents.set(to, pList);
-  };
+// Ordered evolution + Route 19 awakening chains for the 12 gym-ace families ONLY.
+// Non-Route-19 species intentionally stay on the exact baseline algorithm so shared megaTo hubs
+// (e.g. yagusi -> zhenyagusi <- zhenyaqi) never cross-merge separate lineages.
+const ROUTE19_EVO_CHAINS: ReadonlyMap<string, readonly SpeciesDef[]> = (() => {
+  const evoParents = new Map<string, string[]>();
   for (const s of PLAYABLE_SPECIES) {
-    link(s.id, s.evolvesTo);
-    link(s.id, s.megaTo);
+    if (s.evolvesTo && SPECIES[s.evolvesTo]) {
+      const list = evoParents.get(s.evolvesTo) ?? [];
+      if (!list.includes(s.id)) list.push(s.id);
+      evoParents.set(s.evolvesTo, list);
+    }
   }
-  for (const [base, mega] of AWAKENINGS) {
-    link(base, mega);
+
+  const byId = new Map<string, readonly SpeciesDef[]>();
+  for (const [baseId, megaId] of AWAKENINGS) {
+    const chainIds: string[] = [];
+    const seen = new Set<string>();
+
+    const collectPre = (id: string) => {
+      if (seen.has(id)) return;
+      for (const parentId of evoParents.get(id) ?? []) {
+        collectPre(parentId);
+      }
+      if (!seen.has(id) && SPECIES[id]) {
+        seen.add(id);
+        chainIds.push(id);
+      }
+    };
+    collectPre(baseId);
+
+    const walkDown = (id: string) => {
+      const def = SPECIES[id];
+      if (!def) return;
+      if (def.evolvesTo && SPECIES[def.evolvesTo] && !seen.has(def.evolvesTo)) {
+        seen.add(def.evolvesTo);
+        chainIds.push(def.evolvesTo);
+        walkDown(def.evolvesTo);
+      }
+      if (def.megaTo && SPECIES[def.megaTo] && !seen.has(def.megaTo)) {
+        seen.add(def.megaTo);
+        chainIds.push(def.megaTo);
+        walkDown(def.megaTo);
+      }
+    };
+    walkDown(baseId);
+
+    if (!seen.has(megaId) && SPECIES[megaId]) {
+      seen.add(megaId);
+      chainIds.push(megaId);
+    }
+
+    const defs = chainIds.map((id) => SPECIES[id]!);
+    for (const id of chainIds) {
+      byId.set(id, defs);
+    }
   }
-  return { childrenOf: children, parentsOf: parents };
+
+  return byId;
 })();
 
 export function buildSpeciesEvoChain(sp: SpeciesDef): SpeciesDef[] {
-  const hasEdge =
-    (EVO_GRAPH.childrenOf.get(sp.id)?.length ?? 0) > 0 ||
-    (EVO_GRAPH.parentsOf.get(sp.id)?.length ?? 0) > 0;
+  const route19Chain = ROUTE19_EVO_CHAINS.get(sp.id);
+  if (route19Chain) return [...route19Chain];
 
-  if (!hasEdge) {
-    const group = PLAYABLE_SPECIES.filter((s) => s.baseStageId === sp.baseStageId);
-    return group.length > 1 ? group : [sp];
-  }
-
-  // Collect connected component & roots (ancestors with no incoming edges)
-  const component = new Set<string>();
-  const stack = [sp.id];
-  while (stack.length > 0) {
-    const cur = stack.pop()!;
-    if (component.has(cur)) continue;
-    component.add(cur);
-    for (const p of EVO_GRAPH.parentsOf.get(cur) ?? []) stack.push(p);
-    for (const c of EVO_GRAPH.childrenOf.get(cur) ?? []) stack.push(c);
-  }
-
-  const roots = [...component].filter((id) => (EVO_GRAPH.parentsOf.get(id)?.length ?? 0) === 0);
-  if (roots.length === 0) roots.push(sp.baseStageId && component.has(sp.baseStageId) ? sp.baseStageId : sp.id);
-
+  const group = PLAYABLE_SPECIES.filter((s) => s.baseStageId === sp.baseStageId);
+  if (group.length <= 1) return [sp];
   const out: SpeciesDef[] = [];
-  const visited = new Set<string>();
-  const queue = [...roots];
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    if (visited.has(cur)) continue;
-    visited.add(cur);
-    const def = SPECIES[cur];
-    if (def) out.push(def);
-    for (const child of EVO_GRAPH.childrenOf.get(cur) ?? []) {
-      if (!visited.has(child)) queue.push(child);
-    }
-  }
-  for (const id of component) {
-    if (!visited.has(id) && SPECIES[id]) out.push(SPECIES[id]!);
-  }
+  const seen = new Set<string>();
+  const walk = (node: SpeciesDef | undefined) => {
+    if (!node || seen.has(node.id)) return;
+    seen.add(node.id);
+    out.push(node);
+    if (node.evolvesTo && SPECIES[node.evolvesTo]) walk(SPECIES[node.evolvesTo]);
+    if (node.megaTo && SPECIES[node.megaTo]) walk(SPECIES[node.megaTo]);
+  };
+  walk(SPECIES[sp.baseStageId] ?? group[0]);
+  for (const r of group) if (!seen.has(r.id)) out.push(r);
   return out;
 }
