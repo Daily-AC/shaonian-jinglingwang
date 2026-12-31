@@ -772,3 +772,146 @@ test('Medium 3: manual reconnect (retryNow + /api/health -> markOnlineRecovered)
     assert.equal(sync.getWriteTransportMode(), 'post');
   });
 });
+
+test('Regression: retryNow() invoked synchronously or in a microtask from offline subscribe callback is never swallowed and stays strictly serial', async (t) => {
+  await t.test('synchronous retryNow() inside subscribe(offline) callback succeeds with zero concurrent overlap', async (st) => {
+    let failNext = true;
+    let activeFetches = 0;
+    let maxConcurrent = 0;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      activeFetches += 1;
+      maxConcurrent = Math.max(maxConcurrent, activeFetches);
+      try {
+        if (failNext) {
+          failNext = false;
+          throw new TypeError('Failed to fetch');
+        }
+        version += 1;
+        return Response.json({
+          ok: true,
+          slotIndex: 0,
+          version,
+          updatedAt: new Date().toISOString(),
+          stateHash: computeStateHashHex(slot),
+        });
+      } finally {
+        activeFetches -= 1;
+      }
+    });
+
+    slot = nextSave(25);
+    let retried = false;
+    const off = sync.subscribe((snap) => {
+      if (snap.status === 'offline' && !retried) {
+        retried = true;
+        // Synchronous call inside emit(), before outer run() finally clears inFlight
+        sync.retryNow();
+        // Immediate duplicate call while queued behind settling inFlight must also dedupe
+        sync.retryNow();
+      }
+    });
+    try {
+      const ok = await sync.confirmCheckpoint(slot, (s) => s.pearls === slot.pearls);
+      assert.equal(ok, true, 'confirmCheckpoint must settle true when sync subscriber calls retryNow()');
+    } finally {
+      off();
+    }
+    assert.equal(sync.getSnapshot().status, 'synced');
+    assert.equal(maxConcurrent, 1, 'Retry must serialize behind settling inFlight with zero concurrent overlap');
+    assert.equal(calls.length, 2, `Expected 1 failed attempt + 1 serial retry, got ${calls.length}`);
+  });
+
+  await t.test('microtask retryNow() after awaiting offline promise (verify-slot-credits pattern) succeeds serially', async (st) => {
+    let failNext = true;
+    let activeFetches = 0;
+    let maxConcurrent = 0;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      activeFetches += 1;
+      maxConcurrent = Math.max(maxConcurrent, activeFetches);
+      try {
+        if (failNext) {
+          failNext = false;
+          throw new TypeError('test connection lost');
+        }
+        version += 1;
+        return Response.json({
+          ok: true,
+          slotIndex: 0,
+          version,
+          updatedAt: new Date().toISOString(),
+          stateHash: computeStateHashHex(slot),
+        });
+      } finally {
+        activeFetches -= 1;
+      }
+    });
+
+    slot = nextSave(30);
+    const offline = Promise.withResolvers();
+    const off = sync.subscribe((snap) => {
+      if (snap.status === 'offline') offline.resolve();
+    });
+    const confirmed = sync.confirmCheckpoint(slot, (s) => s.pearls === slot.pearls);
+    await offline.promise;
+    off();
+    // Exact microtask window before outer run() finally clears this.inFlight
+    sync.retryNow();
+    sync.markOnlineRecovered();
+    assert.equal(await confirmed, true, 'Microtask retryNow() must not be swallowed during inFlight settlement');
+    assert.equal(sync.getSnapshot().status, 'synced');
+    assert.equal(maxConcurrent, 1, 'Microtask retry must serialize behind settling inFlight');
+    assert.equal(calls.length, 2, `Expected 1 failed attempt + 1 serial retry, got ${calls.length}`);
+  });
+
+  await t.test('duplicate retryNow() during settling window when retry also fails 400 sends strictly 1 round (4 requests)', async (st) => {
+    const { sync, nextSave, calls } = makeEnv(st, async () => makeNginx400Response());
+    const slot = nextSave(15);
+
+    const offline = Promise.withResolvers();
+    let initial = true;
+    const off = sync.subscribe((snap) => {
+      if (initial) {
+        initial = false;
+        return;
+      }
+      if (snap.status === 'offline') offline.resolve();
+    });
+    const first = sync.flushSaveNow(slot);
+    await offline.promise;
+    off();
+    assert.equal(calls.length, 4);
+    calls.length = 0;
+
+    // Duplicate retryNow() in the exact microtask before first run() finally executes
+    const secondOffline = new Promise((resolve) => {
+      let skipInit = true;
+      let unsub = () => {};
+      unsub = sync.subscribe((snap) => {
+        if (skipInit) {
+          skipInit = false;
+          return;
+        }
+        if (snap.status === 'offline') {
+          unsub();
+          resolve();
+        }
+      });
+    });
+    sync.retryNow();
+    sync.retryNow();
+    sync.markOnlineRecovered();
+    await first;
+    await secondOffline;
+    await settle();
+
+    assert.equal(
+      calls.length,
+      4,
+      `Expected strictly 1 retry round (4 requests) despite duplicate calls during settlement, got ${calls.length}`,
+    );
+  });
+});
