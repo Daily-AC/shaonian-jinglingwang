@@ -149,6 +149,8 @@ export function normalizeRoute(rawPathOrRoute: string, method?: string): string 
 
     if (prev === 'attachments') {
       normalized.push(':file');
+    } else if (prev === 'save' && prev2 === 'api') {
+      normalized.push(':slot');
     } else if (prev === 'saves' && prev2 === 'api' && DIGITS_RE.test(seg)) {
       normalized.push(':slot');
     } else if (UUID_RE.test(seg)) {

@@ -57,6 +57,7 @@ import {
   OpsTelemetrySpooler,
   createAdminOpsSummaryHandler,
   measureSql as measureSqlToSqlite,
+  normalizeRoute,
   resolveTelemetrySinkMode,
   startDailyTelemetryPruner,
   verifyInternalAlertsAuth,
@@ -3796,9 +3797,10 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         opsMetrics.trackRequest(req, res, pathname);
       } else {
         const reqStartMs = performance.now();
+        const normalizedRoute = normalizeRoute(pathname, req.method ?? 'GET');
         res.once('finish', () => {
           opsSpooler.recordHttpSpan(
-            `${req.method ?? 'GET'} ${pathname}`,
+            normalizedRoute,
             performance.now() - reqStartMs,
             res.statusCode,
           );

@@ -10,6 +10,7 @@ import {
   SAVE_SYNC_ANOMALY_KIND,
   SAVE_SYNC_ANOMALY_SESSION_CAP,
   SAVE_SYNC_ANOMALY_THROTTLE_MS,
+  SAVE_SYNC_FALLBACK_ANOMALY_SESSION_CAP,
   SaveSyncManager,
 } from '../../../src/engine/saveSync.ts';
 import { ApiError, isGatewayNonBusiness400 } from '../../../src/engine/api.ts';
@@ -578,5 +579,196 @@ test('page-unload keepalive NETWORK_ERROR abort does not emit false-positive 603
     const fails = anomalies.filter((a) => a.kind === SAVE_SYNC_ANOMALY_KIND.WRITE_FAILED);
     assert.equal(fails.length, 1);
     assert.equal(fails[0].httpStatus, 500);
+  });
+
+  await t.test('visible-tab beforeunload abort suppresses NETWORK_ERROR 603, and pageshow re-enables reporting', async (st) => {
+    const hold = Promise.withResolvers();
+    let holdFirst = true;
+    const { sync, nextSave, anomalies, win, doc } = makeEnv(st, async () => {
+      if (holdFirst) {
+        holdFirst = false;
+        await hold.promise;
+      }
+      throw new TypeError('Failed to fetch');
+    });
+    assert.equal(doc.visibilityState, 'visible');
+    const latest = nextSave(12);
+    const detach = sync.attachLifecycleFlush(() => latest, () => true);
+    try {
+      const pending = sync.flushSaveNow(latest);
+      // Visible tab F5 reload fires beforeunload while foreground fetch is in flight
+      win.dispatch('beforeunload');
+      hold.resolve();
+      assert.equal(await pending, false);
+      assert.equal(
+        anomalies.filter((a) => a.kind === SAVE_SYNC_ANOMALY_KIND.WRITE_FAILED).length,
+        0,
+        'Visible-tab beforeunload network abort must NOT emit 603',
+      );
+
+      // Once pageshow fires (e.g. bfcache restore / stay on page), real foreground NETWORK_ERROR reports normally
+      win.dispatch('pageshow');
+      assert.equal(await sync.flushSaveNow(nextSave(14)), false);
+      const fails = anomalies.filter((a) => a.kind === SAVE_SYNC_ANOMALY_KIND.WRITE_FAILED);
+      assert.equal(fails.length, 1);
+      assert.equal(fails[0].httpStatus, 0);
+    } finally {
+      detach();
+    }
+  });
+});
+
+test('Blocker 1: kind=4 TRANSPORT_FALLBACK obeys per-session cap even under prolonged outage + repeated manual retries', async (t) => {
+  const { sync, nextSave, anomalies, tick } = makeEnv(t, async () => makeNginx400Response());
+  const slot = nextSave(10);
+
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(await sync.flushSaveNow(slot), false);
+    await tick(SAVE_SYNC_ANOMALY_THROTTLE_MS + 1000);
+  }
+
+  const fallbackAnomalies = anomalies.filter(
+    (a) => a.kind === SAVE_SYNC_ANOMALY_KIND.TRANSPORT_FALLBACK,
+  );
+  assert.equal(
+    fallbackAnomalies.length,
+    SAVE_SYNC_FALLBACK_ANOMALY_SESSION_CAP,
+    `kind=4 anomalies must be strictly capped at ${SAVE_SYNC_FALLBACK_ANOMALY_SESSION_CAP} per session`,
+  );
+});
+
+test('Medium 3: manual reconnect (retryNow + /api/health -> markOnlineRecovered) sends strictly 1 round (4 requests), not 2 rounds (8 requests)', async (t) => {
+  const waitNextOfflineEmit = (sync) =>
+    new Promise((resolve) => {
+      let initial = true;
+      let off = () => {};
+      off = sync.subscribe((snap) => {
+        if (initial) {
+          initial = false;
+          return;
+        }
+        if (snap.status === 'offline') {
+          off();
+          resolve();
+        }
+      });
+    });
+
+  await t.test('concurrent in-flight retryNow deduplicates follow-up markOnlineRecovered/retryNow', async (st) => {
+    const firstAttemptStarted = Promise.withResolvers();
+    const firstAttemptGate = Promise.withResolvers();
+    let gateUsed = false;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      if (gateUsed) {
+        gateUsed = false;
+        firstAttemptStarted.resolve();
+        await firstAttemptGate.promise;
+      }
+      return makeNginx400Response();
+    });
+
+    const slot = nextSave(10);
+    assert.equal(await sync.flushSaveNow(slot), false);
+    assert.equal(sync.getSnapshot().status, 'offline');
+    calls.length = 0;
+
+    // Simulate clicking "立即重新连接": retryNow() starts round 1, then while request #1 is in flight,
+    // both /api/health 200 (markOnlineRecovered) and a duplicate retryNow() fire.
+    gateUsed = true;
+    const roundDone = waitNextOfflineEmit(sync);
+    sync.retryNow();
+    await firstAttemptStarted.promise;
+    sync.markOnlineRecovered();
+    sync.retryNow();
+    firstAttemptGate.resolve();
+    await roundDone;
+    await settle();
+
+    assert.equal(
+      calls.length,
+      4,
+      `Expected exactly 1 round (4 requests: PATCH/PUT/POST-bin/POST-json), got ${calls.length}`,
+    );
+  });
+
+  await t.test('concurrent in-flight retryNow also deduplicates markOnlineRecovered after transient 503 failure', async (st) => {
+    const firstAttemptStarted = Promise.withResolvers();
+    const firstAttemptGate = Promise.withResolvers();
+    let gateUsed = false;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      if (gateUsed) {
+        gateUsed = false;
+        firstAttemptStarted.resolve();
+        await firstAttemptGate.promise;
+      }
+      return Response.json({ error: 'SERVICE_UNAVAILABLE', message: 'busy' }, { status: 503 });
+    });
+
+    const slot = nextSave(10);
+    assert.equal(await sync.flushSaveNow(slot), false);
+    assert.equal(sync.getSnapshot().status, 'offline');
+    calls.length = 0;
+
+    gateUsed = true;
+    const roundDone = waitNextOfflineEmit(sync);
+    sync.retryNow();
+    await firstAttemptStarted.promise;
+    sync.markOnlineRecovered();
+    sync.retryNow();
+    firstAttemptGate.resolve();
+    await roundDone;
+    await settle();
+
+    assert.equal(calls.length, 1, `Expected strictly 1 transient retry request, got ${calls.length}`);
+  });
+
+  await t.test('fast 400 completion before /api/health 200 does not trigger a duplicate 2nd round', async (st) => {
+    let unblockPost = false;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls, tick } = makeEnv(st, async (call) => {
+      if (unblockPost && call.method === 'POST') {
+        version += 1;
+        return Response.json({
+          ok: true,
+          slotIndex: 0,
+          version,
+          updatedAt: new Date().toISOString(),
+          stateHash: computeStateHashHex(slot),
+        });
+      }
+      return makeNginx400Response();
+    });
+
+    slot = nextSave(10);
+    assert.equal(await sync.flushSaveNow(slot), false);
+    calls.length = 0;
+
+    // Click #1: retryNow() finishes fast (4 requests, all 400), then /api/health 200 fires markOnlineRecovered()
+    const roundDone = waitNextOfflineEmit(sync);
+    sync.retryNow();
+    await roundDone;
+    await settle();
+    assert.equal(calls.length, 4);
+
+    sync.markOnlineRecovered();
+    await tick(100);
+    await settle();
+    assert.equal(calls.length, 4, 'markOnlineRecovered after fast non-transient 400 must not fire a 2nd round');
+
+    // Subsequent explicit user click once POST recovers MUST still retry and succeed
+    unblockPost = true;
+    const synced = new Promise((resolve) => {
+      const off = sync.subscribe((snap) => {
+        if (snap.status === 'synced') {
+          off();
+          resolve();
+        }
+      });
+    });
+    sync.retryNow();
+    await synced;
+    assert.equal(sync.getSnapshot().status, 'synced');
+    assert.equal(sync.getWriteTransportMode(), 'post');
   });
 });

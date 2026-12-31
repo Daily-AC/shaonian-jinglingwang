@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
 import { createAppServer } from '../../../server/app.ts';
+import { normalizeRoute } from '../../../server/ops/metrics.ts';
 import {
   CONTENT_TYPE_SNAPSHOT_BIN,
 } from '../../../shared/protocol.ts';
@@ -76,6 +77,18 @@ function makeLargeSave(baseSave, targetBytes = 1_150_000) {
   return big;
 }
 
+const TEST_BUILD_ID = 'index-testbuild.js';
+
+function makeTestDist(tmpDir) {
+  const distDir = path.join(tmpDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(distDir, 'index.html'),
+    `<!doctype html><html><body><script type="module" src="/assets/${TEST_BUILD_ID}"></script></body></html>`,
+  );
+  return distDir;
+}
+
 test('Counterexample 5: POST /api/save/:slot/sync security, CAS 409, >1.1MB payload, dual-write summary_json/payload_bin, and legacy save round-trip', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-post-save-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
@@ -83,6 +96,7 @@ test('Counterexample 5: POST /api/save/:slot/sync security, CAS 409, >1.1MB payl
   const alertsToken = 'test-alerts-secret-token';
   const app = createAppServer({
     dbPath,
+    distDir: makeTestDist(tmpDir),
     spoolDir,
     telemetrySink: 'spool',
     alertsToken,
@@ -391,9 +405,15 @@ test('Counterexample 5: POST /api/save/:slot/sync security, CAS 409, >1.1MB payl
     assert.equal(computeStateHashHex(decodedRelogin.save), getBinRes.headers.get('x-state-hash'));
   }
 
-  // 10. Observability: POST /api/save/0/sync is captured in srv_http_1m (700) AND 603 alert surfaces in pollAlerts
+  // 10. Observability:
+  //   a) Single-session kind=4 (self-healing fallback) & kind=3 (keepalive oversized) NEVER page P0
+  //   b) Single-session replaying 12 historical kind=5 httpStatus=0 events NEVER pages P0
+  //   c) Single-session kind=5 httpStatus=400/500 terminal failure triggers strictly 1 P0 (server-clock 30s cooldown)
+  //   d) srv_http_1m normalizes all /api/save/{0,1,2,9,abc,...}/sync into a single POST /api/save/:slot/sync bucket
   {
-    const tRes = await fetch(`${url}/api/t`, {
+    const nowMs = Date.now();
+    // 10a. Single session kind=4 & kind=3 -> recorded in spool, ZERO alerts in pollAlerts
+    const tSelfHeal = await fetch(`${url}/api/t`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -401,9 +421,9 @@ test('Counterexample 5: POST /api/save/:slot/sync security, CAS 409, >1.1MB payl
       },
       body: JSON.stringify({
         v: 2,
-        sid: 's_quark_test_session',
-        bid: 'test-build',
-        t0: Date.now(),
+        sid: 's_quark_self_heal',
+        bid: TEST_BUILD_ID,
+        t0: nowMs,
         ev: [
           [
             0,
@@ -420,21 +440,164 @@ test('Counterexample 5: POST /api/save/:slot/sync security, CAS 409, >1.1MB payl
               to: 'put',
             }),
           ],
+          [
+            50,
+            TELEMETRY_CODES.save_sync_anomaly,
+            TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+            4,
+            400,
+            1024,
+            JSON.stringify({
+              slot: 0,
+              msg: 'Save transport fallback put->post (HTTP 400, reason=patch_put_gateway_400_post_fallback)',
+              reason: 'patch_put_gateway_400_post_fallback',
+              from: 'put',
+              to: 'post',
+            }),
+          ],
+          [
+            100,
+            TELEMETRY_CODES.save_sync_anomaly,
+            TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+            3,
+            0,
+            52000,
+            JSON.stringify({ slot: 0, msg: 'Keepalive snapshot exceeded 48KiB (52000B)' }),
+          ],
         ],
       }),
     });
-    assert.equal(tRes.status, 202);
+    assert.equal(tSelfHeal.status, 202);
 
-    const pollRes = await fetch(`${url}/api/internal/alerts/poll`, {
-      headers: { Authorization: `Bearer ${alertsToken}` },
+    // 10b. Single session offline 12 minutes replaying 12 historical kind=5 httpStatus=0 events in 1 batch -> ZERO P0 alerts
+    const tOfflineReplay = await fetch(`${url}/api/t`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: acctA.cookie,
+      },
+      body: JSON.stringify({
+        v: 2,
+        sid: 's_offline_replay_12m',
+        bid: TEST_BUILD_ID,
+        t0: nowMs - 12 * 60_000,
+        ev: Array.from({ length: 12 }, (_, idx) => [
+          idx * 60_000,
+          TELEMETRY_CODES.save_sync_anomaly,
+          TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+          5,
+          0,
+          400,
+          JSON.stringify({
+            slot: 0,
+            msg: 'Save write failed via patch (HTTP 0, code=NETWORK_ERROR)',
+            reason: 'write_failed',
+            code: 'NETWORK_ERROR',
+          }),
+        ]),
+      }),
     });
-    assert.equal(pollRes.status, 200);
-    const pollBody = await pollRes.json();
-    const anomalyAlert = pollBody.events.find((e) => e.kind === 'save_sync_anomaly');
-    assert.ok(anomalyAlert, 'Expected 603 save_sync_anomaly alert in pollAlerts');
-    assert.match(anomalyAlert.sample.message, /patch->put/);
+    assert.equal(tOfflineReplay.status, 202);
 
-    // Flush spool and verify srv_http_1m contains POST /api/save/0/sync
+    const pollBeforeFatal = await (
+      await fetch(`${url}/api/internal/alerts/poll`, {
+        headers: { Authorization: `Bearer ${alertsToken}` },
+      })
+    ).json();
+    assert.equal(
+      pollBeforeFatal.events.filter((e) => e.kind === 'save_sync_anomaly').length,
+      0,
+      'Single-session kind=4, kind=3, and 12x kind=5(status=0) replay must emit ZERO alerts (P0=0)',
+    );
+
+    // 10c. Single session replaying 12 historical terminal failures (kind=5, httpStatus=400) in 1 batch -> strictly 1 P0!
+    const tFatalReplay = await fetch(`${url}/api/t`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: acctA.cookie,
+      },
+      body: JSON.stringify({
+        v: 2,
+        sid: 's_fatal_400_replay',
+        bid: TEST_BUILD_ID,
+        t0: nowMs - 12 * 60_000,
+        ev: Array.from({ length: 12 }, (_, idx) => [
+          idx * 60_000,
+          TELEMETRY_CODES.save_sync_anomaly,
+          TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+          5,
+          400,
+          512,
+          JSON.stringify({
+            slot: 0,
+            msg: 'Save write failed via post (HTTP 400, code=HTTP_ERROR)',
+            reason: 'write_failed',
+            code: 'HTTP_ERROR',
+          }),
+        ]),
+      }),
+    });
+    assert.equal(tFatalReplay.status, 202);
+
+    // Distinct fingerprint: terminal kind=5 httpStatus=500 -> immediately triggers 1 P0
+    const tFatal500 = await fetch(`${url}/api/t`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: acctA.cookie,
+      },
+      body: JSON.stringify({
+        v: 2,
+        sid: 's_fatal_500_single',
+        bid: TEST_BUILD_ID,
+        t0: nowMs,
+        ev: [
+          [
+            0,
+            TELEMETRY_CODES.save_sync_anomaly,
+            TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+            5,
+            500,
+            512,
+            JSON.stringify({
+              slot: 0,
+              msg: 'Save write failed via post (HTTP 500, code=INTERNAL_ERROR)',
+              reason: 'write_failed',
+              code: 'INTERNAL_ERROR',
+            }),
+          ],
+        ],
+      }),
+    });
+    assert.equal(tFatal500.status, 202);
+
+    const pollAfterFatal = await (
+      await fetch(`${url}/api/internal/alerts/poll`, {
+        headers: { Authorization: `Bearer ${alertsToken}` },
+      })
+    ).json();
+    const anomalyAlerts = pollAfterFatal.events.filter((e) => e.kind === 'save_sync_anomaly');
+    assert.equal(
+      anomalyAlerts.length,
+      2,
+      'Expected strictly 1 P0 from 12x replayed HTTP 400 batch + 1 P0 from HTTP 500',
+    );
+    assert.ok(anomalyAlerts.every((e) => e.severity === 'P0'));
+    assert.ok(anomalyAlerts.some((e) => /HTTP 400/.test(e.sample.message)));
+    assert.ok(anomalyAlerts.some((e) => /HTTP 500/.test(e.sample.message)));
+
+    // 10d. Anti-high-cardinality: send 70 distinct invalid /api/save/<junk>/sync paths (> MAX_METRICS_ROUTES=64)
+    for (let i = 0; i < 70; i += 1) {
+      const r = await fetch(`${url}/api/save/badslot_${i}/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: acctA.cookie },
+        body: '{}',
+      });
+      assert.equal(r.status, 400);
+    }
+
+    // Flush spool and verify all POST /api/save/*/sync collapse into ONE bucket `POST /api/save/:slot/sync`
     app.spooler.flushRouteBucketsToSpool();
     await app.spooler.flushBuffer(true);
     const gzFiles = fs.readdirSync(spoolDir).filter((f) => f.endsWith('.ndjson.gz'));
@@ -443,11 +606,108 @@ test('Counterexample 5: POST /api/save/:slot/sync security, CAS 409, >1.1MB payl
       .flatMap((f) => zlib.gunzipSync(fs.readFileSync(path.join(spoolDir, f))).toString('utf8').trim().split('\n'))
       .filter(Boolean)
       .map((line) => JSON.parse(line));
-    assert.ok(
-      allLines.some((row) => !Array.isArray(row) && row.ev === 'srv_http_1m' && row.route === 'POST /api/save/0/sync' && row.req >= 1),
-      'POST /api/save/0/sync must appear in srv_http_1m telemetry',
+    const httpRows = allLines.filter((row) => !Array.isArray(row) && row.ev === 'srv_http_1m');
+    const postSaveBuckets = httpRows.filter((row) => row.route.startsWith('POST /api/save/'));
+    const syncBuckets = postSaveBuckets.filter((row) => row.route.endsWith('/sync'));
+    assert.equal(syncBuckets.length, 1, `All POST /api/save/*/sync must normalize into 1 bucket, got: ${JSON.stringify(syncBuckets)}`);
+    assert.equal(syncBuckets[0].route, 'POST /api/save/:slot/sync');
+    assert.ok(syncBuckets[0].req >= 75, `Expected aggregated req count >= 75, got ${syncBuckets[0].req}`);
+    assert.equal(
+      httpRows.some((row) => row.route === '/api/:other'),
+      false,
+      'Normalized /api/save/:slot/sync must NOT overflow MAX_METRICS_ROUTES into /api/:other',
     );
+    // Verify kind=4 events are still persisted into spool even when they do not page P0
+    const spoolKind4 = allLines.filter((row) => Array.isArray(row) && row[6] === 603 && row[8] === 4);
+    assert.equal(spoolKind4.length, 2, 'Self-healing kind=4 events must still be persisted in obs-spool');
   }
+});
+
+test('Blocker 2: normalizeRoute collapses singular /api/save/<slot> (numeric & invalid) without breaking /api/saves/<seg>', () => {
+  for (const [input, method, expected] of [
+    ['/api/save/0/sync', 'POST', 'POST /api/save/:slot/sync'],
+    ['/api/save/1/sync', 'POST', 'POST /api/save/:slot/sync'],
+    ['/api/save/2/sync', 'POST', 'POST /api/save/:slot/sync'],
+    ['/api/save/9/sync', 'POST', 'POST /api/save/:slot/sync'],
+    ['/api/save/abc/sync', 'POST', 'POST /api/save/:slot/sync'],
+    ['/api/save/-1/sync', 'POST', 'POST /api/save/:slot/sync'],
+    ['/api/save/0', 'PATCH', 'PATCH /api/save/:slot'],
+    ['/api/save/2', 'PUT', 'PUT /api/save/:slot'],
+    ['/api/save/abc', 'GET', 'GET /api/save/:slot'],
+    ['/api/save/0/create', 'POST', 'POST /api/save/:slot/create'],
+    ['/api/saves/0', 'PUT', 'PUT /api/saves/:slot'],
+    ['/api/saves/a1', 'GET', 'GET /api/saves/a1'],
+  ]) {
+    assert.equal(normalizeRoute(input, method), expected, `${method} ${input}`);
+  }
+});
+
+test('Blocker 1: kind=5 httpStatus=0 escalates only on multi-session thresholds (>=2 P1, >=5 P0)', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-603-grade-'));
+  const dbPath = path.join(tmpDir, 'test.sqlite');
+  const spoolDir = path.join(tmpDir, 'obs-spool');
+  let clockMs = Date.UTC(2027, 0, 1, 9, 0, 0);
+  const alertsToken = 'grade-token';
+  const app = createAppServer({
+    dbPath,
+    distDir: makeTestDist(tmpDir),
+    spoolDir,
+    telemetrySink: 'spool',
+    alertsToken,
+    heartbeatIntervalMs: 0,
+    now: () => clockMs,
+  });
+  t.after(async () => {
+    await app.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  const { url } = await app.listen(0, '127.0.0.1');
+  const acct = await registerAndCreate(url, 'grade_user_1');
+
+  const sendNetDrop = async (sid) => {
+    const r = await fetch(`${url}/api/t`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: acct.cookie },
+      body: JSON.stringify({
+        v: 2,
+        sid,
+        bid: TEST_BUILD_ID,
+        t0: clockMs,
+        ev: [
+          [
+            0,
+            TELEMETRY_CODES.save_sync_anomaly,
+            TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+            5,
+            0,
+            300,
+            JSON.stringify({ slot: 0, msg: 'Save write failed via patch (HTTP 0, code=NETWORK_ERROR)' }),
+          ],
+        ],
+      }),
+    });
+    assert.equal(r.status, 202);
+  };
+
+  // 1 session -> 0 alerts
+  await sendNetDrop('s_drop_1');
+  let poll = await (await fetch(`${url}/api/internal/alerts/poll`, { headers: { Authorization: `Bearer ${alertsToken}` } })).json();
+  assert.equal(poll.events.length, 0);
+
+  // 2nd distinct session -> P1
+  await sendNetDrop('s_drop_2');
+  poll = await (await fetch(`${url}/api/internal/alerts/poll`, { headers: { Authorization: `Bearer ${alertsToken}` } })).json();
+  assert.equal(poll.events.length, 1);
+  assert.equal(poll.events[0].severity, 'P1');
+
+  // Advance 31s past server cooldown (still inside 60s window), reach 5 distinct sessions -> P0
+  clockMs += 31_000;
+  await sendNetDrop('s_drop_3');
+  await sendNetDrop('s_drop_4');
+  await sendNetDrop('s_drop_5');
+  poll = await (await fetch(`${url}/api/internal/alerts/poll`, { headers: { Authorization: `Bearer ${alertsToken}` } })).json();
+  assert.equal(poll.events.at(-1).severity, 'P0');
+  assert.equal(poll.events.at(-1).affectedSessions1m, 5);
 });
 
 test('POST /api/save/:slot/sync slow SQL (>50ms) emits srv_slow_sql (702) in spool mode', async (t) => {
@@ -456,6 +716,7 @@ test('POST /api/save/:slot/sync slow SQL (>50ms) emits srv_slow_sql (702) in spo
   const spoolDir = path.join(tmpDir, 'obs-spool');
   const app = createAppServer({
     dbPath,
+    distDir: makeTestDist(tmpDir),
     spoolDir,
     telemetrySink: 'spool',
     heartbeatIntervalMs: 0,

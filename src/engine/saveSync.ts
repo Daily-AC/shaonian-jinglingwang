@@ -59,6 +59,7 @@ export const SAVE_SYNC_ANOMALY_KIND = {
 
 export const SAVE_SYNC_ANOMALY_THROTTLE_MS = 60_000;
 export const SAVE_SYNC_ANOMALY_SESSION_CAP = 12;
+export const SAVE_SYNC_FALLBACK_ANOMALY_SESSION_CAP = 6;
 
 export interface SaveSyncPerfSample {
   slotIndex: 0 | 1 | 2;
@@ -204,7 +205,9 @@ export class SaveSyncManager {
   /** 会话级传输降级记忆（纯内存，不落 localStorage）：一旦确认网关拒收 PATCH/PUT 并通过后续通道落盘即切直通 */
   private writeTransportMode: SaveWriteTransportMode = 'patch';
   private readonly anomalyThrottleUntil = new Map<string, number>();
+  private anomalyFallbackSessionCount = 0;
   private anomalyFailureSessionCount = 0;
+  private pageUnloading = false;
   private lastWriteAttemptMeta: { channel: string; payloadBytes: number } | null = null;
   private readonly binaryEligibleSlots = new Set<0 | 1 | 2>();
   private readonly baselines = new Map<0 | 1 | 2, AckedBinaryBaseline>();
@@ -234,7 +237,9 @@ export class SaveSyncManager {
     this.binaryEligibleSlots.clear();
     this.writeTransportMode = 'patch';
     this.anomalyThrottleUntil.clear();
+    this.anomalyFallbackSessionCount = 0;
     this.anomalyFailureSessionCount = 0;
+    this.pageUnloading = false;
     this.lastWriteAttemptMeta = null;
     this.recentTabWrites.clear();
     this.inFlight = null;
@@ -421,14 +426,20 @@ export class SaveSyncManager {
   private reportThrottledSyncAnomaly(
     dedupeKey: string,
     sample: SaveSyncAnomalySample,
-    countTowardFailureCap: boolean,
+    capKind: 'fallback' | 'failure',
   ): void {
     const nowMs = Date.now();
     const until = this.anomalyThrottleUntil.get(dedupeKey) ?? 0;
     if (nowMs < until) return;
     if (
-      countTowardFailureCap &&
+      capKind === 'failure' &&
       this.anomalyFailureSessionCount >= SAVE_SYNC_ANOMALY_SESSION_CAP
+    ) {
+      return;
+    }
+    if (
+      capKind === 'fallback' &&
+      this.anomalyFallbackSessionCount >= SAVE_SYNC_FALLBACK_ANOMALY_SESSION_CAP
     ) {
       return;
     }
@@ -438,8 +449,10 @@ export class SaveSyncManager {
         if (exp <= nowMs) this.anomalyThrottleUntil.delete(k);
       }
     }
-    if (countTowardFailureCap) {
+    if (capKind === 'failure') {
       this.anomalyFailureSessionCount += 1;
+    } else {
+      this.anomalyFallbackSessionCount += 1;
     }
     this.reportSyncAnomaly(sample);
   }
@@ -465,7 +478,7 @@ export class SaveSyncManager {
         errorCode: String(err.code),
         message: `Save transport fallback ${fromChannel}->${toChannel} (HTTP ${err.status}, reason=${reason})`,
       },
-      false,
+      'fallback',
     );
   }
 
@@ -478,6 +491,7 @@ export class SaveSyncManager {
     const isUnloadingAbort =
       httpStatus === 0 &&
       (Boolean(opts?.keepalive) ||
+        this.pageUnloading ||
         (typeof document !== 'undefined' && document.visibilityState === 'hidden'));
     if (isUnloadingAbort) return;
     const errorCode = isApiError(err) ? String(err.code) : 'UNEXPECTED_ERROR';
@@ -495,7 +509,7 @@ export class SaveSyncManager {
         errorCode,
         message: `Save write failed via ${channel} (HTTP ${httpStatus}, code=${errorCode})`,
       },
-      true,
+      'failure',
     );
   }
 
@@ -1341,6 +1355,9 @@ export class SaveSyncManager {
   retryNow(): void {
     if (!this.enabled || this.frozen || this.conflict) return;
     if (this.dirtySlot === null && this.debounceTimer === null) return;
+    if (this.inFlight && !this.inFlightKeepalive && this.inFlightTarget === this.dirtySlot) {
+      return;
+    }
     this.clearTimers();
     this.retryAttempt = 0;
     void this.flushSave();
@@ -1351,6 +1368,8 @@ export class SaveSyncManager {
     if (!this.enabled || this.frozen || this.conflict) return;
     if (this.status !== 'offline') return;
     if (this.dirtySlot !== null) {
+      // 若同一份快照刚刚已遭非瞬态 4xx 拒收，不因 /api/health 200 立即重发第二轮重复请求
+      if (this.rejectedSave === this.dirtySlot) return;
       this.retryNow();
       return;
     }
@@ -1374,7 +1393,9 @@ export class SaveSyncManager {
     this.binaryProtocolSupported = null;
     this.writeTransportMode = 'patch';
     this.anomalyThrottleUntil.clear();
+    this.anomalyFallbackSessionCount = 0;
     this.anomalyFailureSessionCount = 0;
+    this.pageUnloading = false;
     this.lastWriteAttemptMeta = null;
     this.recentTabWrites.clear();
     this.dirtySlot = null;
@@ -2001,6 +2022,8 @@ export class SaveSyncManager {
         }
         this.syncPendingStore(target.slotIndex);
         this.retryAttempt = 0;
+        this.rejectedSave = null;
+        this.pageUnloading = false;
         this.lastSyncedAt = res.updatedAt;
         this.lastError = null;
         this.status = 'synced';
@@ -2419,9 +2442,14 @@ export class SaveSyncManager {
       }
     };
     const onPageHide = () => {
+      this.pageUnloading = true;
       flushNow();
     };
+    const onPageShow = () => {
+      this.pageUnloading = false;
+    };
     const onBeforeUnload = (ev?: BeforeUnloadEvent) => {
+      this.pageUnloading = true;
       const carried = flushNow();
       if (!carried && ev) {
         ev.preventDefault();
@@ -2432,11 +2460,13 @@ export class SaveSyncManager {
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('beforeunload', onBeforeUnload);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }
 }

@@ -263,6 +263,14 @@ interface FpWindowState {
   liveBuildHits: number;
   staleBuildHits: number;
   lastAlertEmit: number;
+  lastAlertSeverity: AlertSeverity | null;
+}
+
+function alertSeverityRank(sev: AlertSeverity | null): number {
+  if (sev === 'P0') return 3;
+  if (sev === 'P1') return 2;
+  if (sev === 'P2') return 1;
+  return 0;
 }
 
 export class OpsTelemetrySpooler {
@@ -493,6 +501,7 @@ export class OpsTelemetrySpooler {
       if (code >= 600 && code < 610) {
         this.observeV2ErrorCandidate({
           ts,
+          receivedMs: nowMs,
           code,
           bid,
           sidHash,
@@ -558,6 +567,7 @@ export class OpsTelemetrySpooler {
 
   private observeV2ErrorCandidate(input: {
     ts: number;
+    receivedMs: number;
     code: number;
     bid: string;
     sidHash: string;
@@ -601,8 +611,10 @@ export class OpsTelemetrySpooler {
       ? rawFp
       : computeOpsFingerprint(`${kind}:${rawMsg}`, rawStack, rawSource);
 
-    const rec = this.getOrCreateFpWindow(fp, input.ts);
-    rec.lastSeen = input.ts;
+    // Anchor sliding window and alert cooldown strictly to server receive clock `receivedMs`
+    // so replaying a batch of historical client-timestamped events cannot burst multiple alerts.
+    const rec = this.getOrCreateFpWindow(fp, input.receivedMs);
+    rec.lastSeen = input.receivedMs;
     rec.count1m += 1;
     rec.sessions.add(input.sidHash);
     rec.subnets.add(input.subnetHash);
@@ -623,7 +635,24 @@ export class OpsTelemetrySpooler {
     const mostlyStale = totalHits >= 1 && rec.staleBuildHits / totalHits > 0.9;
     let severity: AlertSeverity | null = null;
     if (input.code === 603) {
-      severity = mostlyStale ? 'P2' : 'P0';
+      // kind=3 (keepalive >48KiB fallback) & kind=4 (PATCH->PUT->POST transport downgrade)
+      // are self-healing recoveries: recorded in spool, never P0/P1 on single sessions.
+      if (input.i1 === 3 || input.i1 === 4) {
+        if (rec.sessions.size >= 5) severity = 'P2';
+      } else if (input.i2 >= 400) {
+        // Genuine gateway/server terminal write failure (4xx/5xx): single session immediately alerts P0.
+        severity = mostlyStale ? 'P2' : 'P0';
+      } else {
+        // kind=5 with httpStatus=0 (client network drop/abort) or non-HTTP anomaly:
+        // require multi-session confirmation before paging.
+        if (mostlyStale) {
+          if (rec.sessions.size >= 2) severity = 'P2';
+        } else if (rec.sessions.size >= 5) {
+          severity = 'P0';
+        } else if (rec.sessions.size >= 2) {
+          severity = 'P1';
+        }
+      }
     } else if (input.code === 601 && rec.sessions.size >= 2) {
       severity = mostlyStale ? 'P2' : 'P0';
     } else if (input.code === 600 || input.code === 602) {
@@ -636,8 +665,12 @@ export class OpsTelemetrySpooler {
       }
     }
     if (!severity) return;
-    if (rec.lastAlertEmit > 0 && input.ts - rec.lastAlertEmit < 30_000) return;
-    rec.lastAlertEmit = input.ts;
+    const escalated =
+      rec.lastAlertSeverity !== null &&
+      alertSeverityRank(severity) > alertSeverityRank(rec.lastAlertSeverity);
+    if (rec.lastAlertEmit > 0 && !escalated && input.receivedMs - rec.lastAlertEmit < 30_000) return;
+    rec.lastAlertEmit = input.receivedMs;
+    rec.lastAlertSeverity = severity;
 
     const stackTop3 = rawStack
       ? scrubOpsText(rawStack.split(/\r?\n/).slice(0, 3).join('\n'), 600, true)
@@ -797,6 +830,7 @@ export class OpsTelemetrySpooler {
         liveBuildHits: 0,
         staleBuildHits: 0,
         lastAlertEmit: rec ? rec.lastAlertEmit : 0,
+        lastAlertSeverity: rec ? rec.lastAlertSeverity : null,
       };
       this.fpWindow.set(fp, rec);
     }
