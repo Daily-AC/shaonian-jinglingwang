@@ -1180,7 +1180,6 @@ export class SaveSyncManager {
     sentGen = this.slotGen.get(slotIndex) ?? 0,
   ): boolean {
     if (!isApiError(err) || err.status !== 412 || err.code !== 'SLOT_RETIRED') return false;
-    this.inFlightRequestActive = false;
     if (this.frozen) return true;
     if ((this.slotGen.get(slotIndex) ?? 0) !== sentGen) {
       // A new character was loaded while this write was in flight. Discard
@@ -1948,12 +1947,12 @@ export class SaveSyncManager {
           this.emit();
           return true;
         } catch (err) {
-          if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) {
-            this.inFlightRequestActive = false;
-            return false;
-          }
+          if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return false;
           if (isApiError(err)) {
-            if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+            if (err.status === 412 && err.code === 'SLOT_RETIRED') {
+              if (!kp || this.inFlight === kp) this.inFlightRequestActive = false;
+              if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+            }
             if (err.status === 401) {
               this.inFlightRequestActive = false;
               this.handleUnauthorized(err.message);
@@ -2068,7 +2067,6 @@ export class SaveSyncManager {
       }
 
       const expectedVersion = this.expectedVersionFor(target);
-      this.inFlightRequestActive = true;
       this.inFlightExpectedVersion = expectedVersion;
       const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
       this.lastPutStartedAt = Date.now();
@@ -2102,7 +2100,10 @@ export class SaveSyncManager {
       } catch (err) {
         if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return false;
         if (isApiError(err)) {
-          if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+          if (err.status === 412 && err.code === 'SLOT_RETIRED') {
+            if (!promise || this.inFlight === promise) this.inFlightRequestActive = false;
+            if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+          }
           if (err.status === 409 && err.conflict) {
             if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
               return false;

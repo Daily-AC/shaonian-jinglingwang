@@ -1135,4 +1135,104 @@ test('Regression R2: bumpSyncEpoch clears queuedRetryTarget across setAccountId 
     assert.equal(calls.length, 1, `Expected strictly 1 request during oversized keepalive downgrade, got ${calls.length}`);
     assert.equal(sync.getSnapshot().status, 'synced');
   });
+
+  await t.test('stale Account A keepalive failure after reset() never clobbers Account B in-flight retryNow deduplication', async (st) => {
+    const acctAStarted = Promise.withResolvers();
+    const acctAGate = Promise.withResolvers();
+    const acctBStarted = Promise.withResolvers();
+    const acctBGate = Promise.withResolvers();
+    let stage = 'A';
+    let bCalls = 0;
+
+    const { sync, nextSave } = makeEnv(st, async () => {
+      if (stage === 'A') {
+        stage = 'B';
+        acctAStarted.resolve();
+        await acctAGate.promise;
+        throw new TypeError('Account A stale keepalive failed');
+      }
+      bCalls += 1;
+      if (bCalls === 1) {
+        acctBStarted.resolve();
+        await acctBGate.promise;
+      }
+      return makeNginx400Response();
+    });
+
+    // Account A dispatches a keepalive write
+    sync.setAccountId(101);
+    const slotA = nextSave(10);
+    const kpA = sync.flushSave(slotA, { keepalive: true });
+    await acctAStarted.promise;
+
+    // Switch account via reset() -> Account B starts an all-400 foreground write
+    sync.reset();
+    sync.setEnabled(true);
+    sync.setAccountId(202);
+    const baseB = createFreshSave(0, '账号B测试员', 'F', '0001 源深镇', 'youyalu', '20000202');
+    sync.setSlotVersion(0, 1);
+    sync.markCloudLoaded(baseB, 1, computeStateHashHex(baseB));
+    const slotB = { ...structuredClone(baseB), pearls: baseB.pearls + 50 };
+    const flushB = sync.flushSaveNow(slotB);
+    await acctBStarted.promise;
+
+    // Account A's stale keepalive rejects while Account B's request #1 is actively in flight
+    acctAGate.resolve();
+    await kpA;
+    await settle();
+
+    // Account B calls retryNow() while its write is still in flight -> must stay deduplicated (strictly 1 round = 4 requests)
+    sync.retryNow();
+    sync.retryNow();
+    acctBGate.resolve();
+    assert.equal(await flushB, false);
+    await settle();
+
+    assert.equal(
+      bCalls,
+      4,
+      `Account A stale keepalive must NOT clobber Account B inFlightRequestActive (expected 4 requests, got ${bCalls})`,
+    );
+  });
+
+  await t.test('external stale-generation 412 SLOT_RETIRED via handleRetiredSlot never clobbers new character in-flight retryNow deduplication', async (st) => {
+    const newCharStarted = Promise.withResolvers();
+    const newCharGate = Promise.withResolvers();
+    let newCharCalls = 0;
+
+    const { sync } = makeEnv(st, async () => {
+      newCharCalls += 1;
+      if (newCharCalls === 1) {
+        newCharStarted.resolve();
+        await newCharGate.promise;
+      }
+      return makeNginx400Response();
+    });
+
+    // Load a new character on slot 0 (adoptServerVersion bumps slotGen so stale sentGen=0 belongs to old character)
+    const newRoleBase = createFreshSave(0, '新角色测试员', 'M', '0001 源深镇', 'boboxiong', '30000303');
+    sync.adoptServerVersion(0, 1, newRoleBase);
+    sync.markCloudLoaded(newRoleBase, 1, computeStateHashHex(newRoleBase));
+    const newRoleSave = { ...structuredClone(newRoleBase), pearls: newRoleBase.pearls + 77 };
+
+    const flushNew = sync.flushSaveNow(newRoleSave);
+    await newCharStarted.promise;
+
+    // External stale-generation 412 SLOT_RETIRED arrives for old character (sentGen=0)
+    const retiredErr = new ApiError({ message: '该角色已删除', status: 412, code: 'SLOT_RETIRED' });
+    assert.equal(sync.handleRetiredSlot(retiredErr, 0, 0), true);
+
+    // New character's active write must remain protected by inFlightRequestActive (strictly 1 round = 4 requests)
+    sync.retryNow();
+    sync.retryNow();
+    newCharGate.resolve();
+    assert.equal(await flushNew, false);
+    await settle();
+
+    assert.equal(
+      newCharCalls,
+      4,
+      `Stale-generation handleRetiredSlot(412) must NOT clobber new character inFlightRequestActive (expected 4 requests, got ${newCharCalls})`,
+    );
+  });
 });
