@@ -142,6 +142,7 @@ function emitSessionReplaced(message: string, context?: SessionReplacedContext):
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
+  readonly hasServerErrorCode: boolean;
   readonly retryAfterSec?: number;
   readonly conflict?: SaveConflictResponse;
   readonly remainingMs?: number;
@@ -151,6 +152,7 @@ export class ApiError extends Error {
     status: number;
     code: ApiErrorCode;
     message: string;
+    hasServerErrorCode?: boolean;
     retryAfterSec?: number;
     conflict?: SaveConflictResponse;
     remainingMs?: number;
@@ -163,6 +165,12 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = options.status;
     this.code = options.code;
+    this.hasServerErrorCode =
+      options.hasServerErrorCode !== undefined
+        ? options.hasServerErrorCode
+        : options.code !== 'HTTP_ERROR' &&
+          options.code !== 'NETWORK_ERROR' &&
+          options.code.trim().length > 0;
     this.retryAfterSec = options.retryAfterSec;
     this.conflict = options.conflict;
     this.remainingMs = options.remainingMs;
@@ -185,6 +193,14 @@ export class ApiError extends Error {
 
 export function isApiError(err: unknown): err is ApiError {
   return err instanceof ApiError;
+}
+
+/**
+ * 精准识别被网关/代理拦截的非业务 400（例如 iOS 夸克 HTTP/2 PATCH/PUT 被 nginx 直接返回 166B HTML 400，未进入 Node）。
+ * 严格排除 401/403/409/412/413/422 以及所有带服务端业务 JSON `error` 错误码的 400。
+ */
+export function isGatewayNonBusiness400(err: unknown): boolean {
+  return isApiError(err) && err.status === 400 && !err.hasServerErrorCode;
 }
 
 function defaultCodeForStatus(status: number): ApiErrorCode {
@@ -360,10 +376,11 @@ async function requestJson<T>(
 
     const errBody = obj as Partial<ApiErrorResponse> | null;
     const headerReplaced = res.headers.get('x-session-replaced') === '1';
-    const rawCode =
-      typeof errBody?.error === 'string' && errBody.error
-        ? errBody.error
-        : defaultCodeForStatus(res.status);
+    const hasServerErrorCode =
+      typeof errBody?.error === 'string' && errBody.error.trim().length > 0;
+    const rawCode = hasServerErrorCode
+      ? errBody!.error!.trim()
+      : defaultCodeForStatus(res.status);
     const code: ApiErrorCode =
       res.status === 401 && headerReplaced ? 'SESSION_REPLACED' : rawCode;
     const message =
@@ -386,6 +403,7 @@ async function requestJson<T>(
       status: res.status,
       code,
       message,
+      hasServerErrorCode,
       retryAfterSec,
       remainingMs,
       voucherBalance,
@@ -599,9 +617,9 @@ function copyFrameForFetch(frame: Uint8Array): Uint8Array<ArrayBuffer> {
   return copy;
 }
 
-/** Upload full binary `SNJW` v2 snapshot via `PUT /api/save/:slot`. */
-export async function putSaveSnapshot(
-  slotIndex: 0 | 1 | 2,
+function sendBinarySaveSnapshot(
+  url: string,
+  method: 'PUT' | 'POST',
   frame: Uint8Array,
   meta: { expectedVersion?: number; clientWriteId?: string; stateHash?: string } = {},
   opts?: { keepalive?: boolean; accountId?: number | null; accountEpoch?: number },
@@ -628,15 +646,35 @@ export async function putSaveSnapshot(
         }
       : undefined;
   return requestJson<PutSaveResponse>(
-    `/api/save/${slotIndex}`,
+    url,
     {
-      method: 'PUT',
+      method,
       headers,
       body: copyFrameForFetch(frame),
       keepalive: allowKeepalive,
     },
     reqOpts,
   );
+}
+
+/** Upload full binary `SNJW` v2 snapshot via `PUT /api/save/:slot`. */
+export async function putSaveSnapshot(
+  slotIndex: 0 | 1 | 2,
+  frame: Uint8Array,
+  meta: { expectedVersion?: number; clientWriteId?: string; stateHash?: string } = {},
+  opts?: { keepalive?: boolean; accountId?: number | null; accountEpoch?: number },
+): Promise<PutSaveResponse> {
+  return sendBinarySaveSnapshot(`/api/save/${slotIndex}`, 'PUT', frame, meta, opts);
+}
+
+/** Compatibility fallback: upload full binary `SNJW` v2 snapshot via `POST /api/save/:slot/sync`. */
+export async function postSaveSnapshot(
+  slotIndex: 0 | 1 | 2,
+  frame: Uint8Array,
+  meta: { expectedVersion?: number; clientWriteId?: string; stateHash?: string } = {},
+  opts?: { keepalive?: boolean; accountId?: number | null; accountEpoch?: number },
+): Promise<PutSaveResponse> {
+  return sendBinarySaveSnapshot(`/api/save/${slotIndex}/sync`, 'POST', frame, meta, opts);
 }
 
 /** Upload binary `SNJD` v2 incremental delta via `PATCH /api/save/:slot`. */
@@ -681,8 +719,9 @@ async function gzipText(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-export async function putSaveSlot(
-  slotIndex: 0 | 1 | 2,
+async function sendJsonSaveSlot(
+  url: string,
+  method: 'PUT' | 'POST',
   req: PutSaveRequest,
   opts?: {
     keepalive?: boolean;
@@ -722,17 +761,20 @@ export async function putSaveSlot(
     }
     try {
       return await requestJson<PutSaveResponse>(
-        `/api/save/${slotIndex}`,
+        url,
         {
-          method: 'PUT',
+          method,
           body: gz,
           headers: { 'Content-Encoding': 'gzip' },
         },
         { accountId: fixedAccountId, accountEpoch: startAccountEpoch },
       );
     } catch (err) {
-      // 服务器不认压缩请求体（例如回滚到了旧后端）：改发原文（先确认未切号）
-      if (!(isApiError(err) && err.status === 400 && String(err.code) === 'INVALID_JSON')) throw err;
+      // 服务器不认压缩请求体（例如回滚到了旧后端），或 POST 兜底遇网关拒收 gzip：改发原文（先确认未切号）
+      const retryUncompressed =
+        (isApiError(err) && err.status === 400 && String(err.code) === 'INVALID_JSON') ||
+        (method === 'POST' && isGatewayNonBusiness400(err));
+      if (!retryUncompressed) throw err;
       if (getPageAccountEpoch() !== startAccountEpoch) {
         throw new ApiError({
           status: 401,
@@ -746,14 +788,41 @@ export async function putSaveSlot(
     }
   }
   return requestJson<PutSaveResponse>(
-    `/api/save/${slotIndex}`,
+    url,
     {
-      method: 'PUT',
+      method,
       body: json,
       keepalive: allowKeepalive,
     },
     { accountId: fixedAccountId, accountEpoch: startAccountEpoch },
   );
+}
+
+export async function putSaveSlot(
+  slotIndex: 0 | 1 | 2,
+  req: PutSaveRequest,
+  opts?: {
+    keepalive?: boolean;
+    maxKeepaliveBytes?: number;
+    accountId?: number | null;
+    accountEpoch?: number;
+  },
+): Promise<PutSaveResponse> {
+  return sendJsonSaveSlot(`/api/save/${slotIndex}`, 'PUT', req, opts);
+}
+
+/** Compatibility fallback: upload JSON save snapshot via `POST /api/save/:slot/sync`. */
+export async function postSaveSlot(
+  slotIndex: 0 | 1 | 2,
+  req: PutSaveRequest,
+  opts?: {
+    keepalive?: boolean;
+    maxKeepaliveBytes?: number;
+    accountId?: number | null;
+    accountEpoch?: number;
+  },
+): Promise<PutSaveResponse> {
+  return sendJsonSaveSlot(`/api/save/${slotIndex}/sync`, 'POST', req, opts);
 }
 
 export interface CreateServerSaveSlotRequest {

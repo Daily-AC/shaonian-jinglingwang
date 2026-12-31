@@ -22,10 +22,14 @@ import {
   SAVE_KEEPALIVE_HARD_CAP_BYTES,
   deleteSaveSlot,
   isApiError,
+  isGatewayNonBusiness400,
   patchSaveDelta,
+  postSaveSlot,
+  postSaveSnapshot,
   putSaveSlot,
   putSaveSnapshot,
   utf8ByteLength,
+  type ApiError,
 } from './api.ts';
 import { getBoundPageAccount, getPageAccountEpoch } from './pageAccount.ts';
 import { ensureV3State } from './save.ts';
@@ -45,6 +49,17 @@ export interface SaveConflictInfo {
   serverHash?: string;
 }
 
+export type SaveWriteTransportMode = 'patch' | 'put' | 'post';
+
+export const SAVE_SYNC_ANOMALY_KIND = {
+  KEEPALIVE_OVERSIZED: 3,
+  TRANSPORT_FALLBACK: 4,
+  WRITE_FAILED: 5,
+} as const;
+
+export const SAVE_SYNC_ANOMALY_THROTTLE_MS = 60_000;
+export const SAVE_SYNC_ANOMALY_SESSION_CAP = 12;
+
 export interface SaveSyncPerfSample {
   slotIndex: 0 | 1 | 2;
   mode: 'delta' | 'snapshot' | 'json';
@@ -52,6 +67,7 @@ export interface SaveSyncPerfSample {
   bytes: number;
   rttMs: number;
   fallbackReason?: string;
+  transport?: SaveWriteTransportMode;
 }
 
 export interface SaveSyncAnomalySample {
@@ -60,6 +76,14 @@ export interface SaveSyncAnomalySample {
   httpStatus: number;
   payloadBytes: number;
   message: string;
+  reason?: string;
+  fromChannel?: string;
+  toChannel?: string;
+  errorCode?: string;
+}
+
+function isGatewaySaveMethodRejection(err: ApiError): boolean {
+  return isGatewayNonBusiness400(err) || err.status === 405;
 }
 
 export interface SaveSyncSnapshot {
@@ -177,9 +201,18 @@ export class SaveSyncManager {
   private pendingStore: PendingSyncStore | null = null;
   /** null = 按服务端 X-State-Hash 自动协商；true = 强制启用；false = 服务端不支持(415/旧端)降级 JSON */
   private binaryProtocolSupported: boolean | null = null;
+  /** 会话级传输降级记忆（纯内存，不落 localStorage）：一旦确认网关拒收 PATCH/PUT 并通过后续通道落盘即切直通 */
+  private writeTransportMode: SaveWriteTransportMode = 'patch';
+  private readonly anomalyThrottleUntil = new Map<string, number>();
+  private anomalyFailureSessionCount = 0;
+  private lastWriteAttemptMeta: { channel: string; payloadBytes: number } | null = null;
   private readonly binaryEligibleSlots = new Set<0 | 1 | 2>();
   private readonly baselines = new Map<0 | 1 | 2, AckedBinaryBaseline>();
   private readonly writeIdBySave = new WeakMap<SaveSlot, Uint8Array>();
+
+  getWriteTransportMode(): SaveWriteTransportMode {
+    return this.writeTransportMode;
+  }
 
   setAccountId(id: number | null): void {
     if (id !== this.boundAccountId) {
@@ -199,6 +232,10 @@ export class SaveSyncManager {
     this.conflict = null;
     this.baselines.clear();
     this.binaryEligibleSlots.clear();
+    this.writeTransportMode = 'patch';
+    this.anomalyThrottleUntil.clear();
+    this.anomalyFailureSessionCount = 0;
+    this.lastWriteAttemptMeta = null;
     this.recentTabWrites.clear();
     this.inFlight = null;
     this.inFlightKeepalive = false;
@@ -381,6 +418,87 @@ export class SaveSyncManager {
     }
   }
 
+  private reportThrottledSyncAnomaly(
+    dedupeKey: string,
+    sample: SaveSyncAnomalySample,
+    countTowardFailureCap: boolean,
+  ): void {
+    const nowMs = Date.now();
+    const until = this.anomalyThrottleUntil.get(dedupeKey) ?? 0;
+    if (nowMs < until) return;
+    if (
+      countTowardFailureCap &&
+      this.anomalyFailureSessionCount >= SAVE_SYNC_ANOMALY_SESSION_CAP
+    ) {
+      return;
+    }
+    this.anomalyThrottleUntil.set(dedupeKey, nowMs + SAVE_SYNC_ANOMALY_THROTTLE_MS);
+    if (this.anomalyThrottleUntil.size > 64) {
+      for (const [k, exp] of this.anomalyThrottleUntil) {
+        if (exp <= nowMs) this.anomalyThrottleUntil.delete(k);
+      }
+    }
+    if (countTowardFailureCap) {
+      this.anomalyFailureSessionCount += 1;
+    }
+    this.reportSyncAnomaly(sample);
+  }
+
+  private reportTransportFallbackAnomaly(
+    slotIndex: 0 | 1 | 2,
+    fromChannel: string,
+    toChannel: string,
+    err: ApiError,
+    payloadBytes: number,
+    reason: string,
+  ): void {
+    this.reportThrottledSyncAnomaly(
+      `downgrade:${fromChannel}->${toChannel}:${err.status}`,
+      {
+        slotIndex,
+        kind: SAVE_SYNC_ANOMALY_KIND.TRANSPORT_FALLBACK,
+        httpStatus: err.status,
+        payloadBytes,
+        reason,
+        fromChannel,
+        toChannel,
+        errorCode: String(err.code),
+        message: `Save transport fallback ${fromChannel}->${toChannel} (HTTP ${err.status}, reason=${reason})`,
+      },
+      false,
+    );
+  }
+
+  private reportTerminalWriteFailure(
+    slotIndex: 0 | 1 | 2,
+    err: unknown,
+    opts?: { keepalive?: boolean },
+  ): void {
+    const httpStatus = isApiError(err) ? err.status : 0;
+    const isUnloadingAbort =
+      httpStatus === 0 &&
+      (Boolean(opts?.keepalive) ||
+        (typeof document !== 'undefined' && document.visibilityState === 'hidden'));
+    if (isUnloadingAbort) return;
+    const errorCode = isApiError(err) ? String(err.code) : 'UNEXPECTED_ERROR';
+    const channel = this.lastWriteAttemptMeta?.channel ?? this.writeTransportMode;
+    const payloadBytes = this.lastWriteAttemptMeta?.payloadBytes ?? 0;
+    this.reportThrottledSyncAnomaly(
+      `fail:${slotIndex}:${httpStatus}:${errorCode}`,
+      {
+        slotIndex,
+        kind: SAVE_SYNC_ANOMALY_KIND.WRITE_FAILED,
+        httpStatus,
+        payloadBytes,
+        reason: 'write_failed',
+        fromChannel: channel,
+        errorCode,
+        message: `Save write failed via ${channel} (HTTP ${httpStatus}, code=${errorCode})`,
+      },
+      true,
+    );
+  }
+
   /**
    * 登记刚从服务端加载的云端基线与权威 `stateHash`，使后续写档直接进入 `SNJD` 增量通道。
    * 若 `stateHashHex` 与本地规范哈希不完全一致（例如历史未规范老档），仅开启二进制通道而不伪造基线，
@@ -453,12 +571,13 @@ export class SaveSyncManager {
     this.inFlightBackupDispatched = false;
   }
 
-  private async sendJsonPutWithCap(
+  private async sendJsonWriteWithCap(
     target: SaveSlot,
     expectedVersion: number | undefined,
     opts: { keepalive: boolean; onTransportKeepalive?: (actualKeepalive: boolean) => void },
     binding: WriteSessionBinding,
     elapsed: () => number,
+    transport: 'put' | 'post',
     fallbackReason?: string,
   ): Promise<PutSaveResponse> {
     this.assertWriteBindingValid(binding);
@@ -469,22 +588,23 @@ export class SaveSyncManager {
     if (opts.keepalive && !allowKeepalive) {
       this.reportSyncAnomaly({
         slotIndex: target.slotIndex,
-        kind: 3,
+        kind: SAVE_SYNC_ANOMALY_KIND.KEEPALIVE_OVERSIZED,
         httpStatus: 0,
         payloadBytes,
         message: `Keepalive JSON exceeded 48KiB (${payloadBytes}B)`,
       });
     }
-    const res = await putSaveSlot(
-      target.slotIndex,
-      { save: target, expectedVersion },
-      {
-        keepalive: allowKeepalive,
-        maxKeepaliveBytes: SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES,
-        accountId: binding.accountId,
-        accountEpoch: binding.pageAccountEpoch,
-      },
-    );
+    this.lastWriteAttemptMeta = { channel: transport, payloadBytes };
+    const reqOpts = {
+      keepalive: allowKeepalive,
+      maxKeepaliveBytes: SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES,
+      accountId: binding.accountId,
+      accountEpoch: binding.pageAccountEpoch,
+    };
+    const res =
+      transport === 'post'
+        ? await postSaveSlot(target.slotIndex, { save: target, expectedVersion }, reqOpts)
+        : await putSaveSlot(target.slotIndex, { save: target, expectedVersion }, reqOpts);
     this.assertWriteBindingValid(binding);
     this.reportSyncPerf({
       slotIndex: target.slotIndex,
@@ -492,6 +612,7 @@ export class SaveSyncManager {
       status: 200,
       bytes: payloadBytes,
       rttMs: elapsed(),
+      transport,
       ...(fallbackReason ? { fallbackReason } : {}),
     });
     return res;
@@ -515,8 +636,52 @@ export class SaveSyncManager {
       this.inFlightSnapshot = sentSnapshot;
     }
 
+    let fallbackReason: string | undefined;
+    let patchGatewayRejected = false;
+    let usePostFallback = this.writeTransportMode === 'post';
+
     if (!this.isBinaryActiveFor(sentSnapshot.slotIndex)) {
-      const res = await this.sendJsonPutWithCap(sentSnapshot, expectedVersion, opts, binding, elapsed);
+      if (!usePostFallback) {
+        try {
+          const res = await this.sendJsonWriteWithCap(
+            sentSnapshot,
+            expectedVersion,
+            opts,
+            binding,
+            elapsed,
+            'put',
+          );
+          return { res, sentSnapshot };
+        } catch (err) {
+          if (err instanceof StaleSyncSessionError) throw err;
+          this.assertWriteBindingValid(binding);
+          if (isApiError(err) && isGatewaySaveMethodRejection(err)) {
+            const payloadBytes = this.lastWriteAttemptMeta?.payloadBytes ?? 0;
+            const postReason = `put_gateway_${err.status}_post_fallback`;
+            fallbackReason = postReason;
+            this.reportTransportFallbackAnomaly(
+              sentSnapshot.slotIndex,
+              'put',
+              'post',
+              err,
+              payloadBytes,
+              postReason,
+            );
+          } else {
+            throw err;
+          }
+        }
+      }
+      const res = await this.sendJsonWriteWithCap(
+        sentSnapshot,
+        expectedVersion,
+        opts,
+        binding,
+        elapsed,
+        'post',
+        fallbackReason,
+      );
+      this.writeTransportMode = 'post';
       return { res, sentSnapshot };
     }
 
@@ -524,6 +689,7 @@ export class SaveSyncManager {
     const writeIdHex = bytesToHex(writeId);
     const base = this.baselines.get(sentSnapshot.slotIndex);
     const canDelta =
+      this.writeTransportMode === 'patch' &&
       base !== undefined &&
       expectedVersion !== undefined &&
       expectedVersion > 0 &&
@@ -531,9 +697,7 @@ export class SaveSyncManager {
       base.save.quwanId === sentSnapshot.quwanId &&
       base.save.createdAt === sentSnapshot.createdAt;
 
-    let fallbackReason: string | undefined;
-
-    // 1. Delta-first (`PATCH /api/save/:slot` with `SNJD` v2)
+    // 1. Delta-first (`PATCH /api/save/:slot` with `SNJD` v2) — zero overhead on healthy browsers
     if (canDelta && expectedVersion !== undefined) {
       let deltaEncoded: ReturnType<typeof encodeDelta> | null;
       try {
@@ -563,13 +727,14 @@ export class SaveSyncManager {
         if (opts.keepalive && !allowKeepalive) {
           this.reportSyncAnomaly({
             slotIndex: sentSnapshot.slotIndex,
-            kind: 3,
+            kind: SAVE_SYNC_ANOMALY_KIND.KEEPALIVE_OVERSIZED,
             httpStatus: 0,
             payloadBytes: deltaEncoded.frame.byteLength,
             message: `Keepalive delta exceeded 48KiB (${deltaEncoded.frame.byteLength}B)`,
           });
         }
         this.recordTabWrite(writeIdHex, sentSnapshot.slotIndex, deltaEncoded.targetHashHex);
+        this.lastWriteAttemptMeta = { channel: 'patch', payloadBytes: deltaEncoded.frame.byteLength };
         try {
           const res = await patchSaveDelta(sentSnapshot.slotIndex, deltaEncoded.frame, {
             keepalive: allowKeepalive,
@@ -583,17 +748,31 @@ export class SaveSyncManager {
             status: 200,
             bytes: deltaEncoded.frame.byteLength,
             rttMs: elapsed(),
+            transport: 'patch',
           });
           return { res, sentSnapshot, sentStateHashHex: deltaEncoded.targetHashHex };
         } catch (err) {
           if (err instanceof StaleSyncSessionError) throw err;
-          // 切号/登出/冻结后绝不继续 422/415/404 回退，也不污染新会话协议或基线状态
+          // 切号/登出/冻结后绝不继续 422/415/404/400 回退，也不污染新会话协议或基线状态
           this.assertWriteBindingValid(binding);
           if (isApiError(err)) {
             if (err.status === 422) {
               // Server could not verify delta targetHash / uid -> clear baseline and auto-fallback to SNJW snapshot
               this.baselines.delete(sentSnapshot.slotIndex);
               fallbackReason = 'delta_422_fallback';
+            } else if (isGatewayNonBusiness400(err)) {
+              // Gateway/proxy intercepted PATCH with non-business 400 (e.g. iOS Quark nginx 166B HTML):
+              // downgrade in-place to full snapshot PUT (and escalate to POST if PUT is also blocked).
+              patchGatewayRejected = true;
+              fallbackReason = 'patch_gateway_400_fallback';
+              this.reportTransportFallbackAnomaly(
+                sentSnapshot.slotIndex,
+                'patch',
+                'put',
+                err,
+                deltaEncoded.frame.byteLength,
+                fallbackReason,
+              );
             } else if (
               err.status === 415 ||
               err.status === 405 ||
@@ -603,15 +782,46 @@ export class SaveSyncManager {
               this.binaryProtocolSupported = false;
               this.baselines.clear();
               this.binaryEligibleSlots.clear();
-              const res = await this.sendJsonPutWithCap(
-                sentSnapshot,
-                expectedVersion,
-                opts,
-                binding,
-                elapsed,
-                `delta_${err.status}_json_downgrade`,
-              );
-              return { res, sentSnapshot };
+              const legacyReason = `delta_${err.status}_json_downgrade`;
+              try {
+                const res = await this.sendJsonWriteWithCap(
+                  sentSnapshot,
+                  expectedVersion,
+                  opts,
+                  binding,
+                  elapsed,
+                  'put',
+                  legacyReason,
+                );
+                return { res, sentSnapshot };
+              } catch (putErr) {
+                if (putErr instanceof StaleSyncSessionError) throw putErr;
+                this.assertWriteBindingValid(binding);
+                if (isApiError(putErr) && isGatewaySaveMethodRejection(putErr)) {
+                  const payloadBytes = this.lastWriteAttemptMeta?.payloadBytes ?? 0;
+                  const postReason = `delta_${err.status}_put_${putErr.status}_post_fallback`;
+                  this.reportTransportFallbackAnomaly(
+                    sentSnapshot.slotIndex,
+                    'put',
+                    'post',
+                    putErr,
+                    payloadBytes,
+                    postReason,
+                  );
+                  const res = await this.sendJsonWriteWithCap(
+                    sentSnapshot,
+                    expectedVersion,
+                    opts,
+                    binding,
+                    elapsed,
+                    'post',
+                    postReason,
+                  );
+                  this.writeTransportMode = 'post';
+                  return { res, sentSnapshot };
+                }
+                throw putErr;
+              }
             } else {
               throw err;
             }
@@ -622,7 +832,7 @@ export class SaveSyncManager {
       }
     }
 
-    // 2. Full binary `SNJW` v2 snapshot (`PUT /api/save/:slot`)
+    // 2. Full binary `SNJW` v2 snapshot (`PUT /api/save/:slot`, escalating to `POST /api/save/:slot/sync`)
     this.assertWriteBindingValid(binding);
     let snapEncoded: ReturnType<typeof encodeSnapshot> | null;
     try {
@@ -633,7 +843,10 @@ export class SaveSyncManager {
       snapEncoded = null;
     }
 
-    if (snapEncoded) {
+    let binaryPostGatewayRejected = false;
+    let tryJsonFallback = !snapEncoded;
+
+    if (snapEncoded && !usePostFallback) {
       this.assertWriteBindingValid(binding);
       const allowKeepalive =
         opts.keepalive && snapEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
@@ -641,13 +854,14 @@ export class SaveSyncManager {
       if (opts.keepalive && !allowKeepalive) {
         this.reportSyncAnomaly({
           slotIndex: sentSnapshot.slotIndex,
-          kind: 3,
+          kind: SAVE_SYNC_ANOMALY_KIND.KEEPALIVE_OVERSIZED,
           httpStatus: 0,
           payloadBytes: snapEncoded.frame.byteLength,
           message: `Keepalive snapshot exceeded 48KiB (${snapEncoded.frame.byteLength}B)`,
         });
       }
       this.recordTabWrite(writeIdHex, sentSnapshot.slotIndex, snapEncoded.stateHashHex);
+      this.lastWriteAttemptMeta = { channel: 'put', payloadBytes: snapEncoded.frame.byteLength };
       try {
         const res = await putSaveSnapshot(
           sentSnapshot.slotIndex,
@@ -664,19 +878,37 @@ export class SaveSyncManager {
           },
         );
         this.assertWriteBindingValid(binding);
+        if (patchGatewayRejected && this.writeTransportMode === 'patch') {
+          this.writeTransportMode = 'put';
+        }
         this.reportSyncPerf({
           slotIndex: sentSnapshot.slotIndex,
           mode: 'snapshot',
           status: 200,
           bytes: snapEncoded.frame.byteLength,
           rttMs: elapsed(),
+          transport: 'put',
           ...(fallbackReason ? { fallbackReason } : {}),
         });
         return { res, sentSnapshot, sentStateHashHex: snapEncoded.stateHashHex };
       } catch (err) {
         if (err instanceof StaleSyncSessionError) throw err;
         this.assertWriteBindingValid(binding);
-        if (
+        if (isApiError(err) && isGatewaySaveMethodRejection(err)) {
+          const postReason = patchGatewayRejected
+            ? `patch_put_gateway_${err.status}_post_fallback`
+            : `put_gateway_${err.status}_post_fallback`;
+          fallbackReason = postReason;
+          this.reportTransportFallbackAnomaly(
+            sentSnapshot.slotIndex,
+            'put',
+            'post',
+            err,
+            snapEncoded.frame.byteLength,
+            postReason,
+          );
+          usePostFallback = true;
+        } else if (
           isApiError(err) &&
           (err.status === 415 || (err.status === 400 && String(err.code) === 'INVALID_JSON'))
         ) {
@@ -684,21 +916,137 @@ export class SaveSyncManager {
           this.baselines.clear();
           this.binaryEligibleSlots.clear();
           fallbackReason = `snapshot_${err.status}_json_downgrade`;
+          tryJsonFallback = true;
         } else {
           throw err;
         }
       }
     }
 
-    // 3. Final fallback: legacy JSON PUT (bounded <= 48 KiB for keepalive)
-    const res = await this.sendJsonPutWithCap(
+    if (snapEncoded && usePostFallback && !tryJsonFallback) {
+      this.assertWriteBindingValid(binding);
+      const allowKeepalive =
+        opts.keepalive && snapEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+      opts.onTransportKeepalive?.(allowKeepalive);
+      if (opts.keepalive && !allowKeepalive) {
+        this.reportSyncAnomaly({
+          slotIndex: sentSnapshot.slotIndex,
+          kind: SAVE_SYNC_ANOMALY_KIND.KEEPALIVE_OVERSIZED,
+          httpStatus: 0,
+          payloadBytes: snapEncoded.frame.byteLength,
+          message: `Keepalive snapshot exceeded 48KiB (${snapEncoded.frame.byteLength}B)`,
+        });
+      }
+      this.recordTabWrite(writeIdHex, sentSnapshot.slotIndex, snapEncoded.stateHashHex);
+      this.lastWriteAttemptMeta = { channel: 'post', payloadBytes: snapEncoded.frame.byteLength };
+      try {
+        const res = await postSaveSnapshot(
+          sentSnapshot.slotIndex,
+          snapEncoded.frame,
+          {
+            expectedVersion,
+            clientWriteId: writeIdHex,
+            stateHash: snapEncoded.stateHashHex,
+          },
+          {
+            keepalive: allowKeepalive,
+            accountId: binding.accountId,
+            accountEpoch: binding.pageAccountEpoch,
+          },
+        );
+        this.assertWriteBindingValid(binding);
+        this.writeTransportMode = 'post';
+        this.reportSyncPerf({
+          slotIndex: sentSnapshot.slotIndex,
+          mode: 'snapshot',
+          status: 200,
+          bytes: snapEncoded.frame.byteLength,
+          rttMs: elapsed(),
+          transport: 'post',
+          ...(fallbackReason ? { fallbackReason } : {}),
+        });
+        return { res, sentSnapshot, sentStateHashHex: snapEncoded.stateHashHex };
+      } catch (err) {
+        if (err instanceof StaleSyncSessionError) throw err;
+        this.assertWriteBindingValid(binding);
+        if (isApiError(err) && isGatewayNonBusiness400(err)) {
+          binaryPostGatewayRejected = true;
+          const jsonPostReason = 'post_bin_gateway_400_json_fallback';
+          fallbackReason = jsonPostReason;
+          this.reportTransportFallbackAnomaly(
+            sentSnapshot.slotIndex,
+            'post_bin',
+            'post_json',
+            err,
+            snapEncoded.frame.byteLength,
+            jsonPostReason,
+          );
+        } else if (
+          isApiError(err) &&
+          (err.status === 415 || (err.status === 400 && String(err.code) === 'INVALID_JSON'))
+        ) {
+          this.binaryProtocolSupported = false;
+          this.baselines.clear();
+          this.binaryEligibleSlots.clear();
+          fallbackReason = `post_snapshot_${err.status}_json_downgrade`;
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    // 3. Final fallback: legacy JSON PUT (or JSON POST if gateway rejected PUT/binary POST)
+    if (!usePostFallback) {
+      try {
+        const res = await this.sendJsonWriteWithCap(
+          sentSnapshot,
+          expectedVersion,
+          opts,
+          binding,
+          elapsed,
+          'put',
+          fallbackReason,
+        );
+        if (patchGatewayRejected && this.writeTransportMode === 'patch') {
+          this.writeTransportMode = 'put';
+        }
+        return { res, sentSnapshot };
+      } catch (err) {
+        if (err instanceof StaleSyncSessionError) throw err;
+        this.assertWriteBindingValid(binding);
+        if (isApiError(err) && isGatewaySaveMethodRejection(err)) {
+          const payloadBytes = this.lastWriteAttemptMeta?.payloadBytes ?? 0;
+          const postReason = `json_put_gateway_${err.status}_post_fallback`;
+          fallbackReason = postReason;
+          this.reportTransportFallbackAnomaly(
+            sentSnapshot.slotIndex,
+            'put',
+            'post',
+            err,
+            payloadBytes,
+            postReason,
+          );
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    const res = await this.sendJsonWriteWithCap(
       sentSnapshot,
       expectedVersion,
       opts,
       binding,
       elapsed,
+      'post',
       fallbackReason,
     );
+    this.writeTransportMode = 'post';
+    if (binaryPostGatewayRejected) {
+      this.binaryProtocolSupported = false;
+      this.baselines.clear();
+      this.binaryEligibleSlots.clear();
+    }
     return { res, sentSnapshot };
   }
 
@@ -1024,6 +1372,10 @@ export class SaveSyncManager {
     this.baselines.clear();
     this.binaryEligibleSlots.clear();
     this.binaryProtocolSupported = null;
+    this.writeTransportMode = 'patch';
+    this.anomalyThrottleUntil.clear();
+    this.anomalyFailureSessionCount = 0;
+    this.lastWriteAttemptMeta = null;
     this.recentTabWrites.clear();
     this.dirtySlot = null;
     this.queuedSlot = null;
@@ -1178,6 +1530,7 @@ export class SaveSyncManager {
     const writeIdHex = bytesToHex(writeId);
     const base = this.baselines.get(snapshot.slotIndex);
     const canDelta =
+      this.writeTransportMode === 'patch' &&
       base !== undefined &&
       expectedVersion !== undefined &&
       expectedVersion > 0 &&
@@ -1213,20 +1566,21 @@ export class SaveSyncManager {
       if (snapEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES) {
         this.inFlightBackupDispatched = true;
         this.recordTabWrite(writeIdHex, snapshot.slotIndex, snapEncoded.stateHashHex);
-        void putSaveSnapshot(
-          snapshot.slotIndex,
-          snapEncoded.frame,
-          {
-            expectedVersion,
-            clientWriteId: writeIdHex,
-            stateHash: snapEncoded.stateHashHex,
-          },
-          {
-            keepalive: true,
-            accountId: binding.accountId,
-            accountEpoch: binding.pageAccountEpoch,
-          },
-        ).catch(() => {});
+        const meta = {
+          expectedVersion,
+          clientWriteId: writeIdHex,
+          stateHash: snapEncoded.stateHashHex,
+        };
+        const reqOpts = {
+          keepalive: true,
+          accountId: binding.accountId,
+          accountEpoch: binding.pageAccountEpoch,
+        };
+        const dispatch =
+          this.writeTransportMode === 'post'
+            ? postSaveSnapshot(snapshot.slotIndex, snapEncoded.frame, meta, reqOpts)
+            : putSaveSnapshot(snapshot.slotIndex, snapEncoded.frame, meta, reqOpts);
+        void dispatch.catch(() => {});
         return true;
       }
     } catch {
@@ -1567,6 +1921,7 @@ export class SaveSyncManager {
               return false;
             }
           }
+          this.reportTerminalWriteFailure(target.slotIndex, err, { keepalive: true });
           if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
           return false;
         } finally {
@@ -1706,6 +2061,7 @@ export class SaveSyncManager {
         } else {
           this.lastError = '网络有点慢，进度已暂时留在这台电脑上啦';
         }
+        this.reportTerminalWriteFailure(target.slotIndex, err);
         const retry = SaveSyncManager.isTransient(err);
         this.rejectedSave = retry ? null : target;
         this.status = 'offline';
@@ -1810,12 +2166,14 @@ export class SaveSyncManager {
           this.handleUnauthorized(err.message);
           return { ok: false, error: err.message };
         }
+        this.reportTerminalWriteFailure(slotIndex, err);
         this.status = 'offline';
         this.lastError = err.message;
         this.emit();
         this.keepCreatePending(slotIndex, save);
         return { ok: false, error: err.message };
       }
+      this.reportTerminalWriteFailure(slotIndex, err);
       this.status = 'offline';
       this.lastError = '创建角色失败，请检查网络后再试';
       this.emit();
@@ -1960,6 +2318,7 @@ export class SaveSyncManager {
         this.emit();
         return null;
       }
+      this.reportTerminalWriteFailure(active.slotIndex, err);
       this.status = 'offline';
       this.lastError = isApiError(err) ? err.message : '保存进度失败，请稍后重试';
       this.emit();

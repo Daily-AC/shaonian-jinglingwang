@@ -1944,6 +1944,157 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       return;
     }
 
+    // Shared full-snapshot write handler used identically by `PUT /api/save/:slot`
+    // and the compatibility fallback `POST /api/save/:slot/sync` (for gateways/browsers
+    // such as iOS Quark that reject PATCH/PUT at HTTP/2 ingress with non-business 400).
+    const handleFullSaveWrite = async (
+      user: AuthUser,
+      slotIndex: 0 | 1 | 2,
+      opts?: { measureSlowSql?: boolean },
+    ): Promise<void> => {
+      const runSaveDb = <T>(label: string, fn: () => T): T =>
+        opts?.measureSlowSql ? measureSql(rawDb, label, fn, now) : fn();
+      const contentType = normalizeContentType(req.headers['content-type']);
+      if (contentType === CONTENT_TYPE_SNAPSHOT_BIN) {
+        const expectedRes = parseExpectedVersionHeader(req.headers['x-expected-version']);
+        if (!expectedRes.ok) {
+          sendJson(res, 400, { error: 'INVALID_EXPECTED_VERSION', message: '版本号格式无效' });
+          return;
+        }
+        const rawWriteId = typeof req.headers['x-client-write-id'] === 'string'
+          ? req.headers['x-client-write-id'].trim()
+          : '';
+        if (rawWriteId && !SAFE_CLIENT_WRITE_ID_RE.test(rawWriteId)) {
+          sendJson(res, 400, { error: 'INVALID_WRITE_ID', message: '写入幂等标识格式无效' });
+          return;
+        }
+        const rawStateHash = typeof req.headers['x-state-hash'] === 'string'
+          ? req.headers['x-state-hash'].trim().toLowerCase()
+          : '';
+        if (rawStateHash && !SAFE_STATE_HASH_RE.test(rawStateHash)) {
+          sendJson(res, 400, { error: 'INVALID_STATE_HASH', message: '存档状态哈希格式无效' });
+          return;
+        }
+
+        const frame = await readBinaryBody(req, SAVE_BODY_LIMIT_BYTES);
+        const preDecoded = await decodeSnapshotAsync(frame);
+        const activeUser = recheckActiveSession(req, res, user.id);
+        if (!activeUser) return;
+        const rawToken = extractAuthToken(req);
+        const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+        const result = runSaveDb('save.putBinarySnapshot', () =>
+          db.putBinarySnapshot(activeUser.id, slotIndex, frame, {
+            expectedVersion: expectedRes.value,
+            clientWriteId: rawWriteId || undefined,
+            expectedStateHash: rawStateHash || undefined,
+            preDecoded,
+            sessionTokenHash,
+          }),
+        );
+        if (!result.ok) {
+          if (result.status === 401) {
+            sendAuthFailure(res, result.error);
+          } else if (result.status === 412) {
+            sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
+          } else if (result.status === 409) {
+            sendJson(
+              res,
+              409,
+              result.conflict,
+              result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
+            );
+          } else {
+            sendJson(res, 400, { error: result.error, message: result.message });
+          }
+          return;
+        }
+        if (!result.deduped) {
+          townMirrors.notifyUserSaveChanged(activeUser.id);
+        }
+        sendJson(res, 200, result, {
+          'X-Save-Version': String(result.version),
+          'X-Save-Updated-At': result.updatedAt,
+          'X-State-Hash': result.stateHash,
+          'X-Save-Protocol': 'snjlw-bin-v2',
+        });
+        return;
+      }
+
+      if (contentType !== '' && contentType !== 'application/json' && contentType !== 'text/plain') {
+        sendJson(res, 415, { error: 'UNSUPPORTED_MEDIA_TYPE', message: '不支持的存档内容类型' });
+        return;
+      }
+
+      const body = await readJsonBody(req, SAVE_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
+
+      const validated = validateSaveSlotPayload(body.save, slotIndex);
+      if (!validated.ok) {
+        sendJson(res, 400, { error: 'INVALID_SAVE', message: validated.error });
+        return;
+      }
+
+      let expectedVersion: number | undefined;
+      if (body.expectedVersion !== undefined) {
+        if (
+          typeof body.expectedVersion !== 'number' ||
+          !Number.isInteger(body.expectedVersion) ||
+          body.expectedVersion < 0
+        ) {
+          sendJson(res, 400, { error: 'INVALID_EXPECTED_VERSION', message: '版本号格式无效' });
+          return;
+        }
+        expectedVersion = body.expectedVersion;
+      }
+
+      const rawToken = extractAuthToken(req);
+      const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+      const result = runSaveDb('save.upsertSlot', () =>
+        db.upsertSaveSlot(activeUser.id, slotIndex, validated.save, expectedVersion, 'put', {
+          sessionTokenHash,
+        }),
+      );
+      if (!result.ok) {
+        if ('status' in result && result.status === 401) {
+          sendAuthFailure(res, result.error);
+        } else if ('error' in result) {
+          sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
+        } else {
+          sendJson(
+            res,
+            409,
+            result.conflict,
+            result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
+          );
+        }
+        return;
+      }
+
+      townMirrors.notifyUserSaveChanged(activeUser.id);
+      sendJson(res, 200, result, {
+        'X-Save-Version': String(result.version),
+        'X-Save-Updated-At': result.updatedAt,
+        'X-Save-Protocol': 'snjlw-bin-v2',
+        ...(result.stateHash ? { 'X-State-Hash': result.stateHash } : {}),
+      });
+    };
+
+    const saveSyncMatch = /^\/api\/save\/([^/]+)\/sync$/.exec(pathname);
+    if (method === 'POST' && saveSyncMatch?.[1] !== undefined) {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+
+      const slotIndex = parseSlotIndex(saveSyncMatch[1]);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+
+      await handleFullSaveWrite(user, slotIndex, { measureSlowSql: true });
+      return;
+    }
+
     const saveMatch = /^\/api\/save\/([^/]+)$/.exec(pathname);
     if (saveMatch?.[1] !== undefined) {
       const user = requireActiveSession(req, res);
@@ -2021,126 +2172,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       if (method === 'PUT') {
-        const contentType = normalizeContentType(req.headers['content-type']);
-        if (contentType === CONTENT_TYPE_SNAPSHOT_BIN) {
-          const expectedRes = parseExpectedVersionHeader(req.headers['x-expected-version']);
-          if (!expectedRes.ok) {
-            sendJson(res, 400, { error: 'INVALID_EXPECTED_VERSION', message: '版本号格式无效' });
-            return;
-          }
-          const rawWriteId = typeof req.headers['x-client-write-id'] === 'string'
-            ? req.headers['x-client-write-id'].trim()
-            : '';
-          if (rawWriteId && !SAFE_CLIENT_WRITE_ID_RE.test(rawWriteId)) {
-            sendJson(res, 400, { error: 'INVALID_WRITE_ID', message: '写入幂等标识格式无效' });
-            return;
-          }
-          const rawStateHash = typeof req.headers['x-state-hash'] === 'string'
-            ? req.headers['x-state-hash'].trim().toLowerCase()
-            : '';
-          if (rawStateHash && !SAFE_STATE_HASH_RE.test(rawStateHash)) {
-            sendJson(res, 400, { error: 'INVALID_STATE_HASH', message: '存档状态哈希格式无效' });
-            return;
-          }
-
-          const frame = await readBinaryBody(req, SAVE_BODY_LIMIT_BYTES);
-          const preDecoded = await decodeSnapshotAsync(frame);
-          const activeUser = recheckActiveSession(req, res, user.id);
-          if (!activeUser) return;
-          const rawToken = extractAuthToken(req);
-          const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
-          const result = db.putBinarySnapshot(activeUser.id, slotIndex, frame, {
-            expectedVersion: expectedRes.value,
-            clientWriteId: rawWriteId || undefined,
-            expectedStateHash: rawStateHash || undefined,
-            preDecoded,
-            sessionTokenHash,
-          });
-          if (!result.ok) {
-            if (result.status === 401) {
-              sendAuthFailure(res, result.error);
-            } else if (result.status === 412) {
-              sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
-            } else if (result.status === 409) {
-              sendJson(
-                res,
-                409,
-                result.conflict,
-                result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
-              );
-            } else {
-              sendJson(res, 400, { error: result.error, message: result.message });
-            }
-            return;
-          }
-          if (!result.deduped) {
-            townMirrors.notifyUserSaveChanged(activeUser.id);
-          }
-          sendJson(res, 200, result, {
-            'X-Save-Version': String(result.version),
-            'X-Save-Updated-At': result.updatedAt,
-            'X-State-Hash': result.stateHash,
-            'X-Save-Protocol': 'snjlw-bin-v2',
-          });
-          return;
-        }
-
-        if (contentType !== '' && contentType !== 'application/json' && contentType !== 'text/plain') {
-          sendJson(res, 415, { error: 'UNSUPPORTED_MEDIA_TYPE', message: '不支持的存档内容类型' });
-          return;
-        }
-
-        const body = await readJsonBody(req, SAVE_BODY_LIMIT_BYTES);
-        const activeUser = recheckActiveSession(req, res, user.id);
-        if (!activeUser) return;
-
-        const validated = validateSaveSlotPayload(body.save, slotIndex);
-        if (!validated.ok) {
-          sendJson(res, 400, { error: 'INVALID_SAVE', message: validated.error });
-          return;
-        }
-
-        let expectedVersion: number | undefined;
-        if (body.expectedVersion !== undefined) {
-          if (
-            typeof body.expectedVersion !== 'number' ||
-            !Number.isInteger(body.expectedVersion) ||
-            body.expectedVersion < 0
-          ) {
-            sendJson(res, 400, { error: 'INVALID_EXPECTED_VERSION', message: '版本号格式无效' });
-            return;
-          }
-          expectedVersion = body.expectedVersion;
-        }
-
-        const rawToken = extractAuthToken(req);
-        const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
-        const result = db.upsertSaveSlot(activeUser.id, slotIndex, validated.save, expectedVersion, 'put', {
-          sessionTokenHash,
-        });
-        if (!result.ok) {
-          if ('status' in result && result.status === 401) {
-            sendAuthFailure(res, result.error);
-          } else if ('error' in result) {
-            sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
-          } else {
-            sendJson(
-              res,
-              409,
-              result.conflict,
-              result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
-            );
-          }
-          return;
-        }
-
-        townMirrors.notifyUserSaveChanged(activeUser.id);
-        sendJson(res, 200, result, {
-          'X-Save-Version': String(result.version),
-          'X-Save-Updated-At': result.updatedAt,
-          'X-Save-Protocol': 'snjlw-bin-v2',
-          ...(result.stateHash ? { 'X-State-Hash': result.stateHash } : {}),
-        });
+        await handleFullSaveWrite(user, slotIndex);
         return;
       }
 

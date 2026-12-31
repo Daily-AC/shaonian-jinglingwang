@@ -1522,6 +1522,7 @@ export default function App() {
           sample.rttMs,
           {
             slot: sample.slotIndex,
+            ...(sample.transport && sample.transport !== 'patch' ? { transport: sample.transport } : {}),
             ...(sample.fallbackReason ? { fallbackReason: sample.fallbackReason } : {}),
           },
         );
@@ -1532,7 +1533,14 @@ export default function App() {
           sample.kind,
           sample.httpStatus,
           sample.payloadBytes,
-          { slot: sample.slotIndex, msg: sample.message },
+          {
+            slot: sample.slotIndex,
+            msg: sample.message,
+            ...(sample.reason ? { reason: sample.reason } : {}),
+            ...(sample.fromChannel ? { from: sample.fromChannel } : {}),
+            ...(sample.toChannel ? { to: sample.toChannel } : {}),
+            ...(sample.errorCode ? { code: sample.errorCode } : {}),
+          },
           TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
         );
       },
