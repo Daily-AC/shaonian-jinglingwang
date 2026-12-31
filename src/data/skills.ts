@@ -9,6 +9,7 @@
  */
 
 import { ISLAND_MOVES } from './exp1Species.ts';
+import { EVENT_SKILLS } from './eventSpecies.ts';
 import type { ElementType, SkillDef } from './types.ts';
 
 const SKILL_LIST: SkillDef[] = [
@@ -1952,7 +1953,7 @@ const SKILL_LIST: SkillDef[] = [
 
 /** 以技能 ID 索引的完整技能字典 */
 export const SKILLS: Record<string, SkillDef> = Object.fromEntries(
-  [...SKILL_LIST, ...ISLAND_MOVES].map((s) => [s.id, s]),
+  [...SKILL_LIST, ...ISLAND_MOVES, ...EVENT_SKILLS].map((s) => [s.id, s]),
 );
 
 /** 所有技能列表 */

@@ -23,6 +23,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType, SkillDef, SpeciesDef, StatKey, Stats } from '../../data/types.ts';
+import { EVENT_LIMITED_SPECIES_IDS } from '../../data/eventSpecies.ts';
 import { FULL_DEX_ARCHIVE, FULL_DEX_TOTAL } from '../../data/fullDexArchive.ts';
 import { getSkill, getSkillsByType } from '../../data/skills.ts';
 import {
@@ -30,7 +31,7 @@ import {
   getHurtSpriteAssetPath,
   getSpriteAssetPath,
   getSpriteShinyFilter,
-  HURT_SPRITE_IDS,
+  hasHurtSpriteAsset,
   SPECIES,
 } from '../../data/sprites.ts';
 import { V3_BONUS_SHINY_PATCH } from '../../data/spritesV3Imported.ts';
@@ -52,11 +53,13 @@ import {
 } from '../runtime/v2SaveKernel.ts';
 import {
   buildDexCollectionSets,
+  computeDexDisplaySummary,
   filterDexEntries,
+  filterVisibleDexEntries,
   getHeldLocation,
   getMissingShinyHoldCopy,
   getMissingShinyHoldState,
-  summarizeMissingShinyCounts,
+  isHiddenLimitedSpecies,
   type DexOwnershipFilter,
   type DexScopeMode,
   type DexTierFilter,
@@ -240,7 +243,7 @@ function buildEvoChain(sp: SpeciesDef): SpeciesDef[] {
 }
 
 function hasHurtArt(sp: SpeciesDef): boolean {
-  return HURT_SPRITE_IDS.has(sp.spriteKey) || HURT_SPRITE_IDS.has(sp.id);
+  return hasHurtSpriteAsset(sp.id);
 }
 
 const DexPill: React.FC<{
@@ -542,12 +545,14 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
   );
   const { ownedSpeciesSet, ownedShinySpeciesSet } = dexCollections;
 
-  const missingShinySummary = useMemo(
-    () => summarizeMissingShinyCounts(PLAYABLE_SPECIES_IDS, dexCollections),
+  const dexDisplay = useMemo(
+    () => computeDexDisplaySummary(PLAYABLE_SPECIES_IDS, dexCollections, EVENT_LIMITED_SPECIES_IDS),
     [dexCollections],
   );
+  const missingShinySummary = dexDisplay.missingShinySummary;
+  const standardPlayableTotal = dexDisplay.standardTotal || ALL_SPECIES.length;
 
-  const ownedCount = ownedSpeciesSet.size;
+  const ownedCount = dexDisplay.ownedTotalCount;
   const shinyOwnedCount = ownedShinySpeciesSet.size;
   const effectiveClaimedShinyCount =
     claimedShinyCount ?? Number(save.flags.claimedShinyBonusCount ?? 0);
@@ -601,12 +606,14 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     return { items, activeCount, totalBonusPower, maxBonusPower };
   }, [ownedSpeciesSet]);
 
-  // Filtered carousel entries (search spans all 462+ entries automatically so any creature is found)
+  // Filtered carousel entries (search spans all 462+ entries automatically so any creature is found;
+  // unowned limited event species remain hidden from normal players so denominator stays 206)
   const filteredEntries = useMemo(() => {
     const q = query.trim();
-    const basePool = q || scopeMode === 'archive' ? UNIFIED_DEX_CATALOG : PLAYABLE_DEX_CATALOG;
+    const rawPool = q || scopeMode === 'archive' ? UNIFIED_DEX_CATALOG : PLAYABLE_DEX_CATALOG;
+    const visiblePool = filterVisibleDexEntries(rawPool, dexCollections, EVENT_LIMITED_SPECIES_IDS);
     return filterDexEntries(
-      basePool,
+      visiblePool,
       { ownershipFilter, tierFilter, typeFilter, query },
       dexCollections,
     );
@@ -658,8 +665,12 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
   const archiveSameTypeSamples = useMemo(() => {
     if (activeSpecies) return [];
     const primary = activeEntry.types[0];
-    return ALL_SPECIES.filter((s) => s.types.includes(primary)).slice(0, 2);
-  }, [activeSpecies, activeEntry.types]);
+    return ALL_SPECIES.filter(
+      (s) =>
+        s.types.includes(primary) &&
+        !isHiddenLimitedSpecies(s.id, dexCollections, EVENT_LIMITED_SPECIES_IDS),
+    ).slice(0, 2);
+  }, [activeSpecies, activeEntry.types, dexCollections]);
 
   const selectEntryAndSync = useCallback(
     (targetKey: string, list: readonly UnifiedDexEntry[]) => {
@@ -937,7 +948,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
               >
                 <span className="v2-dx-counter-k">已收录</span>
                 <strong className="v2-dx-counter-v">
-                  {ownedCount} / {ALL_SPECIES.length} 可玩
+                  {dexDisplay.counterText}
                 </strong>
               </button>
 
@@ -1148,6 +1159,11 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   </div>
                 ) : (
                   <div className="v2-dx-evo-note">
+                    {activeSpecies && EVENT_LIMITED_SPECIES_IDS.has(activeSpecies.id) && (
+                      <span className="v2-dx-limited-tag" data-v2-dex-limited="true">
+                        元旦限定 · 纪念收录
+                      </span>
+                    )}
                     {activeSpecies
                       ? `${activeSpecies.isLegendary ? '传说神兽' : '独立形态'} · 推荐性格【${activeSpecies.recommendedNature}】`
                       : activeEntry.types.map((t) => TYPE_META[t].fullName).join(' / ')}
@@ -1686,7 +1702,15 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                           {TYPE_META[helperType].fullName}代表精灵（点看图鉴）
                         </div>
                         <div className="v2-dx-helper-samples-grid">
-                          {ALL_SPECIES.filter((sp) => sp.types.includes(helperType))
+                          {ALL_SPECIES.filter(
+                            (sp) =>
+                              sp.types.includes(helperType) &&
+                              !isHiddenLimitedSpecies(
+                                sp.id,
+                                dexCollections,
+                                EVENT_LIMITED_SPECIES_IDS,
+                              ),
+                          )
                             .slice(0, 4)
                             .map((sp) => (
                               <button
@@ -1909,7 +1933,8 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                     />
                     <h3>图鉴收集奖励</h3>
                     <span className="v2-dx-sub-progress">
-                      当前已收服 <strong>{ownedCount}</strong> / {ALL_SPECIES.length} 种
+                      当前已收服 <strong>{dexDisplay.ownedStandardCount}</strong> / {standardPlayableTotal} 种
+                      {dexDisplay.ownedLimitedCount > 0 ? `（含限定 +${dexDisplay.ownedLimitedCount}）` : ''}
                     </span>
                   </div>
                   <div className="v2-dx-sub-actions">

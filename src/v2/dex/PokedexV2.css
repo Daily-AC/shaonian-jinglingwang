@@ -2494,3 +2494,18 @@
   background: rgba(22, 163, 74, 0.16);
   color: #15803d;
 }
+
+.v2-dx-limited-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #d97706;
+  background: linear-gradient(180deg, #fff4cc 0%, #fde68a 100%);
+  color: #9a1c0d;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}

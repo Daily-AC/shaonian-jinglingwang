@@ -72,6 +72,7 @@ import { initOpsSchema } from './ops/schema.ts';
 import { assertSlotEffect, retiredSlotVersion } from './slotVersions.ts';
 import { initPvpSchema } from './pvp/store.ts';
 import { creditVouchersInTransaction, initQuotaSchema } from './quota/store.ts';
+import { isWithinNewYearQualifyWindow, NEW_YEAR_2027_EVENT_KEY } from '../shared/newYearNianshou.ts';
 
 const SCRYPT_KEY_LEN = 64;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -255,6 +256,15 @@ export interface FeedbackItemRecord extends BaseFeedbackItemRecord {
   status: FeedbackStatus;
   closedAt: string | null;
   resolutionNote: string | null;
+}
+
+export interface HolidayEventGrantRecord {
+  userId: number;
+  eventKey: string;
+  qualifiedAt: number;
+  claimedAt: number | null;
+  claimedSlotIndex: 0 | 1 | 2 | null;
+  claimedPetUid: string | null;
 }
 
 export interface PlayerMailRecord {
@@ -1945,6 +1955,16 @@ export class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS main.idx_town_mirror_rewards_day
         ON town_mirror_spar_rewards(challenger_user_id, reward_date);
+
+      CREATE TABLE IF NOT EXISTS holiday_event_grants (
+        user_id INTEGER NOT NULL,
+        event_key TEXT NOT NULL,
+        qualified_at INTEGER NOT NULL,
+        claimed_at INTEGER,
+        claimed_slot_index INTEGER,
+        claimed_pet_uid TEXT,
+        PRIMARY KEY (user_id, event_key)
+      );
     `);
 
     // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
@@ -7125,5 +7145,61 @@ export class AppDatabase {
       }
       throw err;
     }
+  }
+
+  /**
+   * 仅当服务端东八区时钟处于元旦资格窗内时，幂等锁定账号领取资格（绝不触碰 player_mails）。
+   */
+  ensureHolidayEventQualified(
+    userId: number,
+    eventKey: string = NEW_YEAR_2027_EVENT_KEY,
+    nowMs: number = this.now(),
+  ): boolean {
+    if (eventKey === NEW_YEAR_2027_EVENT_KEY && !isWithinNewYearQualifyWindow(nowMs)) {
+      return false;
+    }
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO holiday_event_grants (user_id, event_key, qualified_at)
+         VALUES (?, ?, ?)`,
+      )
+      .run(userId, eventKey, Math.floor(nowMs));
+    return Number(res.changes) > 0;
+  }
+
+  getHolidayEventGrant(
+    userId: number,
+    eventKey: string = NEW_YEAR_2027_EVENT_KEY,
+  ): HolidayEventGrantRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT user_id, event_key, qualified_at, claimed_at, claimed_slot_index, claimed_pet_uid
+         FROM holiday_event_grants
+         WHERE user_id = ? AND event_key = ?
+         LIMIT 1`,
+      )
+      .get(userId, eventKey) as
+      | {
+          user_id: number;
+          event_key: string;
+          qualified_at: number;
+          claimed_at: number | null;
+          claimed_slot_index: number | null;
+          claimed_pet_uid: string | null;
+        }
+      | undefined;
+    if (!row) return null;
+    const slot =
+      row.claimed_slot_index === 0 || row.claimed_slot_index === 1 || row.claimed_slot_index === 2
+        ? row.claimed_slot_index
+        : null;
+    return {
+      userId: row.user_id,
+      eventKey: row.event_key,
+      qualifiedAt: row.qualified_at,
+      claimedAt: row.claimed_at,
+      claimedSlotIndex: slot,
+      claimedPetUid: row.claimed_pet_uid,
+    };
   }
 }

@@ -1503,6 +1503,7 @@ export interface ActivitiesHubModalProps extends V3ModalBaseProps {
   }) => void;
   onStartKingRoadBattle?: (stageIndex: number) => void;
   onPickupToast?: V3PickupToastFn;
+  onOpenNewYearModal?: () => void;
 }
 
 const MEICAOLU_COUNTERS = [
@@ -1532,6 +1533,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   onStartDreamBattle,
   onStartKingRoadBattle,
   onPickupToast,
+  onOpenNewYearModal,
 }) => {
   const [tab, setTab] = useState<ActivityHubTab>(initialTab);
   const [kingRoadBusy, setKingRoadBusy] = useState(false);
@@ -2534,6 +2536,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   return (
     <W3ActivityHubView
       tab={tab}
+      onOpenNewYearModal={onOpenNewYearModal}
       onTabChange={(next) => {
         if (anyAuthoritativeBusy) {
           audio.playSfx('errorBuzz');

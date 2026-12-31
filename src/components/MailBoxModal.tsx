@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { MailMessage } from '../data/types.ts';
+import type { NewYearNianshouStatusResponse } from '../../shared/newYearNianshou.ts';
 import type { ClaimServerMailResponse, ServerPlayerMail } from '../engine/api.ts';
 import type { V3ModalBaseProps } from './V3DailyModals.tsx';
 import { ITEMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { ensureV3State } from '../engine/save.ts';
-import { ChevronRight, CircleHelp, Package, Sparkle } from 'lucide-react';
+import { ChevronRight, CircleHelp, Crown, Lock, Package, Sparkle, Sparkles } from 'lucide-react';
 import { Art, Scene, SceneAction } from './scenes/Scene.tsx';
 import './scenes/MailDesk.css';
 
@@ -13,6 +14,9 @@ export interface MailBoxModalProps extends V3ModalBaseProps {
   serverMails?: ServerPlayerMail[];
   onReadServerMail?: (mail: ServerPlayerMail) => void | Promise<void>;
   onClaimServerMail?: (mail: ServerPlayerMail) => Promise<ClaimServerMailResponse['granted'] | null>;
+  newYearEvent?: NewYearNianshouStatusResponse | null;
+  tutorialStep?: number;
+  onOpenNewYearModal?: () => void;
 }
 
 function hasServerMailReward(mail: ServerPlayerMail): boolean {
@@ -105,8 +109,24 @@ function RewardTile({ reward }: { reward: Reward }) {
 }
 
 export const MailBoxModal: React.FC<MailBoxModalProps> = ({
-  save, onUpdateSave, onToast, onClose, serverMails = [], onReadServerMail, onClaimServerMail,
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  serverMails = [],
+  onReadServerMail,
+  onClaimServerMail,
+  newYearEvent = null,
+  tutorialStep = 0,
+  onOpenNewYearModal,
 }) => {
+  const showNewYearCard = Boolean(
+    newYearEvent &&
+      newYearEvent.qualified &&
+      !newYearEvent.claimed &&
+      newYearEvent.phase !== 'ended',
+  );
+  const newYearTutorialLocked = tutorialStep < 2;
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const serverKeys = new Set(serverMails.flatMap(m => m.refKey ? [m.refKey] : []));
   const locals = hydrated.v3.mailbox.filter(m => !isLocalMailSupersededByServer(m, serverKeys));
@@ -214,6 +234,33 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
 
   const close = () => setOpened(false);
   const list = <>
+    {showNewYearCard && (
+      <div className="desk-ny27-drawer-item" data-testid="mail-ny27-drawer-card">
+        <div className="desk-ny27-drawer-head">
+          <Crown size={16} aria-hidden="true" />
+          <strong>2027 元旦限定 · 满配神兽年兽</strong>
+        </div>
+        <p className="desk-ny27-drawer-sub">
+          {newYearTutorialLocked
+            ? '已为你保留 2027 元旦限定最高配年兽，完成首抓教学后即可一键迎回'
+            : '黄金三星 · 满级 100 · 五品异色 · 6×31 全满个体 · 6 优秀护符'}
+        </p>
+        {!newYearTutorialLocked && onOpenNewYearModal && (
+          <button
+            type="button"
+            className="desk-ny27-drawer-btn"
+            onClick={() => {
+              audio.playSfx('click');
+              close();
+              onOpenNewYearModal();
+            }}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            <span>打开庆典迎回年兽</span>
+          </button>
+        )}
+      </div>
+    )}
     <div className="desk-list" aria-label="收到的信件">
       {letters.map(l => (
         <button key={l.key} type="button" aria-pressed={l.key === selected?.key} onClick={() => {
@@ -233,6 +280,50 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
 
   return <Scene id="mailbox" title="精灵邮箱" background="mailDesk" onClose={onClose}
     panel={opened ? { title: `信件 · 共 ${letters.length} 封`, side: 'left', close, content: list } : undefined}>
+    {showNewYearCard && (
+      <div
+        className={`desk-ny27-banner${newYearTutorialLocked ? ' desk-ny27-banner--locked' : ''}`}
+        role="region"
+        aria-label="2027 元旦限定年兽贺岁礼卡"
+        data-testid="mail-ny27-card"
+      >
+        <div className="desk-ny27-thumb" aria-hidden="true">
+          <Art path="./assets/sprites/nianshou_shiny.png" alt="五品异色年兽" />
+        </div>
+        <div className="desk-ny27-copy">
+          <strong className="desk-ny27-title">
+            <Crown size={15} aria-hidden="true" />
+            <span>2027 元旦贺岁礼 · 最高配神兽年兽</span>
+          </strong>
+          <span className="desk-ny27-desc">
+            {newYearTutorialLocked
+              ? '已为你保留 2027 元旦限定最高配年兽，完成首抓教学后即可一键迎回'
+              : '满级 100 · 五品异色 · 6×31 全满个体 · 6 优秀护符 · 携「岁焰神咆」'}
+          </span>
+        </div>
+        {newYearTutorialLocked ? (
+          <span className="desk-ny27-lock-tag">
+            <Lock size={14} aria-hidden="true" />
+            <span>待完成首抓</span>
+          </span>
+        ) : (
+          onOpenNewYearModal && (
+            <button
+              type="button"
+              className="desk-ny27-cta"
+              data-testid="mail-ny27-open-btn"
+              onClick={() => {
+                audio.playSfx('click');
+                onOpenNewYearModal();
+              }}
+            >
+              <Sparkles size={15} aria-hidden="true" />
+              <span>立即迎回</span>
+            </button>
+          )
+        )}
+      </div>
+    )}
     {!!letters.length && <button className="desk-stack" type="button" aria-label={`信件列表，共 ${letters.length} 封，待处理 ${urgent} 封`}
       onClick={() => setOpened(true)}>
       {[0, 1, 2].map(i => <Art key={i} path="./assets/v2/overworld/mini_mail.png" />)}

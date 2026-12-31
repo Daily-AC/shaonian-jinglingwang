@@ -1,4 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import {
+  EVENT_HURT_SPRITE_IDS,
+  EVENT_SHINY_HURT_SPRITE_IDS,
+} from '../data/eventSpecies.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { audio } from '../engine/audio.ts';
 import { HandPaintedIcon, type HandPaintedIconName } from './Icons.tsx';
@@ -148,14 +152,14 @@ export function resolveBattleSpriteImg(
   isLowHp: boolean,
 ): { src: string; hasCustomHurt: boolean; useShinyFilter: boolean } {
   if (isLowHp) {
-    if (isShiny && SHINY_HURT_SPRITE_IDS.has(speciesId)) {
+    if (isShiny && (SHINY_HURT_SPRITE_IDS.has(speciesId) || EVENT_SHINY_HURT_SPRITE_IDS.has(speciesId))) {
       return {
         src: `./assets/sprites/${speciesId}_shiny_hurt.png`,
         hasCustomHurt: true,
         useShinyFilter: false,
       };
     }
-    if (HURT_SPRITE_IDS.has(speciesId)) {
+    if (HURT_SPRITE_IDS.has(speciesId) || EVENT_HURT_SPRITE_IDS.has(speciesId)) {
       return {
         src: `./assets/sprites/${speciesId}_hurt.png`,
         hasCustomHurt: true,

@@ -13,6 +13,7 @@ import {
 import type { V2QualityState } from '../runtime/qualityManager.ts';
 import { disposeTimeline, killNodeTreeTweens, killTargetTweens } from './battleGsapLifecycle.ts';
 import { resolveDamageTier, type BattleJuiceController } from './battleJuice.ts';
+import { battleJuiceAudio } from './battleJuiceAudio.ts';
 import { resolveVfxFamily, type V2BattleAttackCue, type V2ElementVfxFamily } from './battleTypes.ts';
 
 const STAGE_W = 1280;
@@ -55,6 +56,7 @@ export interface V2BattleVfxAtlas {
   sigPandaFistBlue: Texture | null;
   sigSanctionSigil: Texture | null;
   sigXialuluBeam: Texture | null;
+  sigNianshouBurst: Texture | null;
   digits: Record<string, Texture | null>;
 }
 
@@ -863,9 +865,14 @@ function clearAllVfxLayers(ctx: BattleVfxContext): void {
 }
 
 /** Signature Ultimate Registry (pluggable per `skill.id`) */
-type SignatureUltimateKind = 'hell_chariot' | 'panda_combo' | 'xialulu_beam' | 'sanction_sigil';
+export type SignatureUltimateKind =
+  | 'hell_chariot'
+  | 'panda_combo'
+  | 'xialulu_beam'
+  | 'sanction_sigil'
+  | 'nianshou_roar';
 
-const SIGNATURE_VFX_REGISTRY: Readonly<Record<string, SignatureUltimateKind>> = {
+export const SIGNATURE_VFX_REGISTRY: Readonly<Record<string, SignatureUltimateKind>> = {
   diyu_zhanche: 'hell_chariot',
   fentian_lieyan: 'hell_chariot',
   baolie_nuyan: 'hell_chariot',
@@ -878,6 +885,7 @@ const SIGNATURE_VFX_REGISTRY: Readonly<Record<string, SignatureUltimateKind>> = 
   fengbao_qinxi: 'xialulu_beam',
   zhicai: 'sanction_sigil',
   ziran_laolong: 'sanction_sigil',
+  suiyan_shenpao: 'nianshou_roar',
 };
 
 // Killing tweens on individual sprites leaves the timeline's callbacks and
@@ -1514,6 +1522,164 @@ export async function playBattleAttackChoreography(
         cameraZoom: activeZoom,
       });
       pullBackAt = impactAt + 0.72;
+    }
+
+    // -----------------------------------------------------------------------
+    // Signature Ultimate #5: `年兽 · 岁焰神咆` Gold-Crimson New Year Roar Burst!
+    //   1.27× camera zoom + acoustic roar rings + gold-crimson speedlines + trauma shake
+    //   + `sig_nianshou_burst.png` blast (graceful pure-Pixi starburst fallback when absent!)
+    // -----------------------------------------------------------------------
+    else if (signature === 'nianshou_roar') {
+      const impactAt = 0.48;
+      const nianshouPalette = { core: 0xfff8d6, mid: 0xffc83b, glow: 0xdc2626, hex: '#F59E0B' };
+
+      // Expanding twin crimson-gold acoustic roar rings around attacker
+      for (let r = 0; r < 2; r += 1) {
+        const ring = new Graphics();
+        ring.circle(0, 0, 56).stroke({
+          width: r === 0 ? 7 : 4,
+          color: r === 0 ? 0xffd166 : 0xef4444,
+          alpha: 0.92,
+        });
+        ring.position.set(ax, ay - 6);
+        ring.scale.set(0.32);
+        ring.alpha = 0;
+        if (useAddBlend) ring.blendMode = 'add';
+        ctx.vfxLayer.addChild(ring);
+        const startAt = 0.05 + r * 0.07;
+        tl.to(ring, { alpha: 0.95, duration: 0.05 }, startAt);
+        tl.to(ring.scale, { x: 2.45 + r * 0.4, y: 2.45 + r * 0.4, duration: 0.28, ease: 'power2.out' }, startAt);
+        tl.to(ring, { alpha: 0, duration: 0.16, ease: 'power2.in' }, startAt + 0.16);
+      }
+
+      // Blazing gold-crimson comet lance surging across the stage into defender
+      const surge = new Graphics();
+      surge
+        .ellipse(0, 0, 58, 22)
+        .fill({ color: 0xdc2626, alpha: 0.84 })
+        .ellipse(6, 0, 38, 12)
+        .fill({ color: 0xffd166, alpha: 0.95 })
+        .ellipse(12, 0, 18, 6)
+        .fill({ color: 0xffffff, alpha: 0.98 });
+      surge.position.set(ax + dir * 24, ay);
+      surge.scale.set(dir * 0.72, 0.72);
+      surge.alpha = 0;
+      if (useAddBlend) surge.blendMode = 'add';
+      ctx.vfxLayer.addChild(surge);
+      tl.set(surge, { alpha: 1 }, 0.19);
+      tl.to(surge, { x: dx, y: dy - 6, duration: 0.26, ease: 'power3.in' }, 0.19);
+      tl.to(surge.scale, { x: dir * 1.32, y: 1.08, duration: 0.24 }, 0.19);
+      tl.to(surge, { alpha: 0, duration: 0.06 }, impactAt);
+
+      // 1.27× dramatic camera push-in onto defender
+      panCameraToDefender(ctx.cameraRig, tl, 0.2, defender, cue.defenderSide, activeZoom, 0.26, reduced);
+
+      // Festive gong + firecracker Web Audio burst synchronized to detonation
+      tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
+        battleJuiceAudio.play('nianshouUltimate', {
+          pan: cue.defenderSide === 'enemy' ? 0.28 : -0.28,
+          skillId: cue.skill.id,
+          speciesId: attacker.speciesId,
+        });
+      }, impactAt - 0.02);
+
+      // Dedicated texture burst when loaded, with full pure-Pixi starburst fallback when absent
+      const sigBurst = makeSprite(ctx.atlas.sigNianshouBurst, dx, dy - 8, 0.5, 0.5);
+      if (sigBurst && sigBurst.texture.width > 4 && sigBurst.texture.height > 4) {
+        sigBurst.scale.set(0.32);
+        sigBurst.alpha = 0;
+        if (useAddBlend) sigBurst.blendMode = 'add';
+        ctx.vfxLayer.addChild(sigBurst);
+        tl.to(sigBurst, { alpha: 1, duration: 0.06, ease: 'power2.out' }, impactAt - 0.02);
+        tl.to(sigBurst.scale, { x: 1.34, y: 1.34, duration: 0.2, ease: 'back.out(1.5)' }, impactAt - 0.02);
+        tl.to(sigBurst, { rotation: dir * 0.16, alpha: 0, duration: 0.34, ease: 'power2.in' }, impactAt + 0.18);
+      } else {
+        if (sigBurst) sigBurst.destroy({ texture: false, textureSource: false });
+        // Pure-Pixi multi-ray golden-crimson flare fallback (zero crash even without PNG)
+        const flare = new Graphics();
+        const spikes = 10;
+        const pts: number[] = [];
+        for (let s = 0; s < spikes * 2; s += 1) {
+          const ang = (Math.PI * s) / spikes;
+          const rad = s % 2 === 0 ? 148 : 54;
+          pts.push(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        flare.poly(pts).fill({ color: 0xdc2626, alpha: 0.86 });
+        flare.circle(0, 0, 72).fill({ color: 0xffc83b, alpha: 0.92 });
+        flare.circle(0, 0, 34).fill({ color: 0xfff8d6, alpha: 0.98 });
+        flare.position.set(dx, dy - 8);
+        flare.scale.set(0.24);
+        flare.alpha = 0;
+        if (useAddBlend) flare.blendMode = 'add';
+        ctx.vfxLayer.addChild(flare);
+        tl.to(flare, { alpha: 1, duration: 0.05 }, impactAt - 0.02);
+        tl.to(flare.scale, { x: 1.38, y: 1.38, duration: 0.18, ease: 'back.out(1.6)' }, impactAt - 0.02);
+        tl.to(flare, { rotation: dir * 0.35, alpha: 0, duration: 0.34, ease: 'power2.in' }, impactAt + 0.16);
+      }
+
+      // Layered molten shockwave ring + gold-crimson anime speedlines + heavy trauma shake
+      const blastRing = new Graphics();
+      blastRing.circle(0, 0, 74).stroke({ width: 9, color: 0xffc83b, alpha: 0.94 });
+      blastRing.circle(0, 0, 96).stroke({ width: 4, color: 0xef4444, alpha: 0.85 });
+      blastRing.position.set(dx, dy - 6);
+      blastRing.scale.set(0.22);
+      blastRing.alpha = 0;
+      if (useAddBlend) blastRing.blendMode = 'add';
+      ctx.vfxLayer.addChild(blastRing);
+      tl.to(blastRing, { alpha: 1, duration: 0.04 }, impactAt);
+      tl.to(blastRing.scale, { x: 1.92, y: 1.92, duration: 0.32, ease: 'power2.out' }, impactAt);
+      tl.to(blastRing, { alpha: 0, duration: 0.22, ease: 'power2.in' }, impactAt + 0.16);
+
+      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0xef4444, 0.5);
+      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt + 0.02, dx, dy, 0xffd166, 0.44);
+      addCameraTraumaShake(ctx, tl, impactAt, 0.88, reduced, true);
+      spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, 1.24, 0xffc83b);
+      spawnEmberParticles(
+        ctx,
+        tl,
+        impactAt,
+        dx,
+        dy,
+        nianshouPalette,
+        Math.max(12, Math.round(30 * particleScale)),
+        205,
+        useAddBlend,
+      );
+      spawnEmberParticles(
+        ctx,
+        tl,
+        impactAt + 0.12,
+        dx,
+        dy - 14,
+        FAMILY_COLORS.fire,
+        Math.max(8, Math.round(16 * particleScale)),
+        165,
+        useAddBlend,
+      );
+
+      tl.add(() => {
+        if (ctx.signal.aborted || ctx.slotSignal?.aborted) return;
+        ctx.onImpactApplyHp();
+        ctx.onImpactHudShake?.(cue.defenderSide, true);
+      }, impactAt);
+
+      applyHitReaction(ctx, tl, impactAt, defender, cue.defenderSide, hurtTex, cue.defenderHurtAssetPath, dir, {
+        isCrit: cue.isCrit,
+        isStrong: cue.effectivenessTag === 'strong',
+        isUltimate: true,
+        isWeak: cue.effectivenessTag === 'weak' || cue.effectivenessTag === 'immune',
+      });
+
+      spawnArtDamagePopup(ctx, tl, impactAt + 0.03, dx, dy - 82, {
+        amount: cue.damage,
+        sign: '-',
+        isCrit: cue.isCrit,
+        tag: cue.effectivenessTag,
+        dir,
+        cameraZoom: activeZoom,
+      });
+      pullBackAt = impactAt + 0.78;
     }
 
     // -----------------------------------------------------------------------

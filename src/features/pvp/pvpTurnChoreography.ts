@@ -6,7 +6,7 @@
  * without fragile text regexes or premature state snapping.
  */
 
-import { ALL_SKILLS, getSkill, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../../data/skills.ts';
+import { getSkill, SKILLS, STRUGGLE_SKILL, STRUGGLE_SKILL_ID } from '../../data/skills.ts';
 import type { SkillDef, SpriteInstance, StatusEffect } from '../../data/types.ts';
 import { createSpriteInstance, isSpriteShiny } from '../../engine/core.ts';
 import type {
@@ -60,7 +60,7 @@ export type PvpChoreographyBeat =
     };
 
 const SKILL_BY_NAME: ReadonlyMap<string, SkillDef> = new Map(
-  ALL_SKILLS.map((sk) => [sk.name, sk]),
+  Object.values(SKILLS).map((sk) => [sk.name, sk]),
 );
 
 export function toVisualSide(

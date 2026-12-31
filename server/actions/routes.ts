@@ -262,6 +262,7 @@ const ACTION_PATHS: ReadonlySet<string> = new Set([
   '/api/actions/pet/ev-allocate',
   '/api/actions/island',
   '/api/actions/pet/mega-evolve',
+  '/api/actions/event/claim-nianshou',
 ]);
 
 export type ActionsRouteHandler = (
@@ -548,6 +549,19 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
         case '/api/actions/pet/mega-evolve': {
           const spriteUid = parseOptionalString(body.spriteUid, '精灵编号') ?? '';
           const out = engine.petMegaEvolve(user.id, { ...base, spriteUid });
+          sendJson(res, 200, out);
+          return true;
+        }
+
+        case '/api/actions/event/claim-nianshou': {
+          const slotHeader = req.headers['x-slot-version'];
+          const selectedSlotVersion =
+            slotHeader === undefined
+              ? undefined
+              : typeof slotHeader === 'string' && /^[1-9]\d*$/.test(slotHeader)
+                ? Number(slotHeader)
+                : Number.NaN;
+          const out = engine.eventClaimNianshou(activeUser.id, base, selectedSlotVersion);
           sendJson(res, 200, out);
           return true;
         }

@@ -74,7 +74,12 @@ import type {
 } from '../../shared/protocol.ts';
 import { decodeSnapshotAsync } from '../../shared/saveCodec/codec.ts';
 import type { LanternCommand, LanternReply } from '../../shared/lanternRoom.ts';
-import { selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
+import type {
+  ClaimNewYearNianshouRequest,
+  ClaimNewYearNianshouResult,
+  NewYearNianshouStatusResponse,
+} from '../../shared/newYearNianshou.ts';
+import { currentSlotSelection, selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
 import type { SaveSlot } from '../data/types.ts';
 import {
   getBoundPageAccount,
@@ -1347,6 +1352,34 @@ export function actionPetMegaEvolve(
   req: PetMegaEvolveRequest,
 ): Promise<AuthoritativeActionResponse<PetMegaEvolveResult>> {
   return postAuthoritativeAction('/api/actions/pet/mega-evolve', req);
+}
+
+/** 2027 元旦限定年兽活动状态查询（只读，资格窗内自动幂等锁定账号资格） */
+export function fetchNewYearNianshouStatus(): Promise<NewYearNianshouStatusResponse> {
+  return requestJson<NewYearNianshouStatusResponse>('/api/events/newyear-nianshou', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+/** 2027 元旦限定年兽权威领取（自动附带 X-Slot-Version 槽位版本防已删角色串领） */
+export function actionEventClaimNianshou(
+  req: ClaimNewYearNianshouRequest,
+): Promise<AuthoritativeActionResponse<ClaimNewYearNianshouResult>> {
+  const activeSel = currentSlotSelection();
+  if (activeSel && activeSel.slotIndex === req.slotIndex) {
+    return withSlotVersion(req.slotIndex, (slotHeaders) =>
+      requestJson<AuthoritativeActionResponse<ClaimNewYearNianshouResult>>(
+        '/api/actions/event/claim-nianshou',
+        {
+          method: 'POST',
+          headers: slotHeaders,
+          body: JSON.stringify(req),
+        },
+      ),
+    );
+  }
+  return postAuthoritativeAction('/api/actions/event/claim-nianshou', req);
 }
 
 /**

@@ -10,6 +10,11 @@
 
 import type { SpeciesDef } from './types.ts';
 import { EXP1_SPECIES } from './exp1Species.ts';
+import {
+  EVENT_HURT_SPRITE_IDS,
+  EVENT_SHINY_HURT_SPRITE_IDS,
+  EVENT_SPECIES,
+} from './eventSpecies.ts';
 import { V3_IMPORTED_SPECIES } from './spritesV3Imported.ts';
 
 export type StarterId = 'youyalu' | 'huoxintu' | 'boboxiong';
@@ -1586,7 +1591,7 @@ const SPECIES_LIST: SpeciesDef[] = [
 ];
 
 export const SPECIES: Record<string, SpeciesDef> = Object.fromEntries(
-  [...SPECIES_LIST, ...EXP1_SPECIES].map((s) => [s.id, s]),
+  [...SPECIES_LIST, ...EXP1_SPECIES, ...EVENT_SPECIES].map((s) => [s.id, s]),
 );
 
 // Base pool remains fixed for legacy eggs, summons and deterministic rewards.
@@ -1637,11 +1642,20 @@ export function getSpriteAssetPath(speciesId: string, isShiny = false): string {
   return `./assets/sprites/${sp.spriteKey}.png`;
 }
 
-/** 获取独立残血受伤立绘路径（若不在 HURT_SPRITE_IDS 中则返回 null 走兜底表现） */
+/** 判断物种是否拥有独立残血受伤立绘（含核心精灵与限时活动精灵） */
+export function hasHurtSpriteAsset(speciesId: string): boolean {
+  const sp = getSpecies(speciesId);
+  return HURT_SPRITE_IDS.has(sp.spriteKey) || EVENT_HURT_SPRITE_IDS.has(sp.spriteKey);
+}
+
+/** 获取独立残血受伤立绘路径（若不在核心或活动集合中则返回 null 走兜底表现） */
 export function getHurtSpriteAssetPath(speciesId: string, isShiny = false): string | null {
   const sp = getSpecies(speciesId);
-  if (!HURT_SPRITE_IDS.has(sp.spriteKey)) return null;
-  if (isShiny && SHINY_HURT_SPRITE_IDS.has(sp.spriteKey)) {
+  if (!HURT_SPRITE_IDS.has(sp.spriteKey) && !EVENT_HURT_SPRITE_IDS.has(sp.spriteKey)) return null;
+  if (
+    isShiny &&
+    (SHINY_HURT_SPRITE_IDS.has(sp.spriteKey) || EVENT_SHINY_HURT_SPRITE_IDS.has(sp.spriteKey))
+  ) {
     return `./assets/sprites/${sp.spriteKey}_shiny_hurt.png`;
   }
   return `./assets/sprites/${sp.spriteKey}_hurt.png`;

@@ -1,0 +1,543 @@
+/* ============================================================================
+   2027 元旦限定神兽「年兽」商业级庆典领奖弹窗 (`NewYearNianshouModal.css`)
+   Scoped `.ny27-*` prefix · ZERO `backdrop-filter` · ZERO `transition: all`
+   ============================================================================ */
+
+.ny27-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(14px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  background: rgba(24, 8, 6, 0.72);
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
+  user-select: none;
+}
+
+.ny27-poster {
+  position: relative;
+  width: min(92vw, 900px);
+  max-height: min(90dvh, 530px);
+  aspect-ratio: 16 / 9;
+  border-radius: 24px;
+  border: 3px solid #f7ca59;
+  box-shadow:
+    0 0 0 3px #6b150c,
+    0 24px 54px rgba(18, 4, 2, 0.68),
+    inset 0 0 0 2px rgba(255, 241, 184, 0.42);
+  background:
+    radial-gradient(circle at 26% 42%, rgba(255, 206, 86, 0.42) 0%, rgba(185, 32, 22, 0.22) 38%, transparent 68%),
+    linear-gradient(128deg, #7c130d 0%, #b12217 44%, #4f0b09 100%);
+  overflow: hidden;
+  display: flex;
+  color: #fff7e0;
+}
+
+.ny27-bg-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ny27-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.92;
+}
+
+.ny27-bg-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(66, 9, 7, 0.26) 0%, rgba(74, 11, 8, 0.52) 44%, rgba(58, 9, 7, 0.9) 100%),
+    radial-gradient(circle at 28% 52%, rgba(255, 218, 108, 0.25) 0%, transparent 56%);
+}
+
+.ny27-gold-filigree {
+  position: absolute;
+  inset: 9px;
+  border-radius: 17px;
+  border: 1.5px solid rgba(253, 218, 114, 0.44);
+  box-shadow: inset 0 0 26px rgba(255, 198, 72, 0.14);
+}
+
+.ny27-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.ny27-close-btn:hover {
+  transform: scale(1.08);
+  filter: brightness(1.08);
+}
+
+.ny27-close-btn:focus-visible {
+  outline: 3px solid #ffe588;
+  outline-offset: 2px;
+}
+
+.ny27-close-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.ny27-content {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: 18px;
+  padding: 22px 30px 22px 24px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+.ny27-hero-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.ny27-festival-crest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #ffd875;
+  background: linear-gradient(180deg, rgba(162, 24, 16, 0.94) 0%, rgba(102, 14, 10, 0.96) 100%);
+  color: #ffe99e;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 12px rgba(34, 6, 4, 0.42);
+}
+
+.ny27-sprite-altar {
+  position: relative;
+  width: min(292px, 100%);
+  aspect-ratio: 1 / 1;
+  max-height: 292px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ny27-sprite-halo {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 244, 190, 0.78) 0%,
+    rgba(255, 189, 54, 0.42) 45%,
+    rgba(220, 38, 38, 0.06) 72%,
+    transparent 100%
+  );
+}
+
+.ny27-sprite-ring {
+  position: absolute;
+  bottom: 10%;
+  width: 78%;
+  height: 22%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 224, 128, 0.78);
+  background: radial-gradient(ellipse at center, rgba(255, 214, 96, 0.44) 0%, rgba(178, 32, 18, 0.12) 70%, transparent 100%);
+  box-shadow: 0 0 22px rgba(255, 200, 62, 0.52);
+}
+
+.ny27-sprite-art {
+  position: relative;
+  z-index: 2;
+  width: 90%;
+  height: 90%;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 20px rgba(42, 8, 4, 0.56)) drop-shadow(0 0 18px rgba(255, 209, 92, 0.44));
+  animation: ny27Float 3.1s ease-in-out infinite;
+}
+
+@keyframes ny27Float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.ny27-name-plaque {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 2px solid #f7c74f;
+  background: linear-gradient(180deg, #fff6dc 0%, #fde3a4 100%);
+  color: #4f1c08;
+  box-shadow: 0 6px 16px rgba(32, 7, 4, 0.46);
+}
+
+.ny27-dex-num {
+  font-size: 12px;
+  font-weight: 900;
+  color: #9a3412;
+  letter-spacing: 0.04em;
+}
+
+.ny27-pet-name {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #5c1608;
+}
+
+.ny27-type-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+}
+
+.ny27-type-pill--fire {
+  background: linear-gradient(180deg, #f97316 0%, #dc2626 100%);
+}
+
+.ny27-type-pill--holy {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+}
+
+.ny27-scroll-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 13px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 215, 118, 0.56);
+  background: linear-gradient(180deg, rgba(114, 18, 12, 0.84) 0%, rgba(76, 11, 8, 0.92) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 238, 178, 0.32), 0 12px 24px rgba(24, 4, 2, 0.38);
+}
+
+.ny27-kicker {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffd978;
+}
+
+.ny27-heading {
+  margin: 0;
+  font-size: clamp(22px, 2.7vw, 31px);
+  line-height: 1.18;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #fff8de;
+  text-shadow: 0 3px 0 #5b1109, 0 6px 16px rgba(22, 4, 2, 0.52);
+}
+
+.ny27-lead {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: #ffeec7;
+}
+
+.ny27-lead-accent {
+  color: #ffe072;
+  font-weight: 900;
+}
+
+.ny27-medallions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ny27-medallion {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #f7ca59;
+  background: linear-gradient(180deg, #fff5d6 0%, #f8d88a 100%);
+  color: #5b1d07;
+  font-size: 12.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(34, 7, 4, 0.34);
+}
+
+.ny27-medallion-ic {
+  color: #b91c1c;
+  flex-shrink: 0;
+}
+
+.ny27-deadline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fcd98b;
+}
+
+.ny27-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.48;
+}
+
+.ny27-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ny27-notice--locked {
+  border: 1.5px solid rgba(251, 191, 36, 0.65);
+  background: rgba(180, 83, 9, 0.36);
+  color: #fef3c7;
+}
+
+.ny27-notice--claimed {
+  border: 1.5px solid rgba(134, 239, 172, 0.56);
+  background: rgba(22, 101, 52, 0.38);
+  color: #dcfce7;
+}
+
+.ny27-error-text {
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(252, 165, 165, 0.72);
+  background: rgba(127, 29, 29, 0.76);
+  color: #fee2e2;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ny27-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.ny27-cta-primary {
+  flex: 1 1 210px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 11px 22px;
+  border-radius: 999px;
+  border: 2.5px solid #fff3b0;
+  background: linear-gradient(180deg, #ffe77a 0%, #f5a623 55%, #d96b08 100%);
+  color: #461204;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow:
+    0 5px 0 #7a2604,
+    0 10px 22px rgba(32, 6, 2, 0.48),
+    inset 0 2px 0 rgba(255, 255, 255, 0.64);
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.ny27-cta-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.ny27-cta-primary:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.ny27-cta-primary:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  filter: saturate(0.65);
+}
+
+.ny27-cta-primary--done {
+  border-color: #bbf7d0;
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 100%);
+  color: #052e16;
+  box-shadow: 0 5px 0 #14532d, 0 10px 20px rgba(10, 30, 14, 0.42);
+}
+
+.ny27-cta-later {
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 224, 146, 0.56);
+  background: rgba(68, 12, 8, 0.64);
+  color: #ffebc0;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.ny27-cta-later:hover:not(:disabled) {
+  background: rgba(104, 18, 12, 0.86);
+  border-color: #ffe28c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny27-sprite-art {
+    animation: none;
+  }
+}
+
+/* Landscape mobile compact fit (e.g. 844×390) */
+@media (max-height: 520px) {
+  .ny27-poster {
+    width: min(94vw, 760px);
+    max-height: 92dvh;
+    aspect-ratio: auto;
+    border-radius: 18px;
+  }
+
+  .ny27-content {
+    gap: 12px;
+    padding: 12px 18px;
+  }
+
+  .ny27-sprite-altar {
+    max-height: 170px;
+    width: 170px;
+  }
+
+  .ny27-scroll-panel {
+    gap: 8px;
+    padding: 12px 15px;
+  }
+
+  .ny27-heading {
+    font-size: 20px;
+  }
+
+  .ny27-lead {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .ny27-medallion {
+    padding: 3px 9px;
+    font-size: 11.5px;
+  }
+
+  .ny27-cta-primary {
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: 15px;
+  }
+
+  .ny27-cta-later {
+    min-height: 38px;
+    padding: 7px 14px;
+    font-size: 13px;
+  }
+}
+
+/* Portrait mobile poster stack (e.g. 390×844) */
+@media (max-width: 680px), (orientation: portrait) {
+  .ny27-poster {
+    width: min(94vw, 440px);
+    max-height: 88dvh;
+    aspect-ratio: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px;
+  }
+
+  .ny27-bg-vignette {
+    background:
+      linear-gradient(180deg, rgba(68, 10, 8, 0.24) 0%, rgba(72, 10, 8, 0.68) 46%, rgba(56, 8, 6, 0.94) 100%);
+  }
+
+  .ny27-content {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px 16px 18px;
+  }
+
+  .ny27-sprite-altar {
+    width: min(192px, 52vw);
+    max-height: 192px;
+  }
+
+  .ny27-scroll-panel {
+    padding: 14px 15px;
+    gap: 10px;
+  }
+
+  .ny27-heading {
+    font-size: 21px;
+  }
+
+  .ny27-lead {
+    font-size: 13.5px;
+  }
+
+  .ny27-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ny27-cta-primary,
+  .ny27-cta-later {
+    width: 100%;
+    flex: none;
+  }
+}

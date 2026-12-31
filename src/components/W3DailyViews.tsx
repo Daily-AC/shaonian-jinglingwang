@@ -1,5 +1,5 @@
 import React, { useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react';
 import type { HuntKind, QuwanTimesIssueDef, ZodiacSignDef, ZodiacStarNode } from '../data/types.ts';
 import type { ActivityHubTab } from './V3DailyModals.tsx';
 import { MeicaoluScene, type DeerEvent } from './scenes/MeicaoluScene.tsx';
@@ -46,10 +46,11 @@ const activityTabs = [
 ] as const;
 
 export function W3ActivityHubView({
-  tab, onTabChange, quota, onClose, meicaolu, dragon, weather, flip, dream, kingRoad,
+  tab, onTabChange, quota, onClose, onOpenNewYearModal, meicaolu, dragon, weather, flip, dream, kingRoad,
 }: DailyProps & {
   tab: ActivityHubTab;
   onTabChange: (tab: ActivityHubTab) => void;
+  onOpenNewYearModal?: () => void;
   meicaolu: DeerEvent;
   dragon: DragonEvent;
   weather: WeatherEvent;
@@ -58,22 +59,37 @@ export function W3ActivityHubView({
   kingRoad: KingRoadEvent;
 }) {
   const sceneProps = { activities: activityTabs, select: onTabChange, onClose };
+  let scene: ReactNode;
   if (tab === 'meicaolu') {
-    return <MeicaoluScene event={meicaolu} {...sceneProps} />;
+    scene = <MeicaoluScene event={meicaolu} {...sceneProps} />;
+  } else if (tab === 'flip') {
+    scene = <ExpFlipScene event={flip} {...sceneProps} />;
+  } else if (tab === 'dream') {
+    scene = <DreamPortalScene event={dream} quota={quota} {...sceneProps} />;
+  } else if (tab === 'dragon') {
+    scene = <SevenStarDragonScene event={dragon} {...sceneProps} />;
+  } else if (tab === 'king_road') {
+    scene = <KingRoadScene event={kingRoad} {...sceneProps} />;
+  } else {
+    scene = <WeatherObservatoryScene event={weather} {...sceneProps} />;
   }
-  if (tab === 'flip') {
-    return <ExpFlipScene event={flip} {...sceneProps} />;
-  }
-  if (tab === 'dream') {
-    return <DreamPortalScene event={dream} quota={quota} {...sceneProps} />;
-  }
-  if (tab === 'dragon') {
-    return <SevenStarDragonScene event={dragon} {...sceneProps} />;
-  }
-  if (tab === 'king_road') {
-    return <KingRoadScene event={kingRoad} {...sceneProps} />;
-  }
-  return <WeatherObservatoryScene event={weather} {...sceneProps} />;
+
+  return (
+    <>
+      {scene}
+      {onOpenNewYearModal && (
+        <button
+          type="button"
+          className="w3-ny27-hub-pill"
+          data-testid="hub-ny27-btn"
+          onClick={onOpenNewYearModal}
+        >
+          <Sparkles size={16} aria-hidden="true" />
+          <span>2027 元旦神兽年兽 · 点击迎回</span>
+        </button>
+      )}
+    </>
+  );
 }
 
 export { HotSpringScene as W3HotSpringView } from './scenes/HotSpringScene.tsx';
