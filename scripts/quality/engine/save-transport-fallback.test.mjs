@@ -772,3 +772,467 @@ test('Medium 3: manual reconnect (retryNow + /api/health -> markOnlineRecovered)
     assert.equal(sync.getWriteTransportMode(), 'post');
   });
 });
+
+test('Regression: retryNow() invoked synchronously or in a microtask from offline subscribe callback is never swallowed and stays strictly serial', async (t) => {
+  await t.test('synchronous retryNow() inside subscribe(offline) callback succeeds with zero concurrent overlap', async (st) => {
+    let failNext = true;
+    let activeFetches = 0;
+    let maxConcurrent = 0;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      activeFetches += 1;
+      maxConcurrent = Math.max(maxConcurrent, activeFetches);
+      try {
+        if (failNext) {
+          failNext = false;
+          throw new TypeError('Failed to fetch');
+        }
+        version += 1;
+        return Response.json({
+          ok: true,
+          slotIndex: 0,
+          version,
+          updatedAt: new Date().toISOString(),
+          stateHash: computeStateHashHex(slot),
+        });
+      } finally {
+        activeFetches -= 1;
+      }
+    });
+
+    slot = nextSave(25);
+    let retried = false;
+    const off = sync.subscribe((snap) => {
+      if (snap.status === 'offline' && !retried) {
+        retried = true;
+        // Synchronous call inside emit(), before outer run() finally clears inFlight
+        sync.retryNow();
+        // Immediate duplicate call while queued behind settling inFlight must also dedupe
+        sync.retryNow();
+      }
+    });
+    try {
+      const ok = await sync.confirmCheckpoint(slot, (s) => s.pearls === slot.pearls);
+      assert.equal(ok, true, 'confirmCheckpoint must settle true when sync subscriber calls retryNow()');
+    } finally {
+      off();
+    }
+    assert.equal(sync.getSnapshot().status, 'synced');
+    assert.equal(maxConcurrent, 1, 'Retry must serialize behind settling inFlight with zero concurrent overlap');
+    assert.equal(calls.length, 2, `Expected 1 failed attempt + 1 serial retry, got ${calls.length}`);
+  });
+
+  await t.test('microtask retryNow() after awaiting offline promise (verify-slot-credits pattern) succeeds serially', async (st) => {
+    let failNext = true;
+    let activeFetches = 0;
+    let maxConcurrent = 0;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      activeFetches += 1;
+      maxConcurrent = Math.max(maxConcurrent, activeFetches);
+      try {
+        if (failNext) {
+          failNext = false;
+          throw new TypeError('test connection lost');
+        }
+        version += 1;
+        return Response.json({
+          ok: true,
+          slotIndex: 0,
+          version,
+          updatedAt: new Date().toISOString(),
+          stateHash: computeStateHashHex(slot),
+        });
+      } finally {
+        activeFetches -= 1;
+      }
+    });
+
+    slot = nextSave(30);
+    const offline = Promise.withResolvers();
+    const off = sync.subscribe((snap) => {
+      if (snap.status === 'offline') offline.resolve();
+    });
+    const confirmed = sync.confirmCheckpoint(slot, (s) => s.pearls === slot.pearls);
+    await offline.promise;
+    off();
+    // Exact microtask window before outer run() finally clears this.inFlight
+    sync.retryNow();
+    sync.markOnlineRecovered();
+    assert.equal(await confirmed, true, 'Microtask retryNow() must not be swallowed during inFlight settlement');
+    assert.equal(sync.getSnapshot().status, 'synced');
+    assert.equal(maxConcurrent, 1, 'Microtask retry must serialize behind settling inFlight');
+    assert.equal(calls.length, 2, `Expected 1 failed attempt + 1 serial retry, got ${calls.length}`);
+  });
+
+  await t.test('duplicate retryNow() during settling window when retry also fails 400 sends strictly 1 round (4 requests)', async (st) => {
+    const { sync, nextSave, calls } = makeEnv(st, async () => makeNginx400Response());
+    const slot = nextSave(15);
+
+    const offline = Promise.withResolvers();
+    let initial = true;
+    const off = sync.subscribe((snap) => {
+      if (initial) {
+        initial = false;
+        return;
+      }
+      if (snap.status === 'offline') offline.resolve();
+    });
+    const first = sync.flushSaveNow(slot);
+    await offline.promise;
+    off();
+    assert.equal(calls.length, 4);
+    calls.length = 0;
+
+    // Duplicate retryNow() in the exact microtask before first run() finally executes
+    const secondOffline = new Promise((resolve) => {
+      let skipInit = true;
+      let unsub = () => {};
+      unsub = sync.subscribe((snap) => {
+        if (skipInit) {
+          skipInit = false;
+          return;
+        }
+        if (snap.status === 'offline') {
+          unsub();
+          resolve();
+        }
+      });
+    });
+    sync.retryNow();
+    sync.retryNow();
+    sync.markOnlineRecovered();
+    await first;
+    await secondOffline;
+    await settle();
+
+    assert.equal(
+      calls.length,
+      4,
+      `Expected strictly 1 retry round (4 requests) despite duplicate calls during settlement, got ${calls.length}`,
+    );
+  });
+});
+
+test('Regression R2: bumpSyncEpoch clears queuedRetryTarget across setAccountId / freeze / 412 / 401 and oversized keepalive deduplicates retryNow', async (t) => {
+  const waitNextSyncedEmit = (sync) =>
+    new Promise((resolve) => {
+      let initial = true;
+      let off = () => {};
+      off = sync.subscribe((snap) => {
+        if (initial) {
+          initial = false;
+          return;
+        }
+        if (snap.status === 'synced') {
+          off();
+          resolve();
+        }
+      });
+    });
+
+  await t.test('setAccountId() while retryNow is queued clears queuedRetryTarget so follow-up retryNow succeeds without reset()', async (st) => {
+    const firstStarted = Promise.withResolvers();
+    const firstGate = Promise.withResolvers();
+    let holdFirst = true;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      if (holdFirst) {
+        holdFirst = false;
+        firstStarted.resolve();
+        await firstGate.promise;
+        throw new TypeError('stale network abort');
+      }
+      version += 1;
+      return Response.json({
+        ok: true,
+        slotIndex: 0,
+        version,
+        updatedAt: new Date().toISOString(),
+        stateHash: computeStateHashHex(slot),
+      });
+    });
+
+    slot = nextSave(10);
+    // Start a small keepalive write so inFlightKeepalive=true and retryNow() populates queuedRetryTarget=slot
+    const kp = sync.flushSave(slot, { keepalive: true });
+    await firstStarted.promise;
+    sync.retryNow();
+
+    // Switching account bumps syncEpoch without calling reset(); queuedRetryTarget must NOT leak
+    sync.setAccountId(9001);
+    firstGate.resolve();
+    await kp;
+    await settle();
+
+    calls.length = 0;
+    sync.scheduleSave(slot);
+    const synced = waitNextSyncedEmit(sync);
+    sync.retryNow();
+    await synced;
+    assert.equal(calls.length, 1, 'Legitimate retryNow() after setAccountId() must not be swallowed by stale queuedRetryTarget');
+    assert.equal(sync.getSnapshot().status, 'synced');
+  });
+
+  await t.test('freeze()/unfreeze() while retryNow is queued clears queuedRetryTarget so follow-up retryNow succeeds without reset()', async (st) => {
+    const firstStarted = Promise.withResolvers();
+    const firstGate = Promise.withResolvers();
+    let holdFirst = true;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      if (holdFirst) {
+        holdFirst = false;
+        firstStarted.resolve();
+        await firstGate.promise;
+        throw new TypeError('frozen abort');
+      }
+      version += 1;
+      return Response.json({
+        ok: true,
+        slotIndex: 0,
+        version,
+        updatedAt: new Date().toISOString(),
+        stateHash: computeStateHashHex(slot),
+      });
+    });
+
+    slot = nextSave(12);
+    const kp = sync.flushSave(slot, { keepalive: true });
+    await firstStarted.promise;
+    sync.retryNow();
+
+    sync.freeze('TEMP_FREEZE');
+    firstGate.resolve();
+    await kp;
+    await settle();
+
+    sync.unfreeze();
+    calls.length = 0;
+    sync.scheduleSave(slot);
+    const synced = waitNextSyncedEmit(sync);
+    sync.retryNow();
+    await synced;
+    assert.equal(calls.length, 1, 'Legitimate retryNow() after freeze()+unfreeze() must not be swallowed');
+    assert.equal(sync.getSnapshot().status, 'synced');
+  });
+
+  await t.test('412 SLOT_RETIRED (handleRetiredSlot -> freeze) clears inFlightRequestActive and queuedRetryTarget', async (st) => {
+    const firstStarted = Promise.withResolvers();
+    const firstGate = Promise.withResolvers();
+    let holdFirst = true;
+    const { sync, nextSave } = makeEnv(st, async () => {
+      if (holdFirst) {
+        holdFirst = false;
+        firstStarted.resolve();
+        await firstGate.promise;
+        return Response.json({ error: 'SLOT_RETIRED', message: '该角色已删除' }, { status: 412 });
+      }
+      return Response.json({ ok: true, slotIndex: 0, version: 2, updatedAt: new Date().toISOString() });
+    });
+
+    const slot = nextSave(13);
+    const kp = sync.flushSave(slot, { keepalive: true });
+    await firstStarted.promise;
+    sync.retryNow();
+
+    firstGate.resolve();
+    await kp;
+    await settle();
+    assert.equal(sync.isFrozen(), true);
+    assert.equal(sync.getSnapshot().status, 'idle');
+  });
+
+  await t.test('401 UNAUTHORIZED (handleUnauthorized) clears queuedRetryTarget so post-reauth retryNow succeeds without reset()', async (st) => {
+    const firstStarted = Promise.withResolvers();
+    const firstGate = Promise.withResolvers();
+    let holdFirst = true;
+    let version = 1;
+    let slot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      if (holdFirst) {
+        holdFirst = false;
+        firstStarted.resolve();
+        await firstGate.promise;
+        return Response.json({ error: 'UNAUTHORIZED', message: '登录已过期' }, { status: 401 });
+      }
+      version += 1;
+      return Response.json({
+        ok: true,
+        slotIndex: 0,
+        version,
+        updatedAt: new Date().toISOString(),
+        stateHash: computeStateHashHex(slot),
+      });
+    });
+
+    slot = nextSave(14);
+    const kp = sync.flushSave(slot, { keepalive: true });
+    await firstStarted.promise;
+    sync.retryNow();
+
+    firstGate.resolve();
+    await kp;
+    await settle();
+    assert.equal(sync.getSnapshot().status, 'offline');
+    assert.equal(sync.getSnapshot().lastError, '登录已过期');
+
+    // Re-authenticate & re-enable without calling reset(), re-submitting the same save reference
+    sync.setEnabled(true);
+    calls.length = 0;
+    sync.scheduleSave(slot);
+    const synced = waitNextSyncedEmit(sync);
+    sync.retryNow();
+    await synced;
+    assert.equal(calls.length, 1, 'Legitimate retryNow() after 401 re-enable must not be swallowed');
+    assert.equal(sync.getSnapshot().status, 'synced');
+  });
+
+  await t.test('oversized (>48KiB) keepalive downgraded to regular write deduplicates concurrent retryNow()', async (st) => {
+    const firstStarted = Promise.withResolvers();
+    const firstGate = Promise.withResolvers();
+    let version = 1;
+    let bigSlot;
+    const { sync, nextSave, calls } = makeEnv(st, async () => {
+      if (calls.length === 1) {
+        firstStarted.resolve();
+        await firstGate.promise;
+      }
+      version += 1;
+      return Response.json({
+        ok: true,
+        slotIndex: 0,
+        version,
+        updatedAt: new Date().toISOString(),
+        stateHash: computeStateHashHex(bigSlot),
+      });
+    });
+
+    // Build an oversized save whose SNJW binary snapshot exceeds the 48 KiB keepalive cap
+    bigSlot = nextSave(20, {
+      foundEasterEggs: Array.from({ length: 1600 }, (_, i) => `egg_oversized_keepalive_padding_${i}_${'x'.repeat(32)}`),
+    });
+    // Force full snapshot path (no baseline match) so payload > 48 KiB triggers keepalive->regular downgrade
+    sync.markCloudLoaded(nextSave(1), 1, '0000000000000000');
+    const encodedSize = encodeSnapshot(bigSlot).frame.byteLength;
+    assert.ok(encodedSize > 48 * 1024, `Expected oversized snapshot > 48KiB, got ${encodedSize}B`);
+
+    const unloadPromise = sync.flushSave(bigSlot, { keepalive: true });
+    await firstStarted.promise;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].keepalive, false, 'Oversized >48KiB unload write must downgrade to non-keepalive');
+
+    // Concurrent retryNow() while downgraded regular write is in flight must dedupe (zero duplicate requests)
+    sync.retryNow();
+    sync.retryNow();
+    firstGate.resolve();
+    assert.equal(await unloadPromise, true);
+    await settle();
+
+    assert.equal(calls.length, 1, `Expected strictly 1 request during oversized keepalive downgrade, got ${calls.length}`);
+    assert.equal(sync.getSnapshot().status, 'synced');
+  });
+
+  await t.test('stale Account A keepalive failure after reset() never clobbers Account B in-flight retryNow deduplication', async (st) => {
+    const acctAStarted = Promise.withResolvers();
+    const acctAGate = Promise.withResolvers();
+    const acctBStarted = Promise.withResolvers();
+    const acctBGate = Promise.withResolvers();
+    let stage = 'A';
+    let bCalls = 0;
+
+    const { sync, nextSave } = makeEnv(st, async () => {
+      if (stage === 'A') {
+        stage = 'B';
+        acctAStarted.resolve();
+        await acctAGate.promise;
+        throw new TypeError('Account A stale keepalive failed');
+      }
+      bCalls += 1;
+      if (bCalls === 1) {
+        acctBStarted.resolve();
+        await acctBGate.promise;
+      }
+      return makeNginx400Response();
+    });
+
+    // Account A dispatches a keepalive write
+    sync.setAccountId(101);
+    const slotA = nextSave(10);
+    const kpA = sync.flushSave(slotA, { keepalive: true });
+    await acctAStarted.promise;
+
+    // Switch account via reset() -> Account B starts an all-400 foreground write
+    sync.reset();
+    sync.setEnabled(true);
+    sync.setAccountId(202);
+    const baseB = createFreshSave(0, '账号B测试员', 'F', '0001 源深镇', 'youyalu', '20000202');
+    sync.setSlotVersion(0, 1);
+    sync.markCloudLoaded(baseB, 1, computeStateHashHex(baseB));
+    const slotB = { ...structuredClone(baseB), pearls: baseB.pearls + 50 };
+    const flushB = sync.flushSaveNow(slotB);
+    await acctBStarted.promise;
+
+    // Account A's stale keepalive rejects while Account B's request #1 is actively in flight
+    acctAGate.resolve();
+    await kpA;
+    await settle();
+
+    // Account B calls retryNow() while its write is still in flight -> must stay deduplicated (strictly 1 round = 4 requests)
+    sync.retryNow();
+    sync.retryNow();
+    acctBGate.resolve();
+    assert.equal(await flushB, false);
+    await settle();
+
+    assert.equal(
+      bCalls,
+      4,
+      `Account A stale keepalive must NOT clobber Account B inFlightRequestActive (expected 4 requests, got ${bCalls})`,
+    );
+  });
+
+  await t.test('external stale-generation 412 SLOT_RETIRED via handleRetiredSlot never clobbers new character in-flight retryNow deduplication', async (st) => {
+    const newCharStarted = Promise.withResolvers();
+    const newCharGate = Promise.withResolvers();
+    let newCharCalls = 0;
+
+    const { sync } = makeEnv(st, async () => {
+      newCharCalls += 1;
+      if (newCharCalls === 1) {
+        newCharStarted.resolve();
+        await newCharGate.promise;
+      }
+      return makeNginx400Response();
+    });
+
+    // Load a new character on slot 0 (adoptServerVersion bumps slotGen so stale sentGen=0 belongs to old character)
+    const newRoleBase = createFreshSave(0, '新角色测试员', 'M', '0001 源深镇', 'boboxiong', '30000303');
+    sync.adoptServerVersion(0, 1, newRoleBase);
+    sync.markCloudLoaded(newRoleBase, 1, computeStateHashHex(newRoleBase));
+    const newRoleSave = { ...structuredClone(newRoleBase), pearls: newRoleBase.pearls + 77 };
+
+    const flushNew = sync.flushSaveNow(newRoleSave);
+    await newCharStarted.promise;
+
+    // External stale-generation 412 SLOT_RETIRED arrives for old character (sentGen=0)
+    const retiredErr = new ApiError({ message: '该角色已删除', status: 412, code: 'SLOT_RETIRED' });
+    assert.equal(sync.handleRetiredSlot(retiredErr, 0, 0), true);
+
+    // New character's active write must remain protected by inFlightRequestActive (strictly 1 round = 4 requests)
+    sync.retryNow();
+    sync.retryNow();
+    newCharGate.resolve();
+    assert.equal(await flushNew, false);
+    await settle();
+
+    assert.equal(
+      newCharCalls,
+      4,
+      `Stale-generation handleRetiredSlot(412) must NOT clobber new character inFlightRequestActive (expected 4 requests, got ${newCharCalls})`,
+    );
+  });
+});

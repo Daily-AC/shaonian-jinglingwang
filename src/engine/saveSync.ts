@@ -164,11 +164,13 @@ export class SaveSyncManager {
   private dirtySlot: SaveSlot | null = null;
   private queuedSlot: SaveSlot | null = null;
   private inFlight: Promise<boolean> | null = null;
+  private inFlightRequestActive = false;
   private inFlightKeepalive = false;
   private inFlightTarget: SaveSlot | null = null;
   private inFlightSnapshot: SaveSlot | null = null;
   private inFlightExpectedVersion: number | undefined = undefined;
   private inFlightBackupDispatched = false;
+  private queuedRetryTarget: SaveSlot | null = null;
   private needsImmediateFollowUp = false;
   private pendingExternalCreditCount = 0;
   private externalCreditTail: Promise<void> = Promise.resolve();
@@ -217,15 +219,20 @@ export class SaveSyncManager {
     return this.writeTransportMode;
   }
 
+  private bumpSyncEpoch(): void {
+    this.syncEpoch += 1;
+    this.queuedRetryTarget = null;
+  }
+
   setAccountId(id: number | null): void {
     if (id !== this.boundAccountId) {
-      this.syncEpoch += 1;
+      this.bumpSyncEpoch();
       this.boundAccountId = id;
     }
   }
 
   destroy(): void {
-    this.syncEpoch += 1;
+    this.bumpSyncEpoch();
     this.resetEpoch += 1;
     this.boundAccountId = null;
     this.clearTimers();
@@ -243,11 +250,13 @@ export class SaveSyncManager {
     this.lastWriteAttemptMeta = null;
     this.recentTabWrites.clear();
     this.inFlight = null;
+    this.inFlightRequestActive = false;
     this.inFlightKeepalive = false;
     this.inFlightTarget = null;
     this.inFlightSnapshot = null;
     this.inFlightExpectedVersion = undefined;
     this.inFlightBackupDispatched = false;
+    this.queuedRetryTarget = null;
     this.needsImmediateFollowUp = false;
     this.expectedExternalCredits.clear();
   }
@@ -578,6 +587,7 @@ export class SaveSyncManager {
 
   private clearInFlight(): void {
     this.inFlight = null;
+    this.inFlightRequestActive = false;
     this.inFlightKeepalive = false;
     this.inFlightTarget = null;
     this.inFlightSnapshot = null;
@@ -1149,7 +1159,7 @@ export class SaveSyncManager {
 
   /** 被异地顶号或同浏览器新标签页接管后立即冻结：停掉所有计时器并拒绝一切云端写入 */
   freeze(reason?: string): void {
-    this.syncEpoch += 1;
+    this.bumpSyncEpoch();
     this.frozen = true;
     this.frozenReason = reason?.trim() || 'SESSION_FROZEN';
     this.clearTimers();
@@ -1314,7 +1324,7 @@ export class SaveSyncManager {
   /** 会话过期：停掉自动上传并清空内存脏快照（保留 localStorage 待传标记），防止切换账号后把旧账号快照传到新账号 */
   private handleUnauthorized(message: string): void {
     if (this.frozen) return;
-    this.syncEpoch += 1;
+    this.bumpSyncEpoch();
     this.enabled = false;
     this.clearTimers();
     this.dirtySlot = null;
@@ -1355,12 +1365,26 @@ export class SaveSyncManager {
   retryNow(): void {
     if (!this.enabled || this.frozen || this.conflict) return;
     if (this.dirtySlot === null && this.debounceTimer === null) return;
-    if (this.inFlight && !this.inFlightKeepalive && this.inFlightTarget === this.dirtySlot) {
+    if (
+      this.dirtySlot !== null &&
+      ((this.inFlight &&
+        this.inFlightRequestActive &&
+        !this.inFlightKeepalive &&
+        this.inFlightTarget === this.dirtySlot) ||
+        this.queuedRetryTarget === this.dirtySlot)
+    ) {
       return;
     }
     this.clearTimers();
     this.retryAttempt = 0;
-    void this.flushSave();
+    const queuedTarget =
+      this.dirtySlot !== null && (this.inFlight || this.pendingExternalCreditCount > 0)
+        ? this.dirtySlot
+        : null;
+    if (queuedTarget) {
+      this.queuedRetryTarget = queuedTarget;
+    }
+    void this.flushSaveInternal(undefined, queuedTarget ? { queuedRetryTarget: queuedTarget } : undefined);
   }
 
   /** 网络探活确认服务端已恢复且当前没有待传脏快照时，从离线态恢复到已同步态 */
@@ -1380,7 +1404,7 @@ export class SaveSyncManager {
 
   reset(): void {
     this.resetEpoch += 1;
-    this.syncEpoch += 1;
+    this.bumpSyncEpoch();
     this.boundAccountId = null;
     this.rejectedSave = null;
     this.retiredSlot = undefined;
@@ -1401,11 +1425,13 @@ export class SaveSyncManager {
     this.dirtySlot = null;
     this.queuedSlot = null;
     this.inFlight = null;
+    this.inFlightRequestActive = false;
     this.inFlightKeepalive = false;
     this.inFlightTarget = null;
     this.inFlightSnapshot = null;
     this.inFlightExpectedVersion = undefined;
     this.inFlightBackupDispatched = false;
+    this.queuedRetryTarget = null;
     this.needsImmediateFollowUp = false;
     this.expectedExternalCredits.clear();
     this.conflict = null;
@@ -1826,20 +1852,46 @@ export class SaveSyncManager {
     explicitSlot?: SaveSlot | null,
     opts?: { keepalive?: boolean },
   ): Promise<boolean> {
-    if (!this.enabled || this.frozen) return false;
+    return this.flushSaveInternal(explicitSlot, opts);
+  }
+
+  private async flushSaveInternal(
+    explicitSlot?: SaveSlot | null,
+    opts?: { keepalive?: boolean; queuedRetryTarget?: SaveSlot },
+  ): Promise<boolean> {
+    const ownedQueuedRetry = opts?.queuedRetryTarget ?? null;
+    const queuedEpoch = this.syncEpoch;
+    const releaseQueuedRetry = () => {
+      if (
+        ownedQueuedRetry &&
+        this.syncEpoch === queuedEpoch &&
+        this.queuedRetryTarget === ownedQueuedRetry
+      ) {
+        this.queuedRetryTarget = null;
+      }
+    };
+    if (!this.enabled || this.frozen) {
+      releaseQueuedRetry();
+      return false;
+    }
 
     // 都是整份存档：传编号最大（最新）的那份就包含了更早的所有进度。先给已在排队的编号，再给新来的
     if (this.dirtySlot) this.seqOf(this.dirtySlot);
     if (explicitSlot) this.seqOf(explicitSlot);
     const target = this.newest(explicitSlot ?? null, this.dirtySlot);
-    if (!target) return true;
+    if (!target) {
+      releaseQueuedRetry();
+      return true;
+    }
     if (!this.dirtySlot || this.dirtySlot.slotIndex === target.slotIndex) this.dirtySlot = target;
 
     if (this.conflict) {
+      releaseQueuedRetry();
       return false;
     }
     if (this.isAcked(target)) {
       if (this.dirtySlot === target) this.dirtySlot = null;
+      releaseQueuedRetry();
       return true;
     }
     // 直接调用 flushSaveNow(updated)（如战斗结算、切图、泡汤结束）不经过 scheduleSave，
@@ -1890,14 +1942,19 @@ export class SaveSyncManager {
           this.retryAttempt = 0;
           this.lastSyncedAt = res.updatedAt;
           this.lastError = null;
+          this.inFlightRequestActive = false;
           this.status = 'synced';
           this.emit();
           return true;
         } catch (err) {
           if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return false;
           if (isApiError(err)) {
-            if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+            if (err.status === 412 && err.code === 'SLOT_RETIRED') {
+              if (!kp || this.inFlight === kp) this.inFlightRequestActive = false;
+              if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+            }
             if (err.status === 401) {
+              this.inFlightRequestActive = false;
               this.handleUnauthorized(err.message);
               return false;
             }
@@ -1915,6 +1972,7 @@ export class SaveSyncManager {
                 this.hasExpectedExternalCredit(target.slotIndex, err.conflict.serverVersion)
               ) {
                 // Defer to the queued applyExternalSlotCredit reconciliation without flashing a false 409 conflict
+                this.inFlightRequestActive = false;
                 return false;
               }
               if (this.isSelfAuthoredConflict(target.slotIndex, expectedVersion, err.conflict)) {
@@ -1924,6 +1982,7 @@ export class SaveSyncManager {
                   gen: this.slotGen.get(target.slotIndex) ?? 0,
                   version: err.conflict.serverVersion,
                 });
+                this.inFlightRequestActive = false;
                 this.scheduleRetry();
                 return false;
               }
@@ -1937,12 +1996,14 @@ export class SaveSyncManager {
                 ...(err.conflict.serverHash ? { serverHash: err.conflict.serverHash } : {}),
               };
               this.lastError = err.message;
+              this.inFlightRequestActive = false;
               this.status = 'conflict';
               this.emit();
               return false;
             }
           }
           this.reportTerminalWriteFailure(target.slotIndex, err, { keepalive: true });
+          this.inFlightRequestActive = false;
           if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
           return false;
         } finally {
@@ -1954,6 +2015,7 @@ export class SaveSyncManager {
         }
       };
       this.inFlightKeepalive = false;
+      this.inFlightRequestActive = true;
       this.inFlightTarget = target;
       this.inFlightExpectedVersion = expectedVersion;
       this.inFlightBackupDispatched = false;
@@ -1972,18 +2034,23 @@ export class SaveSyncManager {
       // 等在途的请求与服务端入账对账结束，再看自己这份有没有被（更新的一份）带上去；没有就把最新的一份传上去
       const binding = this.captureWriteBinding();
       const generation = this.slotGen.get(target.slotIndex);
-      while (this.inFlight || this.pendingExternalCreditCount > 0) {
-        if (this.inFlight) {
-          await this.inFlight.catch(() => false);
-        } else {
-          await this.externalCreditTail.catch(() => {});
+      try {
+        while (this.inFlight || this.pendingExternalCreditCount > 0) {
+          if (this.inFlight) {
+            await this.inFlight.catch(() => false);
+          } else {
+            await this.externalCreditTail.catch(() => {});
+          }
+          if (!this.isWriteBindingValid(binding) || generation !== this.slotGen.get(target.slotIndex)) return false;
         }
-        if (!this.isWriteBindingValid(binding) || generation !== this.slotGen.get(target.slotIndex)) return false;
+      } finally {
+        releaseQueuedRetry();
       }
       if (!this.enabled || this.frozen || this.conflict) return false;
       if (this.isAcked(target)) return true;
       return await this.flushSave(this.newest(target, this.dirtySlot));
     }
+    releaseQueuedRetry();
     this.clearTimers();
 
     const binding = this.captureWriteBinding();
@@ -2026,13 +2093,17 @@ export class SaveSyncManager {
         this.pageUnloading = false;
         this.lastSyncedAt = res.updatedAt;
         this.lastError = null;
+        this.inFlightRequestActive = false;
         this.status = 'synced';
         this.emit();
         return true;
       } catch (err) {
         if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return false;
         if (isApiError(err)) {
-          if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+          if (err.status === 412 && err.code === 'SLOT_RETIRED') {
+            if (!promise || this.inFlight === promise) this.inFlightRequestActive = false;
+            if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
+          }
           if (err.status === 409 && err.conflict) {
             if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
               return false;
@@ -2072,11 +2143,13 @@ export class SaveSyncManager {
               ...(err.conflict.serverHash ? { serverHash: err.conflict.serverHash } : {}),
             };
             this.lastError = err.message;
+            this.inFlightRequestActive = false;
             this.status = 'conflict';
             this.emit();
             return false;
           }
           if (err.status === 401) {
+            this.inFlightRequestActive = false;
             this.handleUnauthorized(err.message);
             return false;
           }
@@ -2087,9 +2160,10 @@ export class SaveSyncManager {
         this.reportTerminalWriteFailure(target.slotIndex, err);
         const retry = SaveSyncManager.isTransient(err);
         this.rejectedSave = retry ? null : target;
+        this.inFlightRequestActive = false;
         this.status = 'offline';
-        this.emit();
         if (retry) this.scheduleRetry();
+        this.emit();
         return false;
       }
     };
@@ -2106,6 +2180,7 @@ export class SaveSyncManager {
     };
 
     this.inFlightKeepalive = false;
+    this.inFlightRequestActive = true;
     this.inFlightTarget = target;
     this.inFlightExpectedVersion = this.expectedVersionFor(target);
     this.inFlightBackupDispatched = false;
