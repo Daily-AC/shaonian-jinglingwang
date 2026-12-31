@@ -387,3 +387,212 @@
 .tour-ring[data-town='baijin'] { left: 37%; top: 47%; }
 .tour-ring[data-town='feixue'] { left: 22%; top: 51%; }
 .tour-ring[data-town='shenyang'] { left: 18%; top: 54%; }
+
+/* ==================== Route 19 Awakening Guide & Gap Display ==================== */
+.tour-awaken-free-seal {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2869a7 0%, #173567 100%);
+  border: 2.5px solid #f9c655;
+  color: #fff2bb;
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 1.5px #152952;
+  box-shadow: inset 0 1.5px rgba(255, 255, 255, 0.35), 0 3px 8px rgba(17, 42, 82, 0.42);
+}
+
+.tour-awaken-detail {
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 10px 4px 22px;
+}
+
+.tour-switch-label {
+  white-space: nowrap;
+}
+
+.tour-awaken-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 136px;
+}
+
+.tour-awaken-ace {
+  width: 176px;
+  height: 136px;
+}
+
+.tour-awaken-stamp {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(48, 28, 8, 0.24);
+}
+
+.tour-awaken-stamp--done {
+  background: linear-gradient(180deg, #4ade80 0%, #15803d 100%);
+  border: 2px solid #14532d;
+  color: #ffffff;
+}
+
+.tour-awaken-stamp--ready {
+  background: linear-gradient(180deg, #ffe26a 0%, #f59e0b 100%);
+  border: 2px solid #6b3810;
+  color: #3e1f0d;
+}
+
+.tour-awaken-title {
+  font-size: 21px;
+  line-height: 1.25;
+  color: #4a260a;
+}
+
+.tour-awaken-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 13px;
+  border-radius: 16px;
+  border: 2px solid #d89b38;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff2cf 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 6px rgba(120, 74, 18, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+
+.tour-awaken-card--done {
+  border-color: #22a055;
+  background: linear-gradient(180deg, #f3fff7 0%, #dcfce7 100%);
+}
+
+.tour-awaken-card--info {
+  border-color: #3898da;
+  background: linear-gradient(180deg, #f4fbff 0%, #e0f2fe 100%);
+}
+
+.tour-awaken-card--warn {
+  border-color: #d9822b;
+  background: linear-gradient(180deg, #fffcf2 0%, #ffefc9 100%);
+}
+
+.tour-awaken-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.tour-awaken-nowrap {
+  white-space: nowrap;
+}
+
+.tour-awaken-row > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tour-awaken-row--ok {
+  color: #166534;
+}
+
+.tour-awaken-row--block {
+  color: #9a2410;
+}
+
+.tour-awaken-row--warn {
+  color: #8f4710;
+}
+
+.tour-awaken-row--info {
+  color: #075985;
+  font-size: 13px;
+}
+
+.tour-awaken-row--muted {
+  color: #6b4423;
+  font-size: 13.5px;
+}
+
+.tour-cover .tour-awaken-sub {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #6b4423;
+}
+
+.tour-awaken-ready-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.tour-awaken-ready-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tour-awaken-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.tour-awaken-chip--ok {
+  background: rgba(220, 252, 231, 0.92);
+  border: 1.5px solid #22a055;
+  color: #166534;
+}
+
+.tour-awaken-chip--sky {
+  background: rgba(224, 242, 254, 0.92);
+  border: 1.5px solid #0284c7;
+  color: #075985;
+}
+
+.tour-cover .tour-awaken-rhythm {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #593516;
+}
+
+.tour-awaken-rhythm strong {
+  color: #a63d04;
+  letter-spacing: 0.06em;
+}

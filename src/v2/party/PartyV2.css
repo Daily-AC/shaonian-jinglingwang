@@ -1265,8 +1265,8 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
-  padding: 5px 8px;
+  gap: 3px;
+  padding: 3px 8px;
 }
 
 .v2-pt-bio-meta {
@@ -1356,24 +1356,78 @@
 
 .v2-pt-bio-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.38;
   color: #4b2b12;
 }
 
 .v2-pt-bio-obtain {
-  padding-top: 5px;
+  padding-top: 3px;
   border-top: 1px dashed rgba(196, 146, 62, 0.45);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.32;
   color: #5b3719;
 }
 
 .v2-pt-bio-obtain strong {
   color: #a64106;
   font-weight: 900;
+}
+
+.v2-pt-route19-strip {
+  display: block;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1.2px solid rgba(56, 152, 218, 0.45);
+  background: rgba(224, 244, 255, 0.72);
+  line-height: 1.34;
+}
+
+.v2-pt-route19-strip--ready,
+.v2-pt-route19-strip--awakened {
+  border-color: rgba(34, 160, 85, 0.48);
+  background: rgba(220, 252, 231, 0.76);
+}
+
+.v2-pt-route19-pill {
+  display: inline-block;
+  vertical-align: 1px;
+  margin-right: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.32;
+  color: #ffffff;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  box-shadow: 0 0 0 1.2px #0c4a6e;
+}
+
+.v2-pt-route19-strip--ready .v2-pt-route19-pill,
+.v2-pt-route19-strip--awakened .v2-pt-route19-pill {
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+  box-shadow: 0 0 0 1.2px #14532d;
+}
+
+.v2-pt-route19-txt {
+  font-size: 11px;
+  font-weight: 800;
+  color: #3e1f0d;
+}
+
+.v2-pt-st-route19-tip {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1.2px solid rgba(56, 152, 218, 0.48);
+  background: rgba(224, 244, 255, 0.78);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.34;
+  color: #0c4a6e;
+  text-align: center;
 }
 
 /* ---------- Tab 2: Stats Radar + Compact Stat/IV/EV Bars (`精灵能力`) ---------- */

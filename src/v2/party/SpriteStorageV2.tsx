@@ -41,6 +41,7 @@ import {
   resolveV2PedestalPath,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
+import { formatRoute19StorageHint } from '../../engine/route19Awakening.ts';
 import './PartyV2.css';
 
 export interface SpriteStorageV2Props {
@@ -748,6 +749,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   const cp = calcPetCp(inst, costumeBonus);
                   const protection = evaluateReleaseProtection(inst);
                   const protectReason = protection.reason;
+                  const route19StorageHint = formatRoute19StorageHint(save, inst, selectedPet.zone);
 
                   return (
                     <div className="v2-pt-st-insp-inner">
@@ -809,6 +811,12 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                           速度 <strong>{stats.spd}</strong>
                         </span>
                       </div>
+
+                      {route19StorageHint && (
+                        <div className="v2-pt-st-route19-tip" data-v2-storage-route19-tip="true">
+                          {route19StorageHint}
+                        </div>
+                      )}
 
                       <div className="v2-pt-st-insp-actions">
                         {selectedPet.zone === 'storage' ? (

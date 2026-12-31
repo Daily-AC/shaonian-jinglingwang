@@ -24,6 +24,11 @@ import { HelpCircle } from 'lucide-react';
 import type { ItemDef, SkillDef, SpriteInstance, StatKey, Stats } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import {
+  formatRoute19PartyGuide,
+  getRoute19AwakeningForBase,
+  getRoute19AwakeningForMega,
+} from '../../engine/route19Awakening.ts';
 import { ALL_ITEMS, getNature, ITEMS, NATURES } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
@@ -656,6 +661,15 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const isShowingBaby = hasEarlierStage && dispId === sp.baseStageId;
   const canEvolve = Boolean(sp.evolvesTo && selected.level >= (sp.evolveLevel ?? 999));
   const canMegaEvolve = Boolean(sp.megaTo && selected.level >= 40 && onRequestMegaEvo);
+  const route19Base = getRoute19AwakeningForBase(sp.id);
+  const route19Mega = getRoute19AwakeningForMega(sp.id);
+  const route19PartyGuide = formatRoute19PartyGuide(save, selected);
+  const hideBareRoute19Obtain = Boolean(
+    route19Mega &&
+      !route19Mega.alsoSupportsMegaCore &&
+      sp.obtainTip.includes('19号公路') &&
+      sp.obtainTip.includes('张博士'),
+  );
   const storeCheck = canStoreInStorage(selected, save.party);
   const sixStar = computeV2SixStarChecklist(selected);
   const totalEv = getTotalEvs(selected.evs);
@@ -1673,7 +1687,11 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                                 ? `Lv.${sp.evolveLevel ?? '?'} → ${getSpecies(sp.evolvesTo).name}`
                                 : sp.megaTo
                                   ? `超进化 → ${getSpecies(sp.megaTo).name}`
-                                  : '已达最终形态'}
+                                  : route19Base
+                                    ? `觉醒超进化 → ${route19Base.megaName}`
+                                    : route19Mega
+                                      ? '已觉醒形态'
+                                      : '已达最终形态'}
                               {' · '}相遇 {selected.caughtMap ?? '源深镇'}
                             </span>
                           </SculptedRibbon>
@@ -1765,10 +1783,21 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                             )}
                           </div>
                           <p className="v2-pt-bio-text">{sp.bio}</p>
-                          <div className="v2-pt-bio-obtain">
-                            <strong>获取途径：</strong>
-                            <span>{sp.obtainTip}</span>
-                          </div>
+                          {!hideBareRoute19Obtain && (
+                            <div className="v2-pt-bio-obtain">
+                              <strong>获取途径：</strong>
+                              <span>{sp.obtainTip}</span>
+                            </div>
+                          )}
+                          {route19PartyGuide && (
+                            <div
+                              className={`v2-pt-route19-strip v2-pt-route19-strip--${route19PartyGuide.tone}`}
+                              data-v2-party-route19-guide={route19PartyGuide.tone}
+                            >
+                              <span className="v2-pt-route19-pill">{route19PartyGuide.badgeLabel}</span>
+                              <span className="v2-pt-route19-txt">{route19PartyGuide.text}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
