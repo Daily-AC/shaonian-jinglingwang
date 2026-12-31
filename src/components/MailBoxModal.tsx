@@ -293,7 +293,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
         <div className="desk-ny27-copy">
           <strong className="desk-ny27-title">
             <Crown size={15} aria-hidden="true" />
-            <span>2027 元旦贺岁礼 · 最高配神兽年兽</span>
+            <span>2027 元旦神兽年兽</span>
           </strong>
           <span className="desk-ny27-desc">
             {newYearTutorialLocked

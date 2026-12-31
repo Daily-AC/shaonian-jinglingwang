@@ -592,6 +592,14 @@
   transform-origin: top right;
 }
 [class~="game-stage"]:has([data-scene="manor"] .courtyard[data-tools="open"]) [class~="festival-door"] { display: none; }
+[class~="game-stage"]:has([data-scene="manor"]) [class~="ny27-world-door"] {
+  left: auto;
+  right: 2%;
+  top: 41.5%;
+  scale: .75;
+  transform-origin: top right;
+}
+[class~="game-stage"]:has([data-scene="manor"] .courtyard[data-tools="open"]) [class~="ny27-world-door"] { display: none; }
 [class~="game-stage"]:has([data-scene="manor"]) [class~="v2-ow-live-manor"] button [class~="flash-icon-label"] {
   font-size: min(4vw, 2dvh);
   -webkit-text-stroke-width: 3px;

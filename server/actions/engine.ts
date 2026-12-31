@@ -3040,11 +3040,11 @@ export class AuthoritativeActionsEngine {
           '请先完成首抓教学，再来迎回满配神兽年兽哦！',
         );
       }
-      if (save.storage.length >= MAX_SAVE_CONTAINER_ITEMS) {
+      if (save.party.length >= 6 && save.storage.length >= MAX_SAVE_CONTAINER_ITEMS) {
         throw new ActionError(
           409,
           'STORAGE_FULL',
-          '精灵仓库已经满啦，请先腾出一个空位再来迎回年兽哦！',
+          '随身队伍和精灵仓库都已经满啦，请先腾出一个空位再来迎回年兽哦！',
         );
       }
 

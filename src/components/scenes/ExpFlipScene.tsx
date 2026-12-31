@@ -25,11 +25,12 @@ function Glint({ x, y, size }: { x: number; y: number; size: number }) {
   return <Sparkle aria-hidden className="sc-glint exp-glint" strokeWidth={1.5} size={size} style={{ left: x + '%', top: y + '%' }} />;
 }
 
-export function ExpFlipScene({ event, activities, select, onClose }: {
+export function ExpFlipScene({ event, activities, select, onClose, onOpenNewYearModal }: {
   event: FlipEvent;
   activities: readonly { id: ActivityHubTab; title: string }[];
   select: (id: ActivityHubTab) => void;
   onClose: () => void;
+  onOpenNewYearModal?: () => void;
 }) {
   const { flipped, values, remaining, doubleGrowth, reveal, reset, refill, retry } = event;
   const { busy, runLocked } = useV2ActionLock();
@@ -52,7 +53,14 @@ export function ExpFlipScene({ event, activities, select, onClose }: {
   })();
   const drawer = panel === 'album' ? {
     title: '切换活动',
-    content: <ActivityAlbum activities={activities} current="flip" select={id => { close(); select(id); }} />,
+    content: (
+      <ActivityAlbum
+        activities={activities}
+        current="flip"
+        select={id => { close(); select(id); }}
+        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
+      />
+    ),
   } : refill && panel?.cost === refill.cost ? {
     title: '补充翻牌次数',
     content: <>
@@ -69,7 +77,12 @@ export function ExpFlipScene({ event, activities, select, onClose }: {
   return <Scene id="activities_hub" title="经验翻翻乐" background="b2-flip-table" onClose={onClose}
     panel={drawer && { ...drawer, close, side: 'center' }}>
     <div className="exp-flip">
-      <button type="button" className="exp-book" onClick={() => setPanel('album')}>
+      <button
+        type="button"
+        className="exp-book"
+        data-ny27-dot={onOpenNewYearModal ? 'true' : undefined}
+        onClick={() => setPanel('album')}
+      >
         <Art path="./assets/v3-scenes/album.webp" />切换活动
       </button>
       <h2>经验翻翻乐<Glint x={-7} y={36} size={15} /><Glint x={108} y={28} size={17} /><Glint x={113} y={56} size={7} /></h2>

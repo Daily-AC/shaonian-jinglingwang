@@ -38,7 +38,7 @@ function Socket({ stars, lit }: { stars: number; lit: boolean }) {
   </div>;
 }
 
-export function SevenStarDragonScene({ event, activities, select, onClose }: ActivitySceneProps & { event: DragonEvent }) {
+export function SevenStarDragonScene({ event, activities, select, onClose, onOpenNewYearModal }: ActivitySceneProps & { event: DragonEvent }) {
   const { orbs, balance, cost, misses, summons, record, collect, summon } = event;
   const [panel, setPanel] = useState<'album' | 'rules' | 'collect' | 'summon'>();
   const { busy, runLocked } = useV2ActionLock();
@@ -51,7 +51,14 @@ export function SevenStarDragonScene({ event, activities, select, onClose }: Act
     : misses ? pity : '集齐 7 颗召唤仙女龙';
   const drawer = panel === 'album' ? {
     title: '切换活动',
-    content: <ActivityAlbum activities={activities} current="dragon" select={id => { close(); select(id); }} />,
+    content: (
+      <ActivityAlbum
+        activities={activities}
+        current="dragon"
+        select={id => { close(); select(id); }}
+        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
+      />
+    ),
   } : panel === 'rules' ? {
     title: '规则与记录',
     content: <>
@@ -80,7 +87,13 @@ export function SevenStarDragonScene({ event, activities, select, onClose }: Act
   return <Scene id="activities_hub" title="七星神龙" background="b3-dragon-altar" onClose={onClose}
     panel={drawer && { ...drawer, close, side: panel === 'rules' ? 'right' : 'center' }}>
     <div className="festival-stage dragon-altar" data-ready={ready}>
-      <ActivityTools rules="规则与记录" onRules={() => setPanel('rules')} onAlbum={() => setPanel('album')} disabled={locked} />
+      <ActivityTools
+        rules="规则与记录"
+        onRules={() => setPanel('rules')}
+        onAlbum={() => setPanel('album')}
+        disabled={locked}
+        hasNewYearBonus={Boolean(onOpenNewYearModal)}
+      />
       <h2>七星神龙<Sparkle aria-hidden className="sc-glint" size={16} /><Sparkle aria-hidden className="sc-glint" size={13} /></h2>
       <strong className="dragon-status" role="status">{status}</strong>
       <div className="dragon-sockets" role="group" aria-label={`已收集 ${orbs} / 7`}>

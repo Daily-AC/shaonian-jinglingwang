@@ -49,7 +49,7 @@ import type {
   Stats,
   WeatherType,
 } from './data/types.ts';
-import { assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
 import { safeClone } from './utils/safeClone.ts';
 import {
   createReviewDemoAuthUser,
@@ -8317,6 +8317,33 @@ export default function App() {
                   onClick={() => { audio.playSfx('pageFlip'); setActiveModal({ kind: 'lantern' }); }}>
                   <span aria-hidden="true" data-lit={Boolean(festivalRecord?.songs[0])} style={{ backgroundImage: 'url(./assets/sprites/festival-lanterns.webp)' }} />
                   <b>春雷灯会</b>
+                </button>
+              )}
+
+              {authUser && !sessionLock && !battle && !dialogue && !activeModal && !loadingState &&
+                !assetLoading && !megaCinema && !showChatDrawer && !save.isDemoMemory && newYearNianshouEligible && (
+                <button
+                  className="ny27-world-door"
+                  data-below-festival={canVisitFestival(save) ? 'true' : 'false'}
+                  data-testid="world-ny27-door"
+                  type="button"
+                  aria-label="2027 元旦限定满配神兽年兽领取"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setNewYearErrorText(null);
+                    setActiveModal({ kind: 'newyear_nianshou' });
+                  }}
+                >
+                  <span className="ny27-world-door-orb" aria-hidden="true">
+                    <img
+                      src={assetUrl('./assets/sprites/nianshou_shiny.png')}
+                      alt=""
+                      draggable={false}
+                      onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                    />
+                    <em className="ny27-world-door-pip">领</em>
+                  </span>
+                  <b>元旦年兽</b>
                 </button>
               )}
 

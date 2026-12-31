@@ -300,7 +300,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }),
   };
   const newYearNianshou: HomeLink | null =
-    newYearNianshouEligible && !early
+    newYearNianshouEligible
       ? {
           id: 'newyear_nianshou',
           label: '年兽',
@@ -313,7 +313,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   const quickLinks = early
     ? (tutorialStep > 0 ? [goal, daily] : [daily])
     : isHome ? [activity, daily, arena, friends, mail] : [events];
-  if (newYearNianshou) quickLinks.unshift(newYearNianshou);
   if (!isHome && (early || unreadMailCount)) quickLinks.push(mail);
   const party: HomeLink = {
     id: 'party', label: '精灵', image: illustration('dock_party'),
@@ -371,6 +370,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     id: 'manor', label: '精灵庄园', image: illustration('spot_summon'), gate: 'zhuangyuan',
     badge: hasDailySummonReady ? '新' : undefined, open: () => onTravelToMap('manor'),
   });
+  if (newYearNianshou) townLinks.unshift(newYearNianshou);
   if (!early) {
     townLinks.push(activity, daily, goal, friends,
       { id: 'times', label: '趣丸时报', image: illustration('mini_news'), open: modal({ kind: 'quwan_times' }), badge: quwanTimesUnread ? '新' : undefined },
@@ -424,6 +424,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     },
   ] : [];
   const toolboxNotices = [activity.badge, goal.badge, mail.badge, quwanTimesUnread, friends.badge,
+    newYearNianshou?.badge,
     authUser && onOpenWorldChat && unreadWorldChatCount].filter(Boolean).length;
 
   const tile = (entry: HomeLink, variant: 'quick' | 'tool') => (

@@ -23,7 +23,11 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { createAppServer } from '../server/app.ts';
 import { validateFairBuilds } from '../server/pvp/roster.ts';
-import { CONTENT_TYPE_SNAPSHOT_BIN, validateSaveSlotPayload } from '../shared/protocol.ts';
+import {
+  CONTENT_TYPE_SNAPSHOT_BIN,
+  MAX_SAVE_CONTAINER_ITEMS,
+  validateSaveSlotPayload,
+} from '../shared/protocol.ts';
 import {
   applyDelta,
   decodeSnapshot,
@@ -316,6 +320,17 @@ try {
     return { username, password, user: data.user, token, headers, apiGet, apiPost, apiPutSave };
   }
 
+  function seedSlotStorageInDb(userId, slotIndex, saveObj) {
+    const seedDb = new DatabaseSync(dbPath);
+    try {
+      seedDb
+        .prepare('UPDATE saves SET payload_json = ?, payload_bin = NULL WHERE user_id = ? AND slot_index = ?')
+        .run(JSON.stringify(saveObj), userId, slotIndex);
+    } finally {
+      seedDb.close();
+    }
+  }
+
   async function makeSlotAtStep(acct, slotIndex, step, opts = {}) {
     const created = await acct.apiPost(`/api/save/${slotIndex}/create`, {
       playerName: opts.name ?? '元旦勇士',
@@ -325,7 +340,7 @@ try {
     });
     assert.equal(created.status, 201);
     const base = await created.json();
-    if (step === 0 && !opts.fillParty) return base;
+    if (step === 0 && !opts.fillParty && !opts.fillStorage) return base;
     const next = structuredClone(base.save);
     next.flags.tutorialStep = step;
     if (step >= 2) {
@@ -337,6 +352,15 @@ try {
       while (next.party.length < 6) {
         next.party.push(createSpriteInstance('mianmianqiu', 12));
       }
+    }
+    if (opts.fillStorage) {
+      // Seed full 16,384-item storage directly in SQLite (HTTP JSON PUT caps payload size well below 16,384 pets)
+      const templatePet = createSpriteInstance('mianmianqiu', 10);
+      while (next.storage.length < MAX_SAVE_CONTAINER_ITEMS) {
+        next.storage.push({ ...templatePet, uid: `st_${next.storage.length}` });
+      }
+      seedSlotStorageInDb(acct.user.id, slotIndex, next);
+      return { save: next, version: base.version };
     }
     const put = await acct.apiPutSave(slotIndex, next, base.version);
     assert.equal(put.status, 200);
@@ -484,6 +508,44 @@ try {
   assert.ok(fullJson.save.caughtSpecies.includes('nianshou'));
   assert.equal(fullJson.save.stats.wildCaught, 1);
 
+  // (c2) 随身队未满 6 只但精灵仓库已满 -> 仍可顺利直入随身队（绝不误报 STORAGE_FULL）
+  const acctPartyRoomFullStorage = await createAccount('prfull');
+  const slotPartyRoom = await makeSlotAtStep(acctPartyRoomFullStorage, 0, 2, { fillStorage: true });
+  assert.equal(slotPartyRoom.save.party.length, 1);
+  assert.equal(slotPartyRoom.save.storage.length, MAX_SAVE_CONTAINER_ITEMS);
+  const claimIntoPartyRes = await acctPartyRoomFullStorage.apiPost('/api/actions/event/claim-nianshou', {
+    slotIndex: 0,
+    expectedVersion: slotPartyRoom.version,
+  });
+  assert.equal(claimIntoPartyRes.status, 200, '队未满 6 只时即使仓库已满也应顺利入队');
+  const claimIntoPartyJson = await claimIntoPartyRes.json();
+  assert.equal(claimIntoPartyJson.result.alreadyClaimed, false);
+  assert.equal(claimIntoPartyJson.result.destination, 'party');
+  assert.equal(claimIntoPartyJson.save.party.length, 2);
+
+  // (c3) 随身队满 6 只且仓库已满 -> 返回 409 STORAGE_FULL 且绝不消耗资格；腾出 1 格后立即成功
+  const acctBothFull = await createAccount('both_full');
+  const slotBothFull = await makeSlotAtStep(acctBothFull, 0, 2, { fillParty: true, fillStorage: true });
+  assert.equal(slotBothFull.save.party.length, 6);
+  assert.equal(slotBothFull.save.storage.length, MAX_SAVE_CONTAINER_ITEMS);
+  const blockedFullRes = await acctBothFull.apiPost('/api/actions/event/claim-nianshou', {
+    slotIndex: 0,
+    expectedVersion: slotBothFull.version,
+  });
+  assert.equal(blockedFullRes.status, 409, '队满 6 且仓满必须返回 409 STORAGE_FULL');
+  assert.equal((await blockedFullRes.json()).error, 'STORAGE_FULL');
+  const stBothAfterFail = await (await acctBothFull.apiGet('/api/events/newyear-nianshou')).json();
+  assert.equal(stBothAfterFail.claimed, false, 'STORAGE_FULL 拦截绝不可消耗领取资格');
+  const freedSave = structuredClone(slotBothFull.save);
+  freedSave.storage.pop();
+  seedSlotStorageInDb(acctBothFull.user.id, 0, freedSave);
+  const claimAfterFreeRes = await acctBothFull.apiPost('/api/actions/event/claim-nianshou', {
+    slotIndex: 0,
+    expectedVersion: slotBothFull.version,
+  });
+  assert.equal(claimAfterFreeRes.status, 200, '腾出仓库空位后应能顺利迎回年兽');
+  assert.equal((await claimAfterFreeRes.json()).result.destination, 'storage');
+
   // (d) 两位用户在资格窗末（2027-01-03 23:59:59.999+08:00）锁定资格但不立刻领，留到 grace & ended 测！
   clockMs = NEW_YEAR_2027_QUALIFY_END_MS;
   assert.equal(getNewYearNianshouPhase(clockMs), 'qualify');
@@ -548,7 +610,7 @@ try {
     const grantCount = verifyDb
       .prepare('SELECT COUNT(*) AS cnt FROM holiday_event_grants WHERE event_key = ?')
       .get(NEW_YEAR_2027_EVENT_KEY).cnt;
-    assert.equal(grantCount, 4, '应仅有 4 个资格窗内账号锁定记录（before 与 late_new 均无记录）');
+    assert.equal(grantCount, 6, '应仅有 6 个资格窗内账号锁定记录（before 与 late_new 均无记录）');
     const badMails = verifyDb
       .prepare("SELECT COUNT(*) AS cnt FROM player_mails WHERE title LIKE '%年兽%' OR kind LIKE '%holiday%'")
       .get().cnt;

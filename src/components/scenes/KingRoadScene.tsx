@@ -40,9 +40,16 @@ const rounds = [
   { name: '决赛', trainer: '罗克', team: ['huaguanlu', 'cilijuxie', 'yagusi'] },
 ];
 
-export function ActivityHeading({ title, open }: { title: string; open: () => void }) {
+export function ActivityHeading({ title, open, hasNewYearBonus }: {
+  title: string; open: () => void; hasNewYearBonus?: boolean;
+}) {
   return <>
-    <button type="button" className="trail-book" onClick={open}>
+    <button
+      type="button"
+      className="trail-book"
+      data-ny27-dot={hasNewYearBonus ? 'true' : undefined}
+      onClick={open}
+    >
       <Art path="./assets/v3-scenes/album.webp" />切换活动
     </button>
     <h2>{title}
@@ -87,11 +94,12 @@ function Gates({ stage, crowned, open }: { stage: number; crowned: boolean; open
 
 type Panel = 'album' | number | { count: QuotaBatchCount; week: string; cost: number };
 
-export function KingRoadScene({ event, activities, select, onClose }: {
+export function KingRoadScene({ event, activities, select, onClose, onOpenNewYearModal }: {
   event: KingRoadEvent;
   activities: readonly { id: ActivityHubTab; title: string }[];
   select: (id: ActivityHubTab) => void;
   onClose: () => void;
+  onOpenNewYearModal?: () => void;
 }) {
   const { stage, titles, lead, remaining, refill, retry, challenge, needsHealing } = event;
   const [panel, setPanel] = useState<Panel>();
@@ -116,7 +124,14 @@ export function KingRoadScene({ event, activities, select, onClose }: {
   })();
   const drawer = panel === 'album' ? {
     title: '切换活动',
-    content: <ActivityAlbum activities={activities} current="king_road" select={id => { close(); select(id); }} />,
+    content: (
+      <ActivityAlbum
+        activities={activities}
+        current="king_road"
+        select={id => { close(); select(id); }}
+        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
+      />
+    ),
   } : typeof panel === 'number' ? {
     title: rounds[panel].name + ' · ' + rounds[panel].trainer,
     content: <>
@@ -149,7 +164,7 @@ export function KingRoadScene({ event, activities, select, onClose }: {
   return <Scene id="activities_hub" title="精灵王之路" background="b3-king-road" onClose={onClose}
     panel={drawer && { ...drawer, close, side: 'center' }}>
     <div className="trail-scene kr-road" data-challenge="king_road" aria-label="精灵王之路操作" role="group">
-      <ActivityHeading title="精灵王之路" open={() => setPanel('album')} />
+      <ActivityHeading title="精灵王之路" open={() => setPanel('album')} hasNewYearBonus={Boolean(onOpenNewYearModal)} />
       <Gates stage={stage} crowned={crowned} open={setPanel} />
       {lead && <div className="kr-lead" data-actor><BuilderPet id={lead.speciesId} shiny={isSpriteShiny(lead)} /></div>}
       <button type="button" className="kr-flag" data-stage={stage} data-long={remaining !== null && remaining > 99} onClick={() => setPanel(stage)}
