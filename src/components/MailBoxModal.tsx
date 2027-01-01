@@ -6,7 +6,7 @@ import type { V3ModalBaseProps } from './V3DailyModals.tsx';
 import { ITEMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { ensureV3State } from '../engine/save.ts';
-import { ChevronRight, CircleHelp, Crown, Lock, Package, Sparkle, Sparkles } from 'lucide-react';
+import { ChevronRight, CircleHelp, Package, Sparkle } from 'lucide-react';
 import { Art, Scene, SceneAction } from './scenes/Scene.tsx';
 import './scenes/MailDesk.css';
 
@@ -237,7 +237,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
     {showNewYearCard && (
       <div className="desk-ny27-drawer-item" data-testid="mail-ny27-drawer-card">
         <div className="desk-ny27-drawer-head">
-          <Crown size={16} aria-hidden="true" />
+          <Art path="./assets/v2/battle/hud_star_gold.png" className="desk-ny27-star" />
           <strong>2027 元旦限定 · 满配神兽年兽</strong>
         </div>
         <p className="desk-ny27-drawer-sub">
@@ -255,8 +255,8 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
               onOpenNewYearModal();
             }}
           >
-            <Sparkles size={14} aria-hidden="true" />
-            <span>打开庆典迎回年兽</span>
+            <Art path="./assets/ui/ny27_cta_button.png" className="desk-ny27-btn-art" />
+            <span className="desk-ny27-btn-label">迎回神兽年兽</span>
           </button>
         )}
       </div>
@@ -292,7 +292,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
         </div>
         <div className="desk-ny27-copy">
           <strong className="desk-ny27-title">
-            <Crown size={15} aria-hidden="true" />
+            <Art path="./assets/v2/battle/hud_star_gold.png" className="desk-ny27-star" />
             <span>2027 元旦神兽年兽</span>
           </strong>
           <span className="desk-ny27-desc">
@@ -303,7 +303,6 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
         </div>
         {newYearTutorialLocked ? (
           <span className="desk-ny27-lock-tag">
-            <Lock size={14} aria-hidden="true" />
             <span>待完成首抓</span>
           </span>
         ) : (
@@ -317,8 +316,8 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                 onOpenNewYearModal();
               }}
             >
-              <Sparkles size={15} aria-hidden="true" />
-              <span>立即迎回</span>
+              <Art path="./assets/ui/ny27_cta_button.png" className="desk-ny27-btn-art" />
+              <span className="desk-ny27-btn-label">立即迎回</span>
             </button>
           )
         )}

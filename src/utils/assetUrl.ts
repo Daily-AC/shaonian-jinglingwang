@@ -22,7 +22,7 @@ import { WINDMILL_ARENA } from '../data/scenery.ts';
 // These media ship with the client while existing mirrors still serve the older pack.
 const NATIVE_FESTIVAL_ART = /^\.\/assets\/(?:maps|ui|sprites)\/festival-[a-z]+\.webp$/;
 const NATIVE_NEWYEAR_NIANSHOU_ART =
-  /^\.\/assets\/(?:sprites\/nianshou(?:_[a-z]+)*\.png|v2\/battle\/vfx\/sig_nianshou(?:_[a-z]+)*\.png|ui\/newyear-nianshou-banner\.webp)$/;
+  /^\.\/assets\/(?:sprites\/nianshou(?:_[a-z]+)*\.png|v2\/battle\/vfx\/sig_nianshou(?:_[a-z]+)*\.png|ui\/(?:newyear-nianshou-banner\.webp|ny27_[a-z_]+\.png))$/;
 const NATIVE_WEBP_ART =
   /^\.\/assets\/(?:(?:maps|ui|sprites)\/festival-[a-z]+\.webp|ui\/newyear-nianshou-banner\.webp)$/;
 

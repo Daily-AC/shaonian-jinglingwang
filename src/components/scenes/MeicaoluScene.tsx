@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Crown, Sparkle, Sparkles } from 'lucide-react';
+import { Sparkle } from 'lucide-react';
 import { MEICAOLU_WEAKEN_STAMPS } from '../../engine/core.ts';
 import { getSpriteAssetPath } from '../../data/sprites.ts';
 import type { ActivityHubTab } from '../V3DailyModals.tsx';
@@ -41,14 +41,14 @@ export function ActivityAlbum({ activities, current, select, onOpenNewYearModal 
           </span>
           <span className="grove-ny27-copy">
             <strong>
-              <Crown size={15} aria-hidden="true" />
+              <Art path="./assets/v2/battle/hud_star_gold.png" className="grove-ny27-star" />
               2027 元旦限定 · 满配神兽年兽
             </strong>
             <small>黄金三星 · 满级 100 · 五品异色 · 6×31 全满个体</small>
           </span>
           <span className="grove-ny27-go">
-            <Sparkles size={14} aria-hidden="true" />
-            立即迎回
+            <Art path="./assets/ui/ny27_cta_button.png" className="grove-ny27-go-art" />
+            <span className="grove-ny27-go-label">立即迎回</span>
           </span>
         </button>
       )}

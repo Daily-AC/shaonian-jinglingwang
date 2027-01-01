@@ -182,11 +182,16 @@ for (const p of [
   './assets/sprites/nianshou_shiny_hurt.png',
   './assets/v2/battle/vfx/sig_nianshou_burst.png',
   './assets/ui/newyear-nianshou-banner.webp',
+  './assets/ui/ny27_title_logo.png',
+  './assets/ui/ny27_frame_ornament.png',
+  './assets/ui/ny27_frame_ornament_portrait.png',
+  './assets/ui/ny27_cta_button.png',
+  './assets/ui/ny27_name_plaque.png',
 ]) {
   assert.equal(extractCanonicalAssetPath(p), p, `extractCanonicalAssetPath 必须保留原路径: ${p}`);
   const cands = getAssetCandidates(p);
   assert.ok(cands.includes(p), `getAssetCandidates 必须包含源站路径 ${p}`);
-  assert.ok(fs.existsSync(path.join('public', p.replace(/^\.\//, ''))), `缺少占位资产文件: ${p}`);
+  assert.ok(fs.existsSync(path.join('public', p.replace(/^\.\//, ''))), `缺少生产资产文件: ${p}`);
 }
 
 console.log(
