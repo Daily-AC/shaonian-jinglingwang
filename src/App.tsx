@@ -5830,18 +5830,34 @@ export default function App() {
   }, []);
 
   const handleToggleFullscreen = useCallback(() => {
+    const unsupportedMsg = '当前浏览器不支持网页全屏，可直接横屏游玩或添加到桌面';
     const el = stageWrapRef.current ?? document.documentElement;
+    if (document.fullscreenElement) {
+      try {
+        const exitPromise = document.exitFullscreen?.();
+        if (exitPromise && typeof exitPromise.catch === 'function') {
+          void exitPromise.catch(() => {});
+        }
+      } catch {
+        // 忽略退出全屏时的浏览器异常
+      }
+      return;
+    }
+    if (document.fullscreenEnabled === false || typeof el.requestFullscreen !== 'function') {
+      showToast(unsupportedMsg, 3400);
+      return;
+    }
     try {
-      const p = !document.fullscreenElement
-        ? el.requestFullscreen?.()
-        : document.exitFullscreen?.();
-      if (p && typeof p.catch === 'function') {
-        void p.catch(() => {});
+      const enterPromise = el.requestFullscreen();
+      if (enterPromise && typeof enterPromise.catch === 'function') {
+        void enterPromise.catch(() => {
+          showToast(unsupportedMsg, 3400);
+        });
       }
     } catch {
-      // 忽略旧版浏览器/内置 WebView 全屏限制
+      showToast(unsupportedMsg, 3400);
     }
-  }, []);
+  }, [showToast]);
 
   const handleClaimShinyBonus = useCallback(() => {
     const cur = saveRef.current;
@@ -9761,11 +9777,21 @@ export default function App() {
         <MobilePortraitBar
           onEnterLandscapeFullscreen={() => {
             void (async () => {
-              try {
-                const el = document.documentElement;
-                if (!document.fullscreenElement && el.requestFullscreen) {
-                  await el.requestFullscreen();
+              const unsupportedMsg = '当前浏览器不支持网页全屏，可直接横屏游玩或添加到桌面';
+              const el = document.documentElement;
+              if (!document.fullscreenElement) {
+                if (document.fullscreenEnabled === false || typeof el.requestFullscreen !== 'function') {
+                  showToast(unsupportedMsg, 3400);
+                  return;
                 }
+                try {
+                  await el.requestFullscreen();
+                } catch {
+                  showToast(unsupportedMsg, 3400);
+                  return;
+                }
+              }
+              try {
                 const orient = window.screen?.orientation as
                   | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
                   | undefined;
