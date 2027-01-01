@@ -11,6 +11,7 @@ import type { MapId, SaveSlot, SpeciesDef, SpriteInstance, Stats } from '../src/
 import { MAPS } from '../src/data/world.ts';
 import { loadChangelog } from './changelog.ts';
 import { readCount } from './db.ts';
+import type { SpoolPlayerEventRecord, SpoolPlayerEventsResult } from './ops/index.ts';
 
 const QUWAN_ID_RE = /^\d{8}$/;
 const MAX_MISSING_LIST = 30;
@@ -19,6 +20,7 @@ const MAX_ERROR_EVENTS = 15;
 const MAX_RECENT_EVENTS = 50;
 const DEFAULT_RECENT_EVENTS = 30;
 const MAX_GAME_MATCHES = 10;
+const MAX_SQLITE_WINDOW_SCAN_ROWS = 20_000;
 
 const SUMMON_POOL_LABELS: Record<string, string> = {
   manor_summon_lv1: '召唤阵 Lv.1+',
@@ -114,6 +116,7 @@ function sanitizeErrorText(raw: unknown, maxLen = 140): string {
   if (!cleaned) return '(no detail)';
   const stripped = cleaned
     .replace(/\b(Bearer|token|password|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
     .replace(/(https?:\/\/[^\s?#]+)\?[^\s#]*/gi, '$1?[redacted]');
   return Array.from(stripped).slice(0, maxLen).join('');
 }
@@ -641,25 +644,339 @@ function buildPetsDiagResponse(
   };
 }
 
-function summarizeEventMeta(eventName: string, rawMeta: string | null): string | null {
-  if (!rawMeta) return null;
+function summarizeEventMeta(
+  eventName: string,
+  rawMeta: string | null,
+  extra?: { i1?: number; i2?: number },
+): string | null {
+  const isV2ReliabilityEvent =
+    eventName === 'white_screen_detected' ||
+    eventName === 'render_freeze' ||
+    eventName === 'save_sync_anomaly' ||
+    eventName === 'asset_load_error_burst';
+
+  if (!rawMeta) {
+    if (isV2ReliabilityEvent && extra && (extra.i1 || extra.i2)) {
+      return `code=${eventName}, i1=${extra.i1}, i2=${extra.i2}`;
+    }
+    return null;
+  }
   try {
     const parsed = JSON.parse(rawMeta) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     if (eventName === 'client_error') {
       const kind = cleanSingleLine(parsed.kind, 24);
-      const msg = sanitizeErrorText(parsed.message);
-      return kind ? `[${kind}] ${msg}` : msg;
+      const rawMsg = parsed.message !== undefined ? parsed.message : parsed.msg;
+      const msg = sanitizeErrorText(rawMsg);
+      if (kind) return `[${kind}] ${msg}`;
+      if (parsed.message === undefined && parsed.msg !== undefined) {
+        const errName = cleanSingleLine(parsed.name, 24);
+        if (errName) return `[${errName}] ${msg}`;
+      }
+      return msg;
+    }
+    if (isV2ReliabilityEvent) {
+      const rawMsg = parsed.message !== undefined ? parsed.message : parsed.msg;
+      if (rawMsg !== undefined) {
+        return `[${eventName}] ${sanitizeErrorText(rawMsg)}`;
+      }
+      const parts: string[] = [];
+      for (const key of ['kind', 'reason', 'status', 'route', 'fp', 'source'] as const) {
+        const val = cleanSingleLine(parsed[key] !== undefined && parsed[key] !== null ? String(parsed[key]) : null, 32);
+        if (val) parts.push(`${key}=${val}`);
+      }
+      if (extra?.i1) parts.push(`i1=${extra.i1}`);
+      if (extra?.i2) parts.push(`i2=${extra.i2}`);
+      return parts.length > 0 ? `[${eventName}] ${sanitizeErrorText(parts.join(', '))}` : `[${eventName}]`;
     }
     const parts: string[] = [];
     for (const key of ['mode', 'modalKind', 'tab', 'reason', 'quotaKey', 'key', 'mirrorId', 'source'] as const) {
-      const val = cleanSingleLine(parsed[key], 32);
-      if (val) parts.push(`${key}=${val}`);
+      const rawVal = cleanSingleLine(parsed[key], 64);
+      if (rawVal) parts.push(`${key}=${sanitizeErrorText(rawVal, 32)}`);
     }
     return parts.length > 0 ? parts.join(', ') : null;
   } catch {
-    return eventName === 'client_error' ? sanitizeErrorText(rawMeta) : null;
+    if (eventName === 'client_error') return sanitizeErrorText(rawMeta);
+    if (isV2ReliabilityEvent) return `[${eventName}] ${sanitizeErrorText(rawMeta)}`;
+    return null;
   }
+}
+
+/**
+ * O(log N) lookup of the latest `created_at` in `telemetry_events` using `idx_telemetry_created_at`.
+ * Verified via `EXPLAIN QUERY PLAN` to use `SEARCH telemetry_events USING COVERING INDEX idx_telemetry_created_at`.
+ */
+function getLatestTelemetryCreatedAt(rawDb: DatabaseSync): string | null {
+  const row = rawDb
+    .prepare('SELECT MAX(created_at) AS latest FROM telemetry_events')
+    .get() as { latest: string | null } | undefined;
+  return typeof row?.latest === 'string' && row.latest.length > 0 ? row.latest : null;
+}
+
+interface SqlitePlayerEventRow {
+  id: number;
+  created_at: string;
+  session_id: string;
+  event_name: string;
+  map_id: string | null;
+  tutorial_step: number | null;
+  meta_json: string | null;
+}
+
+interface NormalizedClientErrorItem {
+  ts: number;
+  rank: number;
+  createdAt: string;
+  mapId: string | null;
+  mapName: string;
+  tutorialStep: number | null;
+  detail: string | null;
+}
+
+interface NormalizedRecentEventItem {
+  ts: number;
+  rank: number;
+  createdAt: string;
+  eventName: string;
+  mapId: string | null;
+  mapName: string;
+  tutorialStep: number | null;
+  summary: string | null;
+}
+
+interface SqlitePlayerEventsSlice {
+  shortCircuited: boolean;
+  truncated: boolean;
+  totalEvents: number;
+  distinctSessions: number;
+  eventCounts: Record<string, number>;
+  clientErrors: NormalizedClientErrorItem[];
+  recentEvents: NormalizedRecentEventItem[];
+}
+
+function querySqlitePlayerEvents(
+  rawDb: DatabaseSync,
+  quwanId: string,
+  sinceIso: string,
+  limit: number,
+): SqlitePlayerEventsSlice {
+  const latest = getLatestTelemetryCreatedAt(rawDb);
+  if (!latest || latest < sinceIso) {
+    return {
+      shortCircuited: true,
+      truncated: false,
+      totalEvents: 0,
+      distinctSessions: 0,
+      eventCounts: {},
+      clientErrors: [],
+      recentEvents: [],
+    };
+  }
+
+  // Single bounded range scan on `idx_telemetry_created_at (created_at >= ?)`.
+  // Never uses `ORDER BY id DESC` or `GROUP BY event_name` on the full table, so SQLite
+  // stays strictly on `SEARCH telemetry_events USING INDEX idx_telemetry_created_at` even on historical windows.
+  const rows = rawDb
+    .prepare(
+      `SELECT id, created_at, session_id, event_name, map_id, tutorial_step, meta_json
+       FROM (
+         SELECT id, created_at, session_id, quwan_id, event_name, map_id, tutorial_step, meta_json
+         FROM telemetry_events
+         WHERE created_at >= ?
+         ORDER BY created_at DESC
+         LIMIT ?
+       )
+       WHERE quwan_id = ?`,
+    )
+    .all(sinceIso, MAX_SQLITE_WINDOW_SCAN_ROWS, quwanId) as unknown as SqlitePlayerEventRow[];
+
+  // Preserve exact recency order (newest created_at, tie-broken by highest id).
+  rows.sort((a, b) => {
+    if (a.created_at !== b.created_at) return a.created_at > b.created_at ? -1 : 1;
+    return b.id - a.id;
+  });
+
+  const sessions = new Set<string>();
+  const counts = new Map<string, number>();
+  const clientErrors: NormalizedClientErrorItem[] = [];
+  const recentEvents: NormalizedRecentEventItem[] = [];
+
+  for (const r of rows) {
+    sessions.add(r.session_id);
+    counts.set(r.event_name, (counts.get(r.event_name) ?? 0) + 1);
+    const ts = Date.parse(r.created_at);
+    const safeTs = Number.isFinite(ts) ? ts : 0;
+
+    if (r.event_name === 'client_error' && clientErrors.length < MAX_ERROR_EVENTS) {
+      clientErrors.push({
+        ts: safeTs,
+        rank: r.id,
+        createdAt: r.created_at,
+        mapId: r.map_id,
+        mapName: mapNameOf(r.map_id),
+        tutorialStep: r.tutorial_step,
+        detail: summarizeEventMeta('client_error', r.meta_json),
+      });
+    }
+    if (recentEvents.length < limit) {
+      recentEvents.push({
+        ts: safeTs,
+        rank: r.id,
+        createdAt: r.created_at,
+        eventName: r.event_name,
+        mapId: r.map_id,
+        mapName: mapNameOf(r.map_id),
+        tutorialStep: r.tutorial_step,
+        summary: summarizeEventMeta(r.event_name, r.meta_json),
+      });
+    }
+  }
+
+  // Detect whether the historical window exceeded our scan cap via covering-index seek (O(cap) index-only, no table lookup).
+  const overflowProbe = rawDb
+    .prepare(
+      `SELECT 1 AS over
+       FROM telemetry_events
+       WHERE created_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 1 OFFSET ?`,
+    )
+    .get(sinceIso, MAX_SQLITE_WINDOW_SCAN_ROWS) as { over?: number } | undefined;
+
+  const sortedCounts = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 20);
+
+  return {
+    shortCircuited: false,
+    truncated: Boolean(overflowProbe?.over),
+    totalEvents: rows.length,
+    distinctSessions: sessions.size,
+    eventCounts: Object.fromEntries(sortedCounts),
+    clientErrors,
+    recentEvents,
+  };
+}
+
+function mapSpoolRecordToError(r: SpoolPlayerEventRecord): NormalizedClientErrorItem {
+  return {
+    ts: r.ts,
+    rank: r.fileRank * 1_000_000 + r.lineNo,
+    createdAt: r.createdAt,
+    mapId: r.mapId,
+    mapName: mapNameOf(r.mapId),
+    tutorialStep: r.tutorialStep,
+    detail: summarizeEventMeta(r.eventName, r.metaJson, { i1: r.i1, i2: r.i2 }),
+  };
+}
+
+function mapSpoolRecordToRecent(r: SpoolPlayerEventRecord): NormalizedRecentEventItem {
+  return {
+    ts: r.ts,
+    rank: r.fileRank * 1_000_000 + r.lineNo,
+    createdAt: r.createdAt,
+    eventName: r.eventName,
+    mapId: r.mapId,
+    mapName: mapNameOf(r.mapId),
+    tutorialStep: r.tutorialStep,
+    summary: summarizeEventMeta(r.eventName, r.metaJson, { i1: r.i1, i2: r.i2 }),
+  };
+}
+
+function formatPlayerEventsPayload(
+  quwanId: string,
+  hours: number,
+  sinceIso: string,
+  limit: number,
+  sqliteSlice: SqlitePlayerEventsSlice,
+  spoolResult: SpoolPlayerEventsResult | null,
+  spoolErrorNote?: string,
+) {
+  const spoolHasData = Boolean(spoolResult && spoolResult.totalEvents > 0);
+  const sqliteHasData = sqliteSlice.totalEvents > 0;
+
+  const mergedCounts = new Map<string, number>();
+  for (const [k, v] of Object.entries(sqliteSlice.eventCounts)) {
+    mergedCounts.set(k, (mergedCounts.get(k) ?? 0) + v);
+  }
+  if (spoolResult) {
+    for (const [k, v] of Object.entries(spoolResult.eventCounts)) {
+      mergedCounts.set(k, (mergedCounts.get(k) ?? 0) + v);
+    }
+  }
+  const topCounts = [...mergedCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 20);
+
+  const mergedErrors: NormalizedClientErrorItem[] = [
+    ...sqliteSlice.clientErrors,
+    ...(spoolResult ? spoolResult.clientErrors.map(mapSpoolRecordToError) : []),
+  ]
+    .sort((a, b) => b.ts - a.ts || b.rank - a.rank)
+    .slice(0, MAX_ERROR_EVENTS);
+
+  const mergedRecent: NormalizedRecentEventItem[] = [
+    ...sqliteSlice.recentEvents,
+    ...(spoolResult ? spoolResult.recentEvents.map(mapSpoolRecordToRecent) : []),
+  ]
+    .sort((a, b) => b.ts - a.ts || b.rank - a.rank)
+    .slice(0, limit);
+
+  let source: 'spool' | 'sqlite' | 'mixed' | 'none';
+  if (spoolHasData && sqliteHasData) source = 'mixed';
+  else if (spoolHasData) source = 'spool';
+  else if (sqliteHasData) source = 'sqlite';
+  else if (spoolResult?.available) source = 'spool';
+  else if (!sqliteSlice.shortCircuited) source = 'sqlite';
+  else source = 'none';
+
+  const notes: string[] = [];
+  if (spoolErrorNote) notes.push(spoolErrorNote);
+  if (spoolResult?.degradedReason === 'dir_missing') notes.push('obs-spool 目录不存在，已安全降级');
+  if (spoolResult?.degradedReason === 'dir_unreadable') notes.push('obs-spool 目录不可读，已安全降级');
+  if (spoolResult?.truncated) notes.push(`obs-spool 扫描已达预算上限(${spoolResult.truncatedReason})，返回近期已收集事件`);
+  if (spoolResult && spoolResult.corruptFiles > 0) {
+    notes.push(`已跳过 ${spoolResult.corruptFiles} 个损坏 spool 文件`);
+  }
+  if (sqliteSlice.truncated) {
+    notes.push(`历史 SQLite 时间窗扫描已达上限(${MAX_SQLITE_WINDOW_SCAN_ROWS} 行)，返回窗口内最新部分`);
+  }
+
+  return {
+    ok: true,
+    quwanId,
+    windowHours: hours,
+    since: sinceIso,
+    totalEvents: sqliteSlice.totalEvents + (spoolResult?.totalEvents ?? 0),
+    distinctSessions: sqliteSlice.distinctSessions + (spoolResult?.distinctSessions ?? 0),
+    eventCounts: Object.fromEntries(topCounts),
+    clientErrors: mergedErrors.map(({ createdAt, mapId, mapName, tutorialStep, detail }) => ({
+      createdAt,
+      mapId,
+      mapName,
+      tutorialStep,
+      detail,
+    })),
+    recentEvents: mergedRecent.map(({ createdAt, eventName, mapId, mapName, tutorialStep, summary }) => ({
+      createdAt,
+      eventName,
+      mapId,
+      mapName,
+      tutorialStep,
+      summary,
+    })),
+    source,
+    sourceMeta: {
+      spoolActive: Boolean(spoolResult?.available),
+      spoolFilesScanned: spoolResult?.filesScanned ?? 0,
+      spoolFilesSkipped: spoolResult?.filesSkipped ?? 0,
+      spoolCorruptFiles: spoolResult?.corruptFiles ?? 0,
+      spoolTruncated: Boolean(spoolResult?.truncated),
+      sqliteShortCircuited: sqliteSlice.shortCircuited,
+      sqliteTruncated: sqliteSlice.truncated,
+      ...(notes.length > 0 ? { note: notes.join('；') } : {}),
+    },
+  };
 }
 
 function buildPlayerEventsResponse(
@@ -670,81 +987,8 @@ function buildPlayerEventsResponse(
   nowMs: number,
 ) {
   const sinceIso = new Date(nowMs - hours * 3_600_000).toISOString();
-
-  const summaryRow = rawDb
-    .prepare(
-      `SELECT COUNT(*) AS total_events, COUNT(DISTINCT session_id) AS distinct_sessions
-       FROM telemetry_events
-       WHERE quwan_id = ? AND created_at >= ?`,
-    )
-    .get(quwanId, sinceIso) as { total_events: number; distinct_sessions: number } | undefined;
-
-  const groupedRows = rawDb
-    .prepare(
-      `SELECT event_name, COUNT(*) AS cnt
-       FROM telemetry_events
-       WHERE quwan_id = ? AND created_at >= ?
-       GROUP BY event_name
-       ORDER BY cnt DESC, event_name ASC
-       LIMIT 20`,
-    )
-    .all(quwanId, sinceIso) as Array<{ event_name: string; cnt: number }>;
-
-  const errorRows = rawDb
-    .prepare(
-      `SELECT created_at, map_id, tutorial_step, meta_json
-       FROM telemetry_events
-       WHERE quwan_id = ? AND event_name = 'client_error' AND created_at >= ?
-       ORDER BY id DESC
-       LIMIT ?`,
-    )
-    .all(quwanId, sinceIso, MAX_ERROR_EVENTS) as Array<{
-    created_at: string;
-    map_id: string | null;
-    tutorial_step: number | null;
-    meta_json: string | null;
-  }>;
-
-  const recentRows = rawDb
-    .prepare(
-      `SELECT created_at, event_name, map_id, tutorial_step, meta_json
-       FROM telemetry_events
-       WHERE quwan_id = ? AND created_at >= ?
-       ORDER BY id DESC
-       LIMIT ?`,
-    )
-    .all(quwanId, sinceIso, limit) as Array<{
-    created_at: string;
-    event_name: string;
-    map_id: string | null;
-    tutorial_step: number | null;
-    meta_json: string | null;
-  }>;
-
-  return {
-    ok: true,
-    quwanId,
-    windowHours: hours,
-    since: sinceIso,
-    totalEvents: readCount(summaryRow?.total_events),
-    distinctSessions: readCount(summaryRow?.distinct_sessions),
-    eventCounts: Object.fromEntries(groupedRows.map((r) => [r.event_name, Number(r.cnt)])),
-    clientErrors: errorRows.map((r) => ({
-      createdAt: r.created_at,
-      mapId: r.map_id,
-      mapName: mapNameOf(r.map_id),
-      tutorialStep: r.tutorial_step,
-      detail: summarizeEventMeta('client_error', r.meta_json),
-    })),
-    recentEvents: recentRows.map((r) => ({
-      createdAt: r.created_at,
-      eventName: r.event_name,
-      mapId: r.map_id,
-      mapName: mapNameOf(r.map_id),
-      tutorialStep: r.tutorial_step,
-      summary: summarizeEventMeta(r.event_name, r.meta_json),
-    })),
-  };
+  const sqliteSlice = querySqlitePlayerEvents(rawDb, quwanId, sinceIso, limit);
+  return formatPlayerEventsPayload(quwanId, hours, sinceIso, limit, sqliteSlice, null);
 }
 
 function buildGameLookupResponse(
@@ -755,18 +999,29 @@ function buildGameLookupResponse(
     now: () => number;
     getWsOnlineCount: () => number;
     getBuildId: () => string | null;
+    getSpoolRecentErrors15m?: (nowMs: number) => { count: number; affectedSessions: number };
   },
 ) {
   const nowMs = deps.now();
   const changelog = loadChangelog();
   const since15m = new Date(nowMs - 15 * 60_000).toISOString();
-  const errRow = rawDb
-    .prepare(
-      `SELECT COUNT(*) AS err_count, COUNT(DISTINCT session_id) AS affected_sessions
-       FROM telemetry_events
-       WHERE event_name = 'client_error' AND created_at >= ?`,
-    )
-    .get(since15m) as { err_count: number; affected_sessions: number } | undefined;
+  const latestTelemetryAt = getLatestTelemetryCreatedAt(rawDb);
+  let sqliteErrCount = 0;
+  let sqliteAffectedSessions = 0;
+  if (latestTelemetryAt !== null && latestTelemetryAt >= since15m) {
+    const errRow = rawDb
+      .prepare(
+        `SELECT COUNT(*) AS err_count, COUNT(DISTINCT session_id) AS affected_sessions
+         FROM telemetry_events
+         WHERE event_name = 'client_error' AND created_at >= ?`,
+      )
+      .get(since15m) as { err_count: number; affected_sessions: number } | undefined;
+    sqliteErrCount = readCount(errRow?.err_count);
+    sqliteAffectedSessions = readCount(errRow?.affected_sessions);
+  }
+  const spoolErr = deps.getSpoolRecentErrors15m ? deps.getSpoolRecentErrors15m(nowMs) : null;
+  const recentErrCount = sqliteErrCount + (spoolErr?.count ?? 0);
+  const recentAffectedSessions = sqliteAffectedSessions + (spoolErr?.affectedSessions ?? 0);
 
   const qNorm = query.trim().toLowerCase();
   let speciesMatches: Array<Record<string, unknown>> = [];
@@ -825,8 +1080,8 @@ function buildGameLookupResponse(
       totalPlayableSpecies: ALL_SPECIES.length,
     },
     recentErrors15m: {
-      count: readCount(errRow?.err_count),
-      affectedSessions: readCount(errRow?.affected_sessions),
+      count: recentErrCount,
+      affectedSessions: recentAffectedSessions,
     },
     recentReleases: changelog.releases.slice(0, 5).map((r) => ({
       version: r.version,
@@ -854,6 +1109,16 @@ export interface BotDiagHandlerDeps {
   now: () => number;
   getWsOnlineCount: () => number;
   getBuildId: () => string | null;
+  /** Optional bounded async obs-spool reader for `/api/bot/diag/player/:quwanId/events`. */
+  readPlayerSpoolEvents?: (opts: {
+    userId: number;
+    quwanId: string;
+    sinceMs: number;
+    untilMs: number;
+    limit: number;
+  }) => Promise<SpoolPlayerEventsResult | null>;
+  /** Optional in-memory 15m client_error counter from active obs-spooler. */
+  getSpoolRecentErrors15m?: (nowMs: number) => { count: number; affectedSessions: number };
 }
 
 export function createBotDiagRouteHandler(deps: BotDiagHandlerDeps) {
@@ -863,7 +1128,7 @@ export function createBotDiagRouteHandler(deps: BotDiagHandlerDeps) {
     method: string,
     pathname: string,
     searchParams: URLSearchParams,
-  ): boolean {
+  ): boolean | Promise<boolean> {
     if (!pathname.startsWith('/api/bot/diag/')) {
       return false;
     }
@@ -899,6 +1164,7 @@ export function createBotDiagRouteHandler(deps: BotDiagHandlerDeps) {
         now: deps.now,
         getWsOnlineCount: deps.getWsOnlineCount,
         getBuildId: deps.getBuildId,
+        getSpoolRecentErrors15m: deps.getSpoolRecentErrors15m,
       });
       deps.sendJson(res, 200, data, noStoreHeaders);
       return true;
@@ -993,13 +1259,54 @@ export function createBotDiagRouteHandler(deps: BotDiagHandlerDeps) {
         deps.sendJson(res, 404, { error: 'PLAYER_NOT_FOUND', message: '未找到该趣丸号对应的账号' }, noStoreHeaders);
         return true;
       }
-      deps.sendJson(
-        res,
-        200,
-        buildPlayerEventsResponse(deps.rawDb, user.quwan_id, hours, maxEvents, deps.now()),
-        noStoreHeaders,
+      const nowMs = deps.now();
+      const spoolReader = deps.readPlayerSpoolEvents;
+      if (!spoolReader) {
+        deps.sendJson(
+          res,
+          200,
+          buildPlayerEventsResponse(deps.rawDb, user.quwan_id, hours, maxEvents, nowMs),
+          noStoreHeaders,
+        );
+        return true;
+      }
+      const sinceMs = nowMs - hours * 3_600_000;
+      const sinceIso = new Date(sinceMs).toISOString();
+      const sqliteSlice = querySqlitePlayerEvents(deps.rawDb, user.quwan_id, sinceIso, maxEvents);
+      return spoolReader({
+        userId: user.id,
+        quwanId: user.quwan_id,
+        sinceMs,
+        untilMs: nowMs,
+        limit: maxEvents,
+      }).then(
+        (spoolResult) => {
+          deps.sendJson(
+            res,
+            200,
+            formatPlayerEventsPayload(user.quwan_id, hours, sinceIso, maxEvents, sqliteSlice, spoolResult),
+            noStoreHeaders,
+          );
+          return true;
+        },
+        () => {
+          deps.sendJson(
+            res,
+            200,
+            formatPlayerEventsPayload(
+              user.quwan_id,
+              hours,
+              sinceIso,
+              maxEvents,
+              sqliteSlice,
+              null,
+              'obs-spool 读取异常，已安全降级返回',
+            ),
+            noStoreHeaders,
+          );
+          return true;
+        },
       );
-      return true;
     }
 
     deps.sendJson(res, 404, { error: 'NOT_FOUND', message: '未知的诊断接口路径' }, noStoreHeaders);

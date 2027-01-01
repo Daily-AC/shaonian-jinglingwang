@@ -605,6 +605,17 @@ function buildDailyStats(
     if (Number(rollupCount?.cnt ?? 0) > 0) {
       return buildDailyStatsFromRollup(db, date, knownModals, topModalsLimit);
     }
+    return {
+      date,
+      dau: 0,
+      uniqueSessions: 0,
+      totalEvents: 0,
+      topModals: [],
+      zeroClickModals: [...knownModals],
+      ftueFunnel: [],
+      quotaHits: [],
+      cdnStats: [],
+    };
   }
 
   const detailRows = db
@@ -894,31 +905,27 @@ export function buildOpsSummary(
   const errSinceIso = new Date(
     nowMs - Math.max(windowMinutes * 60_000, errorWindowHours * 3_600_000),
   ).toISOString();
-  const errorRows = db
-    .prepare(
-      `
-      SELECT created_at, session_id, meta_json
-      FROM telemetry_events
-      WHERE event_name = 'client_error' AND created_at >= ?
-      ORDER BY id ASC
-    `,
-    )
-    .all(errSinceIso) as unknown as TelemetryErrorDbRow[];
+  const latestTelemetryRow = db
+    .prepare('SELECT MAX(created_at) AS latest FROM telemetry_events')
+    .get() as { latest: string | null } | undefined;
+  const latestTelemetryCreatedAt =
+    typeof latestTelemetryRow?.latest === 'string' && latestTelemetryRow.latest.length > 0
+      ? latestTelemetryRow.latest
+      : null;
 
-  const priorErrorRows = db
-    .prepare(
-      `
-      SELECT created_at, session_id, meta_json
-      FROM telemetry_events
-      WHERE event_name = 'client_error' AND created_at < ?
-    `,
-    )
-    .all(errSinceIso) as unknown as TelemetryErrorDbRow[];
-
-  const historicalFingerprints = new Set<string>();
-  for (const row of priorErrorRows) {
-    historicalFingerprints.add(extractParsedClientError(row.meta_json).fingerprint);
-  }
+  const errorRows: TelemetryErrorDbRow[] =
+    latestTelemetryCreatedAt !== null && latestTelemetryCreatedAt >= errSinceIso
+      ? (db
+          .prepare(
+            `
+            SELECT created_at, session_id, meta_json
+            FROM telemetry_events
+            WHERE event_name = 'client_error' AND created_at >= ?
+            ORDER BY created_at ASC, id ASC
+          `,
+          )
+          .all(errSinceIso) as unknown as TelemetryErrorDbRow[])
+      : [];
 
   const fpMap = new Map<
     string,
@@ -959,6 +966,27 @@ export function buildOpsSummary(
       if (parsed.buildId) acc.sampleBuildId = parsed.buildId;
       if (parsed.stack) acc.sampleStack = parsed.stack;
       if (parsed.breadcrumbs) acc.sampleBreadcrumbs = parsed.breadcrumbs;
+    }
+  }
+
+  // Only scan prior historical `client_error` rows when at least one recent error candidate could be `isNew`.
+  // Prevents full historical error-row scans + JSON parsing on frozen `telemetry_events` tables.
+  const historicalFingerprints = new Set<string>();
+  const needsPriorFingerprintCheck = [...fpMap.values()].some(
+    (acc) => acc.firstSeenAt >= windowStartIso,
+  );
+  if (needsPriorFingerprintCheck) {
+    const priorErrorRows = db
+      .prepare(
+        `
+        SELECT created_at, session_id, meta_json
+        FROM telemetry_events
+        WHERE event_name = 'client_error' AND created_at < ?
+      `,
+      )
+      .all(errSinceIso) as unknown as TelemetryErrorDbRow[];
+    for (const row of priorErrorRows) {
+      historicalFingerprints.add(extractParsedClientError(row.meta_json).fingerprint);
     }
   }
 

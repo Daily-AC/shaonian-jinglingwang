@@ -5092,6 +5092,32 @@ export class AppDatabase {
     const sinceIso = new Date(nowMs - clampedDays * 86_400_000).toISOString();
     const since24hIso = new Date(nowMs - 86_400_000).toISOString();
 
+    // O(log N) covering-index check: short-circuit cleanly when telemetry_events is empty or frozen before window.
+    const latestRow = this.db
+      .prepare('SELECT MAX(created_at) AS latest FROM telemetry_events')
+      .get() as { latest: string | null } | undefined;
+    const latestCreatedAt =
+      typeof latestRow?.latest === 'string' && latestRow.latest.length > 0
+        ? latestRow.latest
+        : null;
+    if (!latestCreatedAt || latestCreatedAt < sinceIso) {
+      return {
+        days: clampedDays,
+        since: sinceIso,
+        totalEvents: 0,
+        totalLast24h: 0,
+        uniqueSessions: 0,
+        byEvent: [],
+        funnel: TELEMETRY_FUNNEL_STEPS.map((step) => ({
+          eventName: step,
+          count: 0,
+          uniqueSessions: 0,
+          last24hCount: 0,
+        })),
+        recentClientErrors: [],
+      };
+    }
+
     const totalsRow = this.db
       .prepare(
         `
@@ -5105,6 +5131,8 @@ export class AppDatabase {
       )
       .get(since24hIso, sinceIso) as TelemetryTotalsRow | undefined;
 
+    // `GROUP BY +event_name` prevents SQLite from scanning the entire `idx_telemetry_event_created`
+    // index before ANALYZE; forces `SEARCH telemetry_events USING INDEX idx_telemetry_created_at (created_at>?)`.
     const eventRows = this.db
       .prepare(
         `
@@ -5115,7 +5143,7 @@ export class AppDatabase {
           SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last_24h_count
         FROM telemetry_events
         WHERE created_at >= ?
-        GROUP BY event_name
+        GROUP BY +event_name
         ORDER BY count DESC, event_name ASC
       `,
       )
@@ -5151,7 +5179,7 @@ export class AppDatabase {
         SELECT id, created_at, session_id, quwan_id, map_id, tutorial_step, meta_json
         FROM telemetry_events
         WHERE event_name = 'client_error' AND created_at >= ?
-        ORDER BY id DESC
+        ORDER BY created_at DESC, id DESC
         LIMIT ?
       `,
       )
