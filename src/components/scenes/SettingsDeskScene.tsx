@@ -1,6 +1,7 @@
 import { useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Sparkle } from 'lucide-react';
 import { getPerfSnapshot, type PerfPreference } from '../../engine/perfProfile.ts';
+import { useWideLandscapeStageWidth } from '../../utils/stageViewportFit.ts';
 import { useV2FocusTrap } from '../../v2/runtime/interactionGuards.ts';
 import { Art, Badge, Scene } from './Scene.tsx';
 import './SettingsDeskScene.css';
@@ -54,11 +55,13 @@ interface DeskProps {
 
 export function SettingsDeskScene({ muted, toggleSound, autoHeal, toggleHeal, pref, choose,
   opened, open, close, title, children }: DeskProps) {
+  const content = useRef<HTMLDivElement>(null);
   const ledger = useRef<HTMLDivElement>(null);
+  useWideLandscapeStageWidth(content, '--desk-stage-width');
   useV2FocusTrap(ledger, opened);
   const current = pref === 'auto' ? getPerfSnapshot().tier : pref;
   return <Scene id="settings" title="游戏设置" background="b2-settings-desk" onClose={close}>
-    <div data-modal-body="true" className="desk-content" data-open={opened}>
+    <div ref={content} data-modal-body="true" className="desk-content" data-open={opened}>
       <div className="desk-table" inert={opened}>
         <h2>游戏设置</h2>
         <div className="sc-tools desk-tools">

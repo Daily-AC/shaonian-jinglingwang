@@ -280,37 +280,37 @@
     scale: 0.78;
   }
   /* Fit the painted scene and its hit targets into the same safe column.
-     atan2/tan gives a unitless ratio of available width to the 16:9 stage. */
+     ManorHud writes unitless --manor-fit / --manor-fit-y and --manor-dock-rise
+     in JS (avoiding CSS trig length ratios, which evaluate to 0 in Safari
+     15.4-16.x / WebKit Bug #263000 and fail on Chromium <111). */
   [class~="viewport-shell"]:has(.courtyard) {
     grid-template-columns: minmax(0, 1fr);
     overflow: clip;
-    --manor-width: min(100vw, 100dvh * 16 / 9);
-    --safe-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
-    --manor-fit: min(1, tan(atan2(var(--safe-width), var(--manor-width))));
+    --manor-fit-safe: var(--manor-fit, 1);
     /* At 80% height the full-size door still clears the altar above it. */
-    --manor-fit-y: max(.8, var(--manor-fit));
-    --manor-control-scale: calc(1 / var(--manor-fit)) calc(1 / var(--manor-fit-y));
-    --dock-step: calc(88px / var(--manor-fit));
-    --dock-rise: max(0px, 2 * env(safe-area-inset-bottom) - max(0px, 100dvh - 56.25vw));
+    --manor-fit-y-safe: var(--manor-fit-y, max(.8, var(--manor-fit-safe)));
+    --manor-control-scale: calc(1 / var(--manor-fit-safe)) calc(1 / var(--manor-fit-y-safe));
+    --dock-step: calc(88px / var(--manor-fit-safe));
+    --dock-rise: var(--manor-dock-rise, max(0px, 2 * env(safe-area-inset-bottom, 0px) - max(0px, 100vh - 56.25vw)));
   }
-  [class~="stage-scaler"]:has(.courtyard) { scale: var(--manor-fit) var(--manor-fit-y); }
+  [class~="stage-scaler"]:has(.courtyard) { scale: var(--manor-fit-safe, 1) var(--manor-fit-y-safe, 1); }
   .courtyard-door {
-    scale: var(--manor-control-scale);
+    scale: var(--manor-control-scale, 1 1);
     transform-origin: bottom left;
   }
   .courtyard-door .courtyard-sign {
-    top: max(46%, 72% - var(--dock-rise));
-    font-size: min(23px, 17px / var(--manor-fit));
+    top: max(46%, 72% - var(--dock-rise, 0px));
+    font-size: min(23px, 17px / var(--manor-fit-safe, 1));
   }
   /* Leave the doorway and the raised home sign clear of the reward. */
   [class~="game-stage"]:has(.courtyard) > [class~="sn-loot-toast"] {
     left: 46%;
     max-width: 26%;
     padding-inline: 10px;
-    translate: 0 calc(-100% - var(--dock-rise));
+    translate: 0 calc(-100% - var(--dock-rise, 0px));
   }
   .courtyard-dock {
-    scale: var(--manor-control-scale);
+    scale: var(--manor-control-scale, 1 1);
     transform-origin: center bottom;
     z-index: 2;
     left: 377px;
@@ -344,17 +344,17 @@
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:not(:first-child, :last-child) {
     /* The live controls end 12 stage units above the painted dock's foot. */
     transform-origin: center calc(100% + 12px);
-    scale: var(--manor-control-scale);
+    scale: var(--manor-control-scale, 1 1);
     top: calc(618px - var(--dock-rise, 0px));
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(2) {
-    left: calc(602px - var(--dock-step));
+    left: calc(602px - var(--dock-step, 88px));
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(3) {
     left: 602px;
   }
   [class~="v2-ow-live-manor"] [aria-label="庄园快捷栏"] button:nth-child(4) {
-    left: calc(602px + var(--dock-step));
+    left: calc(602px + var(--dock-step, 88px));
   }
   [class~="v2-ow-live-manor"] button[aria-label="游戏设置"] {
     top: 14px;

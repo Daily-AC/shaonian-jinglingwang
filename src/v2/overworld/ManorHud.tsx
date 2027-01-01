@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Sparkle } from 'lucide-react';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
+import { useManorLandscapeFit } from '../../utils/stageViewportFit.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import { MANOR_FACILITIES, type ManorFacilityId } from './manorLayout.ts';
 import './ManorHud.css';
@@ -19,8 +20,10 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
 }) {
   const [open, setOpen] = useState(false);
   const [holdingHome, setHoldingHome] = useState(false);
+  const courtyardRef = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const homeHintId = useId();
+  useManorLandscapeFit(courtyardRef, upright);
   function close() {
     setOpen(false);
     toggle.current?.focus({ preventScroll: true });
@@ -28,7 +31,7 @@ export function ManorHud({ upright, free, badge, onVisit, onHome }: {
   useV2EscapeHatch('manor-tools', open, close);
 
   return (
-    <div className="courtyard" data-tools={open ? 'open' : 'closed'}>
+    <div ref={courtyardRef} className="courtyard" data-tools={open ? 'open' : 'closed'}>
       <strong className="courtyard-title"><Picture path="v3-scenes/b2-manor-ribbon.webp" />精灵庄园</strong>
       <div className="courtyard-glints" aria-hidden>
         <Sparkle size={10} style={{ left: 556, top: 310 }} />

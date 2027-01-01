@@ -10,6 +10,7 @@ import { ADVANCED_NATURES_T2, ADVANCED_NATURES_T3, BASIC_NATURES_12, NATURES } f
 import { audio } from '../../engine/audio.ts';
 import { calcStats, getTotalEvs } from '../../engine/core.ts';
 import { Art } from '../../components/scenes/Scene.tsx';
+import { useWideLandscapeStageWidth } from '../../utils/stageViewportFit.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../../v2/runtime/interactionGuards.ts';
 import { BuilderPet, FairBuilderStage, type Sheet } from './FairBuilderStage.tsx';
 import './FairBuilderScene.css';
@@ -201,7 +202,9 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   const [swapSkillIndex, setSwapSkillIndex] = useState<number | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [candidate, setCandidate] = useState<string>();
+  const sceneRef = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
+  useWideLandscapeStageWidth(sceneRef, '--fb-stage-width');
   const safeIdx = Math.min(selectedSlot, team.length - 1);
   const activeEntry = team[safeIdx];
   const adding = selectedSlot >= team.length;
@@ -401,7 +404,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   const tabs = [['skills', '招式'], ['details', '性格与外观'], ['effort', '努力分配']] as const;
 
   return (
-    <div className="sc-scene fb-scene" data-scene="fair-builder" data-open={!!sheet}>
+    <div ref={sceneRef} className="sc-scene fb-scene" data-scene="fair-builder" data-open={!!sheet}>
       <FairBuilderStage team={team} slot={sheet ? selectedSlot : safeIdx} opened={!!sheet} open={open}
         save={handleSave} start={onStartMatch} quick={() => {
           audio.playSfx('badge');
