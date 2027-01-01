@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Dumbbell, Plus, Sparkle, Swords } from 'lucide-react';
-import { Art, Badge, SceneAction } from '../../components/scenes/Scene.tsx';
+import { Art } from '../../components/scenes/Scene.tsx';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { getSpriteAnchor } from '../../v2/runtime/spriteAnchors.ts';
@@ -72,10 +72,18 @@ export function FairBuilderStage({ team, slot, opened, open, quick, save, start 
       {[[78,295,11],[225,380,11],[527,392,11],[745,439,10],[435,218,11],[1043,122,14],[1184,365,12]].map(([x,y,size]) =>
         <Sparkle aria-hidden key={x} size={size} className="sc-glint"
           style={{ left: x / 12.8 + '%', top: y / 7.2 + '%', pointerEvents: 'none' }} />)}
-      <div className="sc-tools fb-tools"><Badge icon="./assets/v2/overworld/mini_friends.png" onClick={quick}>一键配队</Badge></div>
+      <div className="fb-tools">
+        <button type="button" className="fb-badge" onClick={quick}>
+          <Art path="./assets/v2/overworld/mini_friends.png" />一键配队
+        </button>
+      </div>
       <button type="button" className="fb-shortcut" aria-label={'第 ' + (slot + 1) + ' 位努力分配'}
         onClick={() => open(slot, 'effort')}><Dumbbell />努力分配</button>
-      <SceneAction plate="match" onClick={save}>保存队伍</SceneAction>
+      <button type="button" className="fb-save-action" data-plate="match" onClick={save}>
+        <Art path="./assets/v3-scenes/match.webp" />
+        <span>保存队伍</span>
+        <Sparkle aria-hidden size={19} /><Sparkle aria-hidden size={13} /><Sparkle aria-hidden size={9} />
+      </button>
       {start && <button type="button" className="fb-shortcut fb-start" onClick={start}><Swords />去开战</button>}
     </>}
   </div>;

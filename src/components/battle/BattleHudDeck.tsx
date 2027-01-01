@@ -294,11 +294,11 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
 
         <div className="battle-hd-hud-bars">
           <div className="battle-hd-hud-meta">
-            <span className="stroke-text tabular" style={{ fontSize: 16, fontWeight: 900, color: '#FFE85E' }}>
+            <span className="battle-hd-stroke tabular" style={{ fontSize: 16, fontWeight: 900, color: '#FFE85E' }}>
               Lv.{activePlayer.level}
             </span>
             <span
-              className="stroke-text"
+              className="battle-hd-stroke"
               style={{ fontSize: 15, fontWeight: 900, color: activePlayer.gender === 'M' ? '#4CE3FF' : '#FF78A8' }}
             >
               {activePlayer.gender === 'M' ? '♂' : '♀'}
@@ -316,7 +316,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
 
           <div className="battle-hd-hp-row">
             <div className="battle-hd-nameplate battle-hd-nameplate--player">
-              <span className="stroke-text battle-hd-nameplate-text">{spriteLabel(activePlayer)}</span>
+              <span className="battle-hd-stroke battle-hd-nameplate-text">{spriteLabel(activePlayer)}</span>
             </div>
             <div className="battle-hd-wood-rail battle-hd-wood-rail--left">
               <div className="hp-bar-slant-left battle-hd-hp-track" style={{ width: '100%', height: 22 }}>
@@ -401,12 +401,12 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
                 <ElementBadge key={t} type={t} size={22} />
               ))}
               <span
-                className="stroke-text"
+                className="battle-hd-stroke"
                 style={{ fontSize: 15, fontWeight: 900, color: activeEnemy.gender === 'M' ? '#4CE3FF' : '#FF78A8' }}
               >
                 {activeEnemy.gender === 'M' ? '♂' : '♀'}
               </span>
-              <span className="stroke-text tabular" style={{ fontSize: 16, fontWeight: 900, color: '#FFE85E' }}>
+              <span className="battle-hd-stroke tabular" style={{ fontSize: 16, fontWeight: 900, color: '#FFE85E' }}>
                 Lv.{activeEnemy.level}
               </span>
             </div>
@@ -424,7 +424,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
               </div>
             </div>
             <div className="battle-hd-nameplate battle-hd-nameplate--enemy">
-              <span className="stroke-text battle-hd-nameplate-text">{spriteLabel(activeEnemy)}</span>
+              <span className="battle-hd-stroke battle-hd-nameplate-text">{spriteLabel(activeEnemy)}</span>
             </div>
           </div>
 
@@ -690,7 +690,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                         </span>
                       </div>
                       <div className="battle-hd-skill-right">
-                        <div className="stroke-text battle-hd-skill-name">
+                        <div className="battle-hd-stroke battle-hd-skill-name">
                           {sk.name}
                         </div>
                         <div className="battle-hd-skill-div" aria-hidden="true" />
@@ -1251,7 +1251,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     }}
                   />
                 )}
-                <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
+                <span className="battle-hd-stroke" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                   道具
                 </span>
               </button>
@@ -1276,7 +1276,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
               }}
             >
               <UiIcon name="challenge" size={28} />
-              <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
+              <span className="battle-hd-stroke" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                 战斗
               </span>
             </button>
@@ -1301,7 +1301,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                 }}
               >
                 <UiIcon name="party" size={28} />
-                <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
+                <span className="battle-hd-stroke" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                   精灵
                 </span>
               </button>
@@ -1322,7 +1322,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                 onClick={onEscape}
               >
                 <HandPaintedIcon name="boot" size={28} />
-                <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
+                <span className="battle-hd-stroke" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                   逃跑
                 </span>
               </button>
