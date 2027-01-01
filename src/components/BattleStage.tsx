@@ -543,7 +543,7 @@ const BuffChipColumn: React.FC<{
           title="雨天：水、虫、钢系防御与特防翻倍"
           style={{
             background: 'linear-gradient(180deg, #38BDF8 0%, #0284C7 100%)',
-            WebkitTextStroke: '2px #062847',
+            textShadow: '1px 0 0 #062847, -1px 0 0 #062847, 0 1px 0 #062847, 0 -1px 0 #062847, 0.8px 0.8px 0 #062847, -0.8px 0.8px 0 #062847, 0.8px -0.8px 0 #062847, -0.8px -0.8px 0 #062847',
             fontSize: 13,
           }}
         >
@@ -555,7 +555,7 @@ const BuffChipColumn: React.FC<{
           className="sn-stat-pill"
           style={{
             background: 'linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%)',
-            WebkitTextStroke: '2px #0B1F4A',
+            textShadow: '1px 0 0 #0B1F4A, -1px 0 0 #0B1F4A, 0 1px 0 #0B1F4A, 0 -1px 0 #0B1F4A, 0.8px 0.8px 0 #0B1F4A, -0.8px 0.8px 0 #0B1F4A, 0.8px -0.8px 0 #0B1F4A, -0.8px -0.8px 0 #0B1F4A',
             fontSize: 13,
           }}
         >
@@ -3885,7 +3885,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             />
             <div>
               <div style={{ fontSize: 13, fontWeight: 900, color: '#06324A', letterSpacing: '0.06em' }}>训练师出战</div>
-              <div style={{ fontSize: 34, fontWeight: 900, color: '#FFF', WebkitTextStroke: '3.5px #072940', paintOrder: 'stroke fill' }}>
+              <div style={{ fontSize: 34, fontWeight: 900, color: '#FFF', textShadow: '1.75px 0 0 #072940, -1.75px 0 0 #072940, 0 1.75px 0 #072940, 0 -1.75px 0 #072940, 1.4px 1px 0 #072940, -1.4px 1px 0 #072940, 1.4px -1px 0 #072940, -1.4px -1px 0 #072940, 0 2px 3px rgba(7,41,64,0.75)' }}>
                 {playerName}
               </div>
               <div style={{ fontSize: 15, fontWeight: 900, color: '#FFF6B8', textShadow: '0 2px 0 #072940' }}>
@@ -3925,7 +3925,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       ? '野生遭遇'
                       : '竞技对决'}
               </div>
-              <div style={{ fontSize: 32, fontWeight: 900, color: '#FFF', WebkitTextStroke: '3.5px #420B02', paintOrder: 'stroke fill' }}>
+              <div style={{ fontSize: 32, fontWeight: 900, color: '#FFF', textShadow: '1.75px 0 0 #420B02, -1.75px 0 0 #420B02, 0 1.75px 0 #420B02, 0 -1.75px 0 #420B02, 1.4px 1px 0 #420B02, -1.4px 1px 0 #420B02, 1.4px -1px 0 #420B02, -1.4px -1px 0 #420B02, 0 2px 3px rgba(66,11,2,0.75)' }}>
                 {config.enemyTrainerName ?? spriteLabel(activeEnemy)}
               </div>
               <div style={{ fontSize: 15, fontWeight: 900, color: '#FFF2A8', textShadow: '0 2px 0 #420B02' }}>
@@ -4152,8 +4152,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             fontWeight: 900,
                             fontStyle: 'italic',
                             color: '#FFE65E',
-                            WebkitTextStroke: '3.2px #4A1002',
-                            paintOrder: 'stroke fill',
+                            textShadow: '1.6px 0 0 #4A1002, -1.6px 0 0 #4A1002, 0 1.6px 0 #4A1002, 0 -1.6px 0 #4A1002, 1.2px 0.9px 0 #4A1002, -1.2px 0.9px 0 #4A1002, 1.2px -0.9px 0 #4A1002, -1.2px -0.9px 0 #4A1002',
                             filter: 'drop-shadow(0 0 10px rgba(255,168,28,0.88))',
                             whiteSpace: 'nowrap',
                           }}
@@ -4429,8 +4428,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                           fontSize: 13,
                           fontWeight: 900,
                           color: '#FFFFFF',
-                          WebkitTextStroke: '1.6px #07284A',
-                          paintOrder: 'stroke fill',
+                          textShadow: '1px 0 0 #07284A, -1px 0 0 #07284A, 0 1px 0 #07284A, 0 -1px 0 #07284A, 0.8px 0.8px 0 #07284A, -0.8px 0.8px 0 #07284A, 0.8px -0.8px 0 #07284A, -0.8px -0.8px 0 #07284A',
                         }}
                       >
                         性格 {caughtSprite.nature}（{natDelta}）
@@ -4728,8 +4726,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                               fontStyle: 'italic',
                               lineHeight: 1.1,
                               color: '#52EAFF',
-                              WebkitTextStroke: '2.8px #052248',
-                              paintOrder: 'stroke fill',
+                              textShadow: '1.4px 0 0 #052248, -1.4px 0 0 #052248, 0 1.4px 0 #052248, 0 -1.4px 0 #052248, 1.1px 0.8px 0 #052248, -1.1px 0.8px 0 #052248, 1.1px -0.8px 0 #052248, -1.1px -0.8px 0 #052248',
                               filter: 'drop-shadow(0 0 6px rgba(56, 216, 255, 0.7))',
                             }}
                           >
@@ -5043,8 +5040,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                               fontSize: 13,
                               fontWeight: 900,
                               color: '#FFFFFF',
-                              WebkitTextStroke: '1.8px #2A0E04',
-                              paintOrder: 'stroke fill',
+                              textShadow: '1px 0 0 #2A0E04, -1px 0 0 #2A0E04, 0 1px 0 #2A0E04, 0 -1px 0 #2A0E04, 0.8px 0.8px 0 #2A0E04, -0.8px 0.8px 0 #2A0E04, 0.8px -0.8px 0 #2A0E04, -0.8px -0.8px 0 #2A0E04',
                               whiteSpace: 'nowrap',
                             }}
                           >

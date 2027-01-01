@@ -86,8 +86,7 @@ export const ElementBadge: React.FC<{ type: ElementType; size?: number; fontSize
         fontSize: fontSize ?? Math.max(11, Math.round(size * 0.56)),
         fontWeight: 900,
         color: '#FFFFFF',
-        WebkitTextStroke: '1.6px #1E0B03',
-        paintOrder: 'stroke fill',
+        textShadow: '1px 0 0 #1E0B03, -1px 0 0 #1E0B03, 0 1px 0 #1E0B03, 0 -1px 0 #1E0B03, 0.8px 0.8px 0 #1E0B03, -0.8px 0.8px 0 #1E0B03, 0.8px -0.8px 0 #1E0B03, -0.8px -0.8px 0 #1E0B03',
       }}
     >
       {m.short}

@@ -24,6 +24,113 @@
   background: #6dc0f4;
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
   color: #3e1f0d;
+  /* Cross-engine text outline tokens (zero -webkit-text-stroke / HTML paint-order so Chromium <123 TBS X5 renders crisp light glyphs) */
+  --v2-bat-outline-sm:
+    1px 0 0 #1f0c03,
+    -1px 0 0 #1f0c03,
+    0 1px 0 #1f0c03,
+    0 -1px 0 #1f0c03,
+    0.8px 0.8px 0 #1f0c03,
+    -0.8px 0.8px 0 #1f0c03,
+    0.8px -0.8px 0 #1f0c03,
+    -0.8px -0.8px 0 #1f0c03,
+    0 1.4px 1.2px rgba(24, 9, 2, 0.7);
+  --v2-bat-outline-md:
+    1.4px 0 0 #1c0b03,
+    -1.4px 0 0 #1c0b03,
+    0 1.4px 0 #1c0b03,
+    0 -1.4px 0 #1c0b03,
+    1.2px 0.7px 0 #1c0b03,
+    -1.2px 0.7px 0 #1c0b03,
+    1.2px -0.7px 0 #1c0b03,
+    -1.2px -0.7px 0 #1c0b03,
+    0.7px 1.2px 0 #1c0b03,
+    -0.7px 1.2px 0 #1c0b03,
+    0.7px -1.2px 0 #1c0b03,
+    -0.7px -1.2px 0 #1c0b03,
+    0.7px 0 0 #1c0b03,
+    -0.7px 0 0 #1c0b03,
+    0 0.7px 0 #1c0b03,
+    0 -0.7px 0 #1c0b03,
+    0 1.8px 1.5px rgba(20, 8, 2, 0.76);
+  --v2-bat-outline-gender-m:
+    1.3px 0 0 #0f2547,
+    -1.3px 0 0 #0f2547,
+    0 1.3px 0 #0f2547,
+    0 -1.3px 0 #0f2547,
+    1.1px 0.65px 0 #0f2547,
+    -1.1px 0.65px 0 #0f2547,
+    1.1px -0.65px 0 #0f2547,
+    -1.1px -0.65px 0 #0f2547,
+    0.65px 1.1px 0 #0f2547,
+    -0.65px 1.1px 0 #0f2547,
+    0.65px -1.1px 0 #0f2547,
+    -0.65px -1.1px 0 #0f2547,
+    0.65px 0 0 #0f2547,
+    -0.65px 0 0 #0f2547,
+    0 0.65px 0 #0f2547,
+    0 -0.65px 0 #0f2547,
+    0 1.6px 1.4px rgba(10, 24, 48, 0.76);
+  --v2-bat-outline-lg:
+    1.75px 0 0 #180903,
+    -1.75px 0 0 #180903,
+    0 1.75px 0 #180903,
+    0 -1.75px 0 #180903,
+    1.5px 0.9px 0 #180903,
+    -1.5px 0.9px 0 #180903,
+    1.5px -0.9px 0 #180903,
+    -1.5px -0.9px 0 #180903,
+    0.9px 1.5px 0 #180903,
+    -0.9px 1.5px 0 #180903,
+    0.9px -1.5px 0 #180903,
+    -0.9px -1.5px 0 #180903,
+    0.9px 0 0 #180903,
+    -0.9px 0 0 #180903,
+    0 0.9px 0 #180903,
+    0 -0.9px 0 #180903,
+    0 2px 3px rgba(18, 7, 2, 0.84);
+  --v2-bat-outline-hero:
+    2.9px 0 0 #7c1c0c,
+    -2.9px 0 0 #7c1c0c,
+    0 2.9px 0 #7c1c0c,
+    0 -2.9px 0 #7c1c0c,
+    2.5px 1.45px 0 #7c1c0c,
+    -2.5px 1.45px 0 #7c1c0c,
+    2.5px -1.45px 0 #7c1c0c,
+    -2.5px -1.45px 0 #7c1c0c,
+    1.45px 2.5px 0 #7c1c0c,
+    -1.45px 2.5px 0 #7c1c0c,
+    1.45px -2.5px 0 #7c1c0c,
+    -1.45px -2.5px 0 #7c1c0c,
+    1.5px 0 0 #7c1c0c,
+    -1.5px 0 0 #7c1c0c,
+    0 1.5px 0 #7c1c0c,
+    0 -1.5px 0 #7c1c0c,
+    1.1px 1.1px 0 #7c1c0c,
+    -1.1px 1.1px 0 #7c1c0c,
+    1.1px -1.1px 0 #7c1c0c,
+    -1.1px -1.1px 0 #7c1c0c;
+  --v2-bat-outline-hero-urgent:
+    2.9px 0 0 #7f0a0a,
+    -2.9px 0 0 #7f0a0a,
+    0 2.9px 0 #7f0a0a,
+    0 -2.9px 0 #7f0a0a,
+    2.5px 1.45px 0 #7f0a0a,
+    -2.5px 1.45px 0 #7f0a0a,
+    2.5px -1.45px 0 #7f0a0a,
+    -2.5px -1.45px 0 #7f0a0a,
+    1.45px 2.5px 0 #7f0a0a,
+    -1.45px 2.5px 0 #7f0a0a,
+    1.45px -2.5px 0 #7f0a0a,
+    -1.45px -2.5px 0 #7f0a0a,
+    1.5px 0 0 #7f0a0a,
+    -1.5px 0 0 #7f0a0a,
+    0 1.5px 0 #7f0a0a,
+    0 -1.5px 0 #7f0a0a,
+    1.1px 1.1px 0 #7f0a0a,
+    -1.1px 1.1px 0 #7f0a0a,
+    1.1px -1.1px 0 #7f0a0a,
+    -1.1px -1.1px 0 #7f0a0a;
 }
 
 /* Sunlit 3-slice cream-gold micro capsule backing for weather label & Pokéball holsters */
@@ -237,22 +344,20 @@
   font-weight: 900;
   font-style: italic;
   color: #ffe885;
-  -webkit-text-stroke: 3px #2b1204;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
   letter-spacing: 0.02em;
 }
 
 .v2-bat-gender {
   font-size: 17px;
   font-weight: 900;
-  -webkit-text-stroke: 2.5px #220d03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
   line-height: 1;
 }
 
 .v2-bat-gender--m {
   color: #8ce4ff;
-  -webkit-text-stroke: 2.6px #0f2547;
+  text-shadow: var(--v2-bat-outline-gender-m);
 }
 
 .v2-bat-gender--f {
@@ -315,8 +420,7 @@
   font-size: 16px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 3px #1a0a03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
   line-height: 1;
 }
 
@@ -342,14 +446,14 @@
   top: 43%;
   width: 22.4%;
   height: 33%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  padding: 0 8px;
+  line-height: 36px;
+  text-align: center;
   font-size: 20px;
   font-weight: 900;
   color: #fffaf0;
-  -webkit-text-stroke: 3.4px #1c0b04;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-lg);
   letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
@@ -378,9 +482,7 @@
   font-style: italic;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  -webkit-text-stroke: 3.6px #160903;
-  paint-order: stroke fill;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.82);
+  text-shadow: var(--v2-bat-outline-lg), 0 2px 4px rgba(0, 0, 0, 0.82);
   letter-spacing: 0.04em;
 }
 
@@ -474,8 +576,7 @@
   font-size: 15px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 2.8px #1c0b03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
   letter-spacing: 0.04em;
 }
 
@@ -495,8 +596,7 @@
 .v2-bat-stat-text {
   font-size: 15px;
   font-weight: 900;
-  -webkit-text-stroke: 3px #140802;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
 }
 
 .v2-bat-stat-text--up {
@@ -620,14 +720,13 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   color: #ffe45e;
-  -webkit-text-stroke: 6px #7c1c0c;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-hero);
   filter: drop-shadow(0 2px 0 #40160c);
 }
 
 .v2-bat-pvp-numeral--urgent {
   color: #ff9f8e;
-  -webkit-text-stroke: 6px #7f0a0a;
+  text-shadow: var(--v2-bat-outline-hero-urgent);
 }
 
 /* ============================================================================
@@ -796,8 +895,7 @@
   font-size: 20px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 3px #1c0b03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-lg);
   line-height: 1;
 }
 
@@ -806,8 +904,7 @@
   font-size: 11px;
   font-weight: 900;
   color: #fff6d6;
-  -webkit-text-stroke: 2.2px #1a0b03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-sm);
   line-height: 1;
 }
 
@@ -829,8 +926,7 @@
   font-size: 16px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 3px #1f0c03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -850,8 +946,7 @@
   font-size: 12.5px;
   font-weight: 900;
   color: #fff1c9;
-  -webkit-text-stroke: 2.4px #1f0c03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-sm);
 }
 
 .v2-bat-skill-v {
@@ -859,8 +954,7 @@
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  -webkit-text-stroke: 2.6px #1f0c03;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
 }
 
 .v2-bat-skill-pp--low {
@@ -871,13 +965,11 @@
 .v2-bat-skill-btn--gold-plate .v2-bat-skill-name,
 .v2-bat-skill-btn--gold-plate .v2-bat-skill-v {
   color: #3e1f0d;
-  -webkit-text-stroke: 0;
   text-shadow: 0 1px 0 rgba(255, 252, 232, 0.9);
 }
 
 .v2-bat-skill-btn--gold-plate .v2-bat-skill-k {
   color: #6b3810;
-  -webkit-text-stroke: 0;
   text-shadow: 0 1px 0 rgba(255, 252, 232, 0.85);
 }
 
@@ -922,13 +1014,13 @@
   font-size: 14px;
   font-weight: 900;
   color: #fffdf2;
-  -webkit-text-stroke: 2.6px #210a02;
-  paint-order: stroke fill;
+  text-shadow: var(--v2-bat-outline-md);
   line-height: 1;
 }
 
 .v2-bat-eff-crest--compact .v2-bat-eff-crest-text {
   font-size: 11px;
+  text-shadow: var(--v2-bat-outline-sm);
 }
 
 /* Progressive-disclosure sunny cream tooltip (`sunny_drawer_tile.png` 9-slice) */
@@ -1515,9 +1607,7 @@
   font-size: 14px;
   font-weight: 900;
   color: #fff8e2;
-  -webkit-text-stroke: 3px #281004;
-  paint-order: stroke fill;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  text-shadow: var(--v2-bat-outline-md), 0 1px 2px rgba(0, 0, 0, 0.72);
   letter-spacing: 0.04em;
   pointer-events: none;
 }

@@ -265,7 +265,6 @@
   font-style: italic;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  paint-order: stroke fill;
   white-space: nowrap;
   line-height: 1.04;
 }
@@ -273,69 +272,100 @@
 .bf13-dmg-num--normal {
   font-size: 44px;
   color: #FFFDF0;
-  -webkit-text-stroke: 5.5px #1E0B03;
+  text-shadow:
+    2.6px 0 0 #1E0B03, -2.6px 0 0 #1E0B03, 0 2.6px 0 #1E0B03, 0 -2.6px 0 #1E0B03,
+    2.2px 1.3px 0 #1E0B03, -2.2px 1.3px 0 #1E0B03, 2.2px -1.3px 0 #1E0B03, -2.2px -1.3px 0 #1E0B03,
+    1.3px 2.2px 0 #1E0B03, -1.3px 2.2px 0 #1E0B03, 1.3px -2.2px 0 #1E0B03, -1.3px -2.2px 0 #1E0B03,
+    1.3px 0 0 #1E0B03, -1.3px 0 0 #1E0B03, 0 1.3px 0 #1E0B03, 0 -1.3px 0 #1E0B03;
   filter: drop-shadow(0 4px 0 #1E0B03);
 }
 
 .bf13-dmg-num--crit {
   font-size: 58px;
-  background: linear-gradient(180deg, #FFFEE0 0%, #FFE44D 38%, #FF8C1A 74%, #E11D48 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-stroke: 6.5px #1E0B03;
+  color: #FFE44D;
+  text-shadow:
+    3px 0 0 #1E0B03, -3px 0 0 #1E0B03, 0 3px 0 #1E0B03, 0 -3px 0 #1E0B03,
+    2.6px 1.5px 0 #1E0B03, -2.6px 1.5px 0 #1E0B03, 2.6px -1.5px 0 #1E0B03, -2.6px -1.5px 0 #1E0B03,
+    1.5px 2.6px 0 #1E0B03, -1.5px 2.6px 0 #1E0B03, 1.5px -2.6px 0 #1E0B03, -1.5px -2.6px 0 #1E0B03,
+    1.5px 0 0 #1E0B03, -1.5px 0 0 #1E0B03, 0 1.5px 0 #1E0B03, 0 -1.5px 0 #1E0B03,
+    1.1px 1.1px 0 #1E0B03, -1.1px 1.1px 0 #1E0B03, 1.1px -1.1px 0 #1E0B03, -1.1px -1.1px 0 #1E0B03;
   filter: drop-shadow(0 5px 0 #1E0B03) drop-shadow(0 0 14px rgba(255, 200, 46, 0.95));
 }
 
 .bf13-dmg-num--strong {
   font-size: 52px;
-  background: linear-gradient(180deg, #FFF7B2 0%, #FFAE24 44%, #EF4444 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-stroke: 6px #1E0B03;
+  color: #FFBE3B;
+  text-shadow:
+    2.8px 0 0 #1E0B03, -2.8px 0 0 #1E0B03, 0 2.8px 0 #1E0B03, 0 -2.8px 0 #1E0B03,
+    2.4px 1.4px 0 #1E0B03, -2.4px 1.4px 0 #1E0B03, 2.4px -1.4px 0 #1E0B03, -2.4px -1.4px 0 #1E0B03,
+    1.4px 2.4px 0 #1E0B03, -1.4px 2.4px 0 #1E0B03, 1.4px -2.4px 0 #1E0B03, -1.4px -2.4px 0 #1E0B03,
+    1.4px 0 0 #1E0B03, -1.4px 0 0 #1E0B03, 0 1.4px 0 #1E0B03, 0 -1.4px 0 #1E0B03;
   filter: drop-shadow(0 4.5px 0 #1E0B03) drop-shadow(0 0 11px rgba(255, 114, 38, 0.85));
 }
 
 .bf13-dmg-num--weak {
   font-size: 34px;
   color: #CBD5E1;
-  -webkit-text-stroke: 4.5px #1E293B;
+  text-shadow:
+    2.1px 0 0 #1E293B, -2.1px 0 0 #1E293B, 0 2.1px 0 #1E293B, 0 -2.1px 0 #1E293B,
+    1.8px 1.05px 0 #1E293B, -1.8px 1.05px 0 #1E293B, 1.8px -1.05px 0 #1E293B, -1.8px -1.05px 0 #1E293B,
+    1.05px 1.8px 0 #1E293B, -1.05px 1.8px 0 #1E293B, 1.05px -1.8px 0 #1E293B, -1.05px -1.8px 0 #1E293B,
+    1.05px 0 0 #1E293B, -1.05px 0 0 #1E293B, 0 1.05px 0 #1E293B, 0 -1.05px 0 #1E293B;
   filter: drop-shadow(0 3px 0 #0F172A);
 }
 
 .bf13-dmg-num--immune {
   font-size: 36px;
   color: #E9D5FF;
-  -webkit-text-stroke: 4.8px #1E0B03;
+  text-shadow:
+    2.2px 0 0 #1E0B03, -2.2px 0 0 #1E0B03, 0 2.2px 0 #1E0B03, 0 -2.2px 0 #1E0B03,
+    1.9px 1.1px 0 #1E0B03, -1.9px 1.1px 0 #1E0B03, 1.9px -1.1px 0 #1E0B03, -1.9px -1.1px 0 #1E0B03,
+    1.1px 1.9px 0 #1E0B03, -1.1px 1.9px 0 #1E0B03, 1.1px -1.9px 0 #1E0B03, -1.1px -1.9px 0 #1E0B03,
+    1.1px 0 0 #1E0B03, -1.1px 0 0 #1E0B03, 0 1.1px 0 #1E0B03, 0 -1.1px 0 #1E0B03;
   filter: drop-shadow(0 3px 0 #1E0B03);
 }
 
 .bf13-dmg-num--heal {
   font-size: 42px;
   color: #6CFF80;
-  -webkit-text-stroke: 5px #06371A;
+  text-shadow:
+    2.4px 0 0 #06371A, -2.4px 0 0 #06371A, 0 2.4px 0 #06371A, 0 -2.4px 0 #06371A,
+    2.05px 1.2px 0 #06371A, -2.05px 1.2px 0 #06371A, 2.05px -1.2px 0 #06371A, -2.05px -1.2px 0 #06371A,
+    1.2px 2.05px 0 #06371A, -1.2px 2.05px 0 #06371A, 1.2px -2.05px 0 #06371A, -1.2px -2.05px 0 #06371A,
+    1.2px 0 0 #06371A, -1.2px 0 0 #06371A, 0 1.2px 0 #06371A, 0 -1.2px 0 #06371A;
   filter: drop-shadow(0 4px 0 #06371A) drop-shadow(0 0 8px rgba(74, 222, 128, 0.7));
 }
 
 .bf13-dmg-num--buff {
   font-size: 32px;
   color: #7CEBFF;
-  -webkit-text-stroke: 4.2px #072940;
+  text-shadow:
+    2px 0 0 #072940, -2px 0 0 #072940, 0 2px 0 #072940, 0 -2px 0 #072940,
+    1.7px 1px 0 #072940, -1.7px 1px 0 #072940, 1.7px -1px 0 #072940, -1.7px -1px 0 #072940,
+    1px 1.7px 0 #072940, -1px 1.7px 0 #072940, 1px -1.7px 0 #072940, -1px -1.7px 0 #072940,
+    1px 0 0 #072940, -1px 0 0 #072940, 0 1px 0 #072940, 0 -1px 0 #072940;
   filter: drop-shadow(0 3px 0 #072940);
 }
 
 .bf13-dmg-num--debuff {
   font-size: 32px;
   color: #FDA4AF;
-  -webkit-text-stroke: 4.2px #3B0914;
+  text-shadow:
+    2px 0 0 #3B0914, -2px 0 0 #3B0914, 0 2px 0 #3B0914, 0 -2px 0 #3B0914,
+    1.7px 1px 0 #3B0914, -1.7px 1px 0 #3B0914, 1.7px -1px 0 #3B0914, -1.7px -1px 0 #3B0914,
+    1px 1.7px 0 #3B0914, -1px 1.7px 0 #3B0914, 1px -1.7px 0 #3B0914, -1px -1.7px 0 #3B0914,
+    1px 0 0 #3B0914, -1px 0 0 #3B0914, 0 1px 0 #3B0914, 0 -1px 0 #3B0914;
   filter: drop-shadow(0 3px 0 #3B0914);
 }
 
 .bf13-dmg-num--miss {
   font-size: 34px;
   color: #F8FAFC;
-  -webkit-text-stroke: 4.6px #1E0B03;
+  text-shadow:
+    2.2px 0 0 #1E0B03, -2.2px 0 0 #1E0B03, 0 2.2px 0 #1E0B03, 0 -2.2px 0 #1E0B03,
+    1.9px 1.1px 0 #1E0B03, -1.9px 1.1px 0 #1E0B03, 1.9px -1.1px 0 #1E0B03, -1.9px -1.1px 0 #1E0B03,
+    1.1px 1.9px 0 #1E0B03, -1.1px 1.9px 0 #1E0B03, 1.1px -1.9px 0 #1E0B03, -1.1px -1.9px 0 #1E0B03,
+    1.1px 0 0 #1E0B03, -1.1px 0 0 #1E0B03, 0 1.1px 0 #1E0B03, 0 -1.1px 0 #1E0B03;
   filter: drop-shadow(0 3px 0 #1E0B03);
 }
 
@@ -381,9 +411,12 @@
   font-weight: 900;
   letter-spacing: 0.14em;
   color: #FFFDF5;
-  -webkit-text-stroke: 4px #2B0B02;
-  paint-order: stroke fill;
-  text-shadow: 0 3px 0 #1E0B03;
+  text-shadow:
+    1.9px 0 0 #2B0B02, -1.9px 0 0 #2B0B02, 0 1.9px 0 #2B0B02, 0 -1.9px 0 #2B0B02,
+    1.6px 0.95px 0 #2B0B02, -1.6px 0.95px 0 #2B0B02, 1.6px -0.95px 0 #2B0B02, -1.6px -0.95px 0 #2B0B02,
+    0.95px 1.6px 0 #2B0B02, -0.95px 1.6px 0 #2B0B02, 0.95px -1.6px 0 #2B0B02, -0.95px -1.6px 0 #2B0B02,
+    0.95px 0 0 #2B0B02, -0.95px 0 0 #2B0B02, 0 0.95px 0 #2B0B02, 0 -0.95px 0 #2B0B02,
+    0 3px 0 #1E0B03;
   white-space: nowrap;
 }
 
@@ -545,9 +578,12 @@
   font-weight: 900;
   letter-spacing: 0.1em;
   color: #FFFDF5;
-  -webkit-text-stroke: 3.6px #2B0B02;
-  paint-order: stroke fill;
-  text-shadow: 0 2.5px 0 #1E0B03;
+  text-shadow:
+    1.75px 0 0 #2B0B02, -1.75px 0 0 #2B0B02, 0 1.75px 0 #2B0B02, 0 -1.75px 0 #2B0B02,
+    1.5px 0.9px 0 #2B0B02, -1.5px 0.9px 0 #2B0B02, 1.5px -0.9px 0 #2B0B02, -1.5px -0.9px 0 #2B0B02,
+    0.9px 1.5px 0 #2B0B02, -0.9px 1.5px 0 #2B0B02, 0.9px -1.5px 0 #2B0B02, -0.9px -1.5px 0 #2B0B02,
+    0.9px 0 0 #2B0B02, -0.9px 0 0 #2B0B02, 0 0.9px 0 #2B0B02, 0 -0.9px 0 #2B0B02,
+    0 2.5px 0 #1E0B03;
   white-space: nowrap;
 }
 
