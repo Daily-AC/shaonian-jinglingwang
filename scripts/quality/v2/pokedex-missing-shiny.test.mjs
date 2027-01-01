@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { all, click, copy, one } from './support.mjs';
 import { by, pick, preview } from './game.mjs';
+import { EVENT_LIMITED_SPECIES_IDS } from '../../../src/data/eventSpecies.ts';
 import { PLAYABLE_SPECIES, SPECIES } from '../../../src/data/sprites.ts';
 import { createSpriteInstance } from '../../../src/engine/core.ts';
 import {
@@ -209,7 +210,7 @@ test('PokedexV2 renders unshiny filter pill, 3-state card badges, detail panel s
 
   p.draw(PokedexV2);
 
-  const expectedMissing = PLAYABLE_SPECIES.length - 1;
+  const expectedMissing = PLAYABLE_SPECIES.length - EVENT_LIMITED_SPECIES_IDS.size - 1;
   const unshinyBtn = by('dex-filter', 'unshiny');
   assert.ok(unshinyBtn, 'should expose unshiny filter pill');
   assert.equal((unshinyBtn.textContent || '').trim(), `缺五品异色 (${expectedMissing})`);

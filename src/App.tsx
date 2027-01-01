@@ -13,6 +13,7 @@ declare global {
 import { HandPaintedIcon } from './components/Icons.tsx';
 import { SessionLockNotice, type SessionLockState } from './components/SessionLockNotice.tsx';
 import { HomeHud, type ActiveModal, type ActivityPage } from './components/HomeHud.tsx';
+import type { NewYearNianshouStatusResponse } from '../shared/newYearNianshou.ts';
 import type { Invitation } from './features/lantern/trail.ts';
 import type { FeedbackDraftSnapshot } from './components/FeedbackModal.tsx';
 import { canVisitFestival, festivalProgress } from '../shared/festival.ts';
@@ -48,7 +49,7 @@ import type {
   Stats,
   WeatherType,
 } from './data/types.ts';
-import { assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
 import { safeClone } from './utils/safeClone.ts';
 import {
   createReviewDemoAuthUser,
@@ -132,6 +133,7 @@ import {
   startPerfMonitor,
 } from './engine/assetCache.ts';
 import {
+  actionEventClaimNianshou,
   actionPetMegaEvolve,
   blessFriendHomeApi,
   cancelServerTimer,
@@ -141,6 +143,7 @@ import {
   deliverMilestoneMail,
   fetchFriends,
   fetchMe,
+  fetchNewYearNianshouStatus,
   fetchPlayerMails,
   fetchSaveSlotBinary,
   fetchSaves,
@@ -352,6 +355,11 @@ const DailyActivityAndVipModal = lazyComponent(loadV3Daily, (m) => m.DailyActivi
 const HotSpringSignModal = lazyComponent(loadV3Daily, (m) => m.HotSpringSignModal, { prefetchMode: 'ondemand' });
 const Hunt3TierModal = lazyComponent(loadV3Daily, (m) => m.Hunt3TierModal, { prefetchMode: 'ondemand' });
 const MailBoxModal = lazyComponent(() => import('./components/MailBoxModal.tsx'), (m) => m.MailBoxModal, { prefetchMode: 'ondemand' });
+const NewYearNianshouModal = lazyComponent(
+  () => import('./components/NewYearNianshouModal.tsx'),
+  (m) => m.NewYearNianshouModal,
+  { prefetchMode: 'ondemand' },
+);
 const QuwanTimesModal = lazyComponent(loadV3Daily, (m) => m.QuwanTimesModal, { prefetchMode: 'ondemand' });
 const FeedbackModal = lazyComponent(loadFeedback, (m) => m.FeedbackModal);
 const UpdatesModal = lazyComponent(loadUpdates, (m) => m.UpdatesModal);
@@ -3017,6 +3025,120 @@ export default function App() {
   }, [battle, doubleGrowthActive]);
 
   const [catchupStatusMsg, setCatchupStatusMsg] = useState<string | null>(null);
+  const [newYearEvent, setNewYearEvent] = useState<NewYearNianshouStatusResponse | null>(null);
+  const [newYearClaimBusy, setNewYearClaimBusy] = useState(false);
+  const [newYearErrorText, setNewYearErrorText] = useState<string | null>(null);
+  const newYearDismissedSessionRef = useRef<Set<string>>(new Set());
+  const worldEntryTutorialStepRef = useRef<number>(0);
+  const prevScreenForEventRef = useRef<ScreenMode>('splash');
+  const prevSlotCreatedAtForEventRef = useRef<string | null>(null);
+
+  const refreshNewYearEvent = useCallback(async () => {
+    const activeAuth = authUserRef.current;
+    if (!activeAuth) {
+      setNewYearEvent(null);
+      return;
+    }
+    const expectedUserId = activeAuth.id;
+    try {
+      const res = await fetchNewYearNianshouStatus();
+      if (authUserRef.current?.id === expectedUserId) {
+        setNewYearEvent(res);
+      }
+    } catch {
+      // Non-fatal: keep previous status on transient network failures
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      setNewYearEvent(null);
+      setNewYearErrorText(null);
+      return;
+    }
+    if (screen !== 'world' || sessionLock) return;
+    void refreshNewYearEvent();
+  }, [authUser, screen, sessionLock, refreshNewYearEvent]);
+
+  useEffect(() => {
+    if (
+      (activeModal?.kind === 'mailbox' || activeModal?.kind === 'newyear_nianshou') &&
+      authUser &&
+      !sessionLock
+    ) {
+      void refreshNewYearEvent();
+    }
+  }, [activeModal?.kind, authUser, sessionLock, refreshNewYearEvent]);
+
+  const handleDismissNewYearModal = useCallback(() => {
+    if (authUserRef.current) {
+      newYearDismissedSessionRef.current.add(String(authUserRef.current.id));
+    }
+    setNewYearErrorText(null);
+    setActiveModal((cur) => (cur?.kind === 'newyear_nianshou' ? null : cur));
+  }, []);
+
+  const handleClaimNewYearNianshou = useCallback(async () => {
+    if (newYearClaimBusy) return;
+    const currentSave = saveRef.current;
+    if (!authUserRef.current || !currentSave || currentSave.isDemoMemory) {
+      setNewYearErrorText('请登录正式存档角色后再迎回元旦神兽哦！');
+      return;
+    }
+    if (computeTutorialStep(currentSave) < 2) {
+      setNewYearErrorText('请先完成首抓教学，再来迎回满配神兽年兽哦！');
+      return;
+    }
+    setNewYearClaimBusy(true);
+    setNewYearErrorText(null);
+    try {
+      const res = await authoritativeAction.run((ctx) => actionEventClaimNianshou(ctx));
+      if (!res) {
+        return;
+      }
+      setNewYearEvent((prev) =>
+        prev
+          ? {
+              ...prev,
+              claimed: true,
+              canClaimNow: false,
+              claimedAt: res.result.claimedAt,
+              claimedSlotIndex: res.result.claimedSlotIndex,
+            }
+          : prev,
+      );
+      if (authUserRef.current) {
+        newYearDismissedSessionRef.current.add(String(authUserRef.current.id));
+      }
+      setActiveModal((cur) => (cur?.kind === 'newyear_nianshou' ? null : cur));
+      if (res.result.alreadyClaimed) {
+        showToast('该账号已迎回过 2027 元旦限定神兽年兽啦！', 2800);
+        return;
+      }
+      audio.playSfx('victoryFanfare');
+      const destText =
+        res.result.destination === 'party'
+          ? '满配五品异色神兽「年兽」已加入随身队伍，即刻并肩出战！'
+          : '随身队伍已满 6 只，满配五品异色神兽「年兽」已妥善送入精灵仓库！';
+      enqueueRewardCelebration({
+        title: '2027 元旦盛典 · 神兽降临！',
+        subtitle: destText,
+        entries: [
+          {
+            kind: 'sprite',
+            label: '年兽 · 黄金3星 6×31 全满',
+            speciesId: 'nianshou',
+            isShiny: true,
+            rarity: 'legend',
+            badge: 'Lv.100 五品异色',
+          },
+        ],
+        ctaLabel: '携年兽启程！',
+      });
+    } finally {
+      setNewYearClaimBusy(false);
+    }
+  }, [authoritativeAction, enqueueRewardCelebration, newYearClaimBusy, showToast]);
 
   const refreshServerMails = useCallback(async () => {
     const activeAuth = authUserRef.current;
@@ -3217,6 +3339,58 @@ export default function App() {
   const festivalRecord = useMemo(() => save ? festivalProgress(save) : null, [save]);
 
   const tutorialStep = useMemo(() => computeTutorialStep(save), [save]);
+
+  useEffect(() => {
+    const slotKey = save && !save.isDemoMemory ? `${save.slotIndex}:${save.createdAt}` : null;
+    if (
+      screen === 'world' &&
+      (prevScreenForEventRef.current !== 'world' ||
+        prevSlotCreatedAtForEventRef.current !== slotKey)
+    ) {
+      worldEntryTutorialStepRef.current = computeTutorialStep(save);
+    }
+    prevScreenForEventRef.current = screen;
+    prevSlotCreatedAtForEventRef.current = slotKey;
+  }, [screen, save]);
+
+  const newYearNianshouEligible = Boolean(
+    authUser &&
+      save &&
+      !save.isDemoMemory &&
+      !sessionLock &&
+      tutorialStep >= 2 &&
+      newYearEvent?.canClaimNow,
+  );
+
+  // Auto-open the New Year Nianshou celebration poster once per session for eligible players
+  // (strictly forbidden when tutorialStep < 2, demo saves, mid-FTUE first-catch session,
+  // or while a fresh tutorialStep===2 trainer is still standing on starter wild road route11).
+  useEffect(() => {
+    if (!newYearNianshouEligible || !authUser || !save || screen !== 'world' || leavingPage) return;
+    if (battle || dialogue || activeModal || assetLoading || loadingState || activeReward) {
+      return;
+    }
+    if (worldEntryTutorialStepRef.current < 2 && tutorialStep < 3) return;
+    if (save.mapId === 'route11' && tutorialStep < 3) return;
+    const sessionKey = String(authUser.id);
+    if (newYearDismissedSessionRef.current.has(sessionKey)) return;
+    newYearDismissedSessionRef.current.add(sessionKey);
+    setNewYearErrorText(null);
+    setActiveModal({ kind: 'newyear_nianshou' });
+  }, [
+    newYearNianshouEligible,
+    authUser,
+    save,
+    screen,
+    leavingPage,
+    battle,
+    dialogue,
+    activeModal,
+    assetLoading,
+    loadingState,
+    activeReward,
+    tutorialStep,
+  ]);
   const unlockedSet = useMemo(() => getUnlockedFeatures(tutorialStep), [tutorialStep]);
   const seenBadges = useMemo(() => (save ? readSeenBadges(save.flags) : new Set<string>()), [save]);
   const guidesSkipped = Boolean(save?.flags.skipGuides);
@@ -7863,6 +8037,7 @@ export default function App() {
                         quwanTimesUnread={Boolean(v3 && !v3.quwanTimes.claimedP2)}
                         incomingFriendCount={incomingFriendCount}
                         unreadWorldChatCount={unreadWorldChatCount}
+                        newYearNianshouEligible={newYearNianshouEligible}
                         onOpenWorldChat={() => {
                           setChatChannel('world');
                           setShowChatDrawer((v) => !v);
@@ -8142,6 +8317,33 @@ export default function App() {
                   onClick={() => { audio.playSfx('pageFlip'); setActiveModal({ kind: 'lantern' }); }}>
                   <span aria-hidden="true" data-lit={Boolean(festivalRecord?.songs[0])} style={{ backgroundImage: 'url(./assets/sprites/festival-lanterns.webp)' }} />
                   <b>春雷灯会</b>
+                </button>
+              )}
+
+              {authUser && !sessionLock && !battle && !dialogue && !activeModal && !loadingState &&
+                !assetLoading && !megaCinema && !showChatDrawer && !save.isDemoMemory && newYearNianshouEligible && (
+                <button
+                  className="ny27-world-door"
+                  data-below-festival={canVisitFestival(save) ? 'true' : 'false'}
+                  data-testid="world-ny27-door"
+                  type="button"
+                  aria-label="2027 元旦限定满配神兽年兽领取"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setNewYearErrorText(null);
+                    setActiveModal({ kind: 'newyear_nianshou' });
+                  }}
+                >
+                  <span className="ny27-world-door-orb" aria-hidden="true">
+                    <img
+                      src={assetUrl('./assets/sprites/nianshou_shiny.png')}
+                      alt=""
+                      draggable={false}
+                      onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                    />
+                    <em className="ny27-world-door-pip">领</em>
+                  </span>
+                  <b>元旦年兽</b>
                 </button>
               )}
 
@@ -8502,6 +8704,14 @@ export default function App() {
                   onStartDreamBattle={opts => handleStartDreamBattle({ ...opts, classic: true }, activityPage('dream', true))}
                   onStartKingRoadBattle={handleStartKingRoadBattle}
                   onPickupToast={showPickupToast}
+                  onOpenNewYearModal={
+                    newYearNianshouEligible
+                      ? () => {
+                          setNewYearErrorText(null);
+                          setActiveModal({ kind: 'newyear_nianshou' });
+                        }
+                      : undefined
+                  }
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8539,6 +8749,12 @@ export default function App() {
                   serverMails={serverMails}
                   onReadServerMail={handleReadServerMail}
                   onClaimServerMail={handleClaimServerMail}
+                  newYearEvent={authUser && !save.isDemoMemory ? newYearEvent : null}
+                  tutorialStep={tutorialStep}
+                  onOpenNewYearModal={() => {
+                    setNewYearErrorText(null);
+                    setActiveModal({ kind: 'newyear_nianshou' });
+                  }}
                   onClose={() => setActiveModal(null)}
                 />
               )}
@@ -8808,6 +9024,17 @@ export default function App() {
                   onTownMirrorReward={handleTownMirrorReward}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'newyear_nianshou' && newYearEvent && (
+                <NewYearNianshouModal
+                  status={newYearEvent}
+                  tutorialStep={tutorialStep}
+                  claiming={newYearClaimBusy}
+                  errorText={newYearErrorText}
+                  onClaim={handleClaimNewYearNianshou}
+                  onClose={handleDismissNewYearModal}
                 />
               )}
 

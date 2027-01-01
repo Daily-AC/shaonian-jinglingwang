@@ -112,7 +112,7 @@
 }
 .grove-book img { position: absolute; left: -20px; width: 61px; filter: var(--sc-shadow); }
 .grove-album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 4px; }
-.grove-album button {
+.grove-album button:not(.grove-ny27-banner) {
   flex-direction: column;
   border: 2px solid #cf9b52;
   border-radius: 50% 50% 20px 20px;
@@ -120,8 +120,102 @@
   background: radial-gradient(ellipse at 50% 30%,#fffdea,#ffd77d);
   box-shadow: 0 4px #bb773f;
 }
-.grove-album button[aria-pressed="true"] { background: radial-gradient(#fffdbe,#97ce61); border-color: #5c983c; }
-.grove-album img { width: 108px; height: 108px; object-fit: contain; filter: var(--sc-shadow); }
+.grove-album button:not(.grove-ny27-banner)[aria-pressed="true"] { background: radial-gradient(#fffdbe,#97ce61); border-color: #5c983c; }
+.grove-album button:not(.grove-ny27-banner) img { width: 108px; height: 108px; object-fit: contain; filter: var(--sc-shadow); }
+.grove-album .grove-ny27-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid #df9f38;
+  background:
+    radial-gradient(ellipse 68% 120% at 16% 50%, rgba(255, 206, 98, 0.16), transparent 64%),
+    linear-gradient(96deg, #6e100a 0%, #9f1b12 48%, #5b0c07 100%);
+  box-shadow:
+    inset 0 0 0 2px #580d07,
+    inset 0 0 0 3px rgba(255, 224, 134, 0.62),
+    0 5px 14px rgba(56, 12, 4, 0.38);
+  color: #fff8de;
+  text-align: left;
+}
+.grove-ny27-orb {
+  flex-shrink: 0;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 2px solid #f7ca59;
+  background: radial-gradient(circle, rgba(255, 238, 170, 0.92) 0%, rgba(185, 32, 22, 0.76) 100%);
+  box-shadow: inset 0 0 8px rgba(255, 238, 168, 0.58), 0 2px 6px rgba(36, 6, 2, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.grove-ny27-orb img { width: 92%; height: 92%; object-fit: contain; }
+.grove-ny27-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.grove-ny27-copy strong {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  font: 900 16px/1.25 var(--sc-serif);
+  letter-spacing: 0.03em;
+  color: #ffeb9c;
+  text-shadow: 0 2px 3px rgba(38, 6, 2, 0.8);
+}
+.grove-ny27-star {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(42, 8, 2, 0.72));
+}
+.grove-ny27-copy small {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: #fff3d2;
+  text-shadow: 0 1px 2px rgba(34, 6, 2, 0.75);
+}
+.grove-ny27-go {
+  position: relative;
+  flex-shrink: 0;
+  width: 132px;
+  aspect-ratio: 640 / 176;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 3px 6px rgba(32, 6, 2, 0.55));
+}
+.grove-ny27-go-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+.grove-ny27-go-label {
+  position: relative;
+  z-index: 2;
+  padding-bottom: 2px;
+  font: 900 15px/1 var(--sc-serif);
+  letter-spacing: 0.06em;
+  color: #fffceb;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #5e1905;
+  text-shadow: 0 2px 0 #4d1203;
+  white-space: nowrap;
+}
 @media (prefers-reduced-motion: no-preference) {
   .grove-leaf[data-next="true"]::before { animation: grove-bud .65s ease-in-out 2 alternate; }
   @keyframes grove-bud { from { scale: .86; } to { scale: 1.1; } }
@@ -140,6 +234,13 @@
   .grove [data-plate] { bottom: 5%; left: 50%; translate: -50%; width: min(80vw, 47dvh); height: auto; aspect-ratio: 3.65; font-size: min(6.8vw,4dvh); }
   .grove-seal { left: auto; right: 7%; bottom: calc(5% + min(80vw, 47dvh) / 3.65 - 7px); font-size: 15px; }
   .grove-policy { font-size: 15px; }
-  .grove-album { grid-template-columns: repeat(2, 1fr); }
-  .grove-album img { width: min(23vw, 13dvh); height: min(23vw, 13dvh); }
+  .grove-album { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .grove-album button:not(.grove-ny27-banner) img { width: min(23vw, 13dvh); height: min(23vw, 13dvh); }
+  .grove-album .grove-ny27-banner { padding: 8px 10px; gap: 8px; border-radius: 12px; }
+  .grove-ny27-orb { width: 38px; height: 38px; }
+  .grove-ny27-star { width: 12px; height: 12px; }
+  .grove-ny27-copy strong { font-size: 13px; gap: 4px; }
+  .grove-ny27-copy small { font-size: 11px; }
+  .grove-ny27-go { width: 92px; }
+  .grove-ny27-go-label { font-size: 12px; letter-spacing: 0.04em; -webkit-text-stroke: 2.2px #5e1905; padding-bottom: 1px; }
 }

@@ -38,6 +38,15 @@ const onDemandMedia = new Set([
   'maps/map_shanbei_harbor.4f621bc7.jpg',
   'npcs/emily.png', 'npcs/jiggs.png', 'npcs/celia.png', 'npcs/drj.png',
   'sprites/wushitanglang.png', 'sprites/wushitanglang_shiny.png',
+  'sprites/nianshou.png', 'sprites/nianshou_shiny.png',
+  'sprites/nianshou_hurt.png', 'sprites/nianshou_shiny_hurt.png',
+  'v2/battle/vfx/sig_nianshou_burst.png',
+  'ui/newyear-nianshou-banner.webp',
+  'ui/ny27_title_logo.png',
+  'ui/ny27_frame_ornament.png',
+  'ui/ny27_frame_ornament_portrait.png',
+  'ui/ny27_cta_button.png',
+  'ui/ny27_name_plaque.png',
 ]);
 const BOOT_MAP_FILES = new Set([
   'map_home_ghibli.jpg',
@@ -378,6 +387,8 @@ export default defineConfig({
         manualChunks(id) {
           if (id.endsWith('/src/data/quizQuestions.ts')) return 'quizQuestions';
           if (id.endsWith('/src/data/museumArchive.ts')) return 'museumArchive';
+          if (id.endsWith('/src/v2/data/spriteAnchors.json')) return 'spriteAnchors';
+          if (id.endsWith('/src/data/spritesV3Imported.ts')) return 'spritesV3';
         },
       },
     },

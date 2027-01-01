@@ -79,6 +79,15 @@ import { AuthoritativeActionsEngine, createActionsRouteHandler } from './actions
 import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
 import { TownMirrorPool } from './townMirrors.ts';
 import { createBotDiagRouteHandler } from './botDiag.ts';
+import {
+  getNewYearNianshouPhase,
+  getNewYearNianshouSummary,
+  isWithinNewYearClaimWindow,
+  NEW_YEAR_2027_CLAIM_DEADLINE_MS,
+  NEW_YEAR_2027_EVENT_KEY,
+  NEW_YEAR_2027_QUALIFY_END_MS,
+  NEW_YEAR_2027_QUALIFY_START_MS,
+} from '../shared/newYearNianshou.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
 const SAVE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
@@ -1299,10 +1308,26 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     assertSessionInTx: (req, userId) => assertSessionActiveInTxForReq(req, userId),
   });
 
+  const resolveEventNow = (): number => {
+    if (options.now) return now();
+    const rawMs = process.env.SNJLW_EVENT_NOW_MS;
+    if (rawMs !== undefined && rawMs.trim() !== '') {
+      const parsed = Number(rawMs);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const rawIso = process.env.SNJLW_EVENT_NOW_ISO;
+    if (rawIso !== undefined && rawIso.trim() !== '') {
+      const parsed = Date.parse(rawIso);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return now();
+  };
+
   const actionsEngine = new AuthoritativeActionsEngine({
     rawDb,
     quotaStore,
     now,
+    eventNow: resolveEventNow,
   });
 
   const lantern = new LanternRooms(db, now);
@@ -1710,6 +1735,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       const session = db.createSession(created.user.id);
+      db.ensureHolidayEventQualified(created.user.id, NEW_YEAR_2027_EVENT_KEY, resolveEventNow());
       const cookie = formatSessionCookie(session.token, SESSION_MAX_AGE_SEC, isHttpsRequest(req));
       sendJson(
         res,
@@ -1760,6 +1786,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       const session = db.createSession(user.id);
+      db.ensureHolidayEventQualified(user.id, NEW_YEAR_2027_EVENT_KEY, resolveEventNow());
       hub.evictUser(user.id);
       const slots = db.listSaveSlots(user.id);
       const cookie = formatSessionCookie(session.token, SESSION_MAX_AGE_SEC, isHttpsRequest(req));
@@ -1837,6 +1864,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         sendJson(res, 200, { authenticated: false, user: null, slots: [] }, extraHeaders);
         return;
       }
+      db.ensureHolidayEventQualified(state.user.id, NEW_YEAR_2027_EVENT_KEY, resolveEventNow());
       sendJson(res, 200, {
         authenticated: true,
         user: state.user,
@@ -1848,12 +1876,42 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     if (method === 'GET' && pathname === '/api/saves') {
       const user = requireActiveSession(req, res);
       if (!user) return;
+      db.ensureHolidayEventQualified(user.id, NEW_YEAR_2027_EVENT_KEY, resolveEventNow());
       sendJson(
         res,
         200,
         { slots: db.listSaveSlots(user.id) },
         { 'X-Save-Protocol': 'snjlw-bin-v2' },
       );
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/events/newyear-nianshou') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const serverNowMs = resolveEventNow();
+      db.ensureHolidayEventQualified(user.id, NEW_YEAR_2027_EVENT_KEY, serverNowMs);
+      const grant = db.getHolidayEventGrant(user.id, NEW_YEAR_2027_EVENT_KEY);
+      const phase = getNewYearNianshouPhase(serverNowMs);
+      const qualified = Boolean(grant);
+      const claimed = Boolean(grant && grant.claimedAt !== null);
+      const canClaimNow = qualified && !claimed && isWithinNewYearClaimWindow(serverNowMs);
+      sendJson(res, 200, {
+        ok: true,
+        eventKey: NEW_YEAR_2027_EVENT_KEY,
+        phase,
+        serverNowMs,
+        qualified,
+        claimed,
+        canClaimNow,
+        qualifiedAt: grant?.qualifiedAt ?? null,
+        claimedAt: grant?.claimedAt ?? null,
+        claimedSlotIndex: grant?.claimedSlotIndex ?? null,
+        qualifyStartAt: NEW_YEAR_2027_QUALIFY_START_MS,
+        qualifyEndAt: NEW_YEAR_2027_QUALIFY_END_MS,
+        claimDeadlineAt: NEW_YEAR_2027_CLAIM_DEADLINE_MS,
+        summary: getNewYearNianshouSummary(),
+      });
       return;
     }
 

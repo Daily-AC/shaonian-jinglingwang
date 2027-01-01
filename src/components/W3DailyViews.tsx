@@ -46,10 +46,11 @@ const activityTabs = [
 ] as const;
 
 export function W3ActivityHubView({
-  tab, onTabChange, quota, onClose, meicaolu, dragon, weather, flip, dream, kingRoad,
+  tab, onTabChange, quota, onClose, onOpenNewYearModal, meicaolu, dragon, weather, flip, dream, kingRoad,
 }: DailyProps & {
   tab: ActivityHubTab;
   onTabChange: (tab: ActivityHubTab) => void;
+  onOpenNewYearModal?: () => void;
   meicaolu: DeerEvent;
   dragon: DragonEvent;
   weather: WeatherEvent;
@@ -57,7 +58,7 @@ export function W3ActivityHubView({
   dream: DreamEvent;
   kingRoad: KingRoadEvent;
 }) {
-  const sceneProps = { activities: activityTabs, select: onTabChange, onClose };
+  const sceneProps = { activities: activityTabs, select: onTabChange, onClose, onOpenNewYearModal };
   if (tab === 'meicaolu') {
     return <MeicaoluScene event={meicaolu} {...sceneProps} />;
   }

@@ -21,6 +21,10 @@ import { WINDMILL_ARENA } from '../data/scenery.ts';
 
 // These media ship with the client while existing mirrors still serve the older pack.
 const NATIVE_FESTIVAL_ART = /^\.\/assets\/(?:maps|ui|sprites)\/festival-[a-z]+\.webp$/;
+const NATIVE_NEWYEAR_NIANSHOU_ART =
+  /^\.\/assets\/(?:sprites\/nianshou(?:_[a-z]+)*\.png|v2\/battle\/vfx\/sig_nianshou(?:_[a-z]+)*\.png|ui\/(?:newyear-nianshou-banner\.webp|ny27_[a-z_]+\.png))$/;
+const NATIVE_WEBP_ART =
+  /^\.\/assets\/(?:(?:maps|ui|sprites)\/festival-[a-z]+\.webp|ui\/newyear-nianshou-banner\.webp)$/;
 
 export interface AssetMirrorConfig {
   id: string;
@@ -462,7 +466,7 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
     }
   }
   if (!rel) return null;
-  if (NATIVE_FESTIVAL_ART.test(`./assets/${rel}`)) return `./assets/${rel}`;
+  if (NATIVE_WEBP_ART.test(`./assets/${rel}`)) return `./assets/${rel}`;
   const normalizedRel = restorePngExt && /\.webp$/i.test(rel) ? rel.replace(/\.webp$/i, '.png') : rel;
   const canon = `./assets/${normalizedRel}`;
   return isSafeMediaAsset(canon) ? canon : null;
@@ -474,7 +478,9 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
  */
 export function getAssetCandidates(path: string): string[] {
   const requiresFullPack =
-    path === WINDMILL_ARENA || NATIVE_FESTIVAL_ART.test(path);
+    path === WINDMILL_ARENA ||
+    NATIVE_FESTIVAL_ART.test(path) ||
+    NATIVE_NEWYEAR_NIANSHOU_ART.test(path);
   if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return [path];
   const rel = path.slice('./assets/'.length);
   const isPng = /\.png$/i.test(rel);
@@ -732,7 +738,10 @@ function installGlobalAssetListeners(): void {
       // Only intercept while an external mirror or `.webp` upgrade fallback remains;
       // canonical local `.png` errors propagate untouched to component `onError` handlers.
       const mirrorId = identifyMirrorFromUrl(src);
-      const isUpgradedWebp = mirrorId === ORIGIN_ID && /\.webp(?:$|\?)/i.test(src);
+      const isUpgradedWebp =
+        mirrorId === ORIGIN_ID &&
+        /\.webp(?:$|\?)/i.test(src) &&
+        !NATIVE_WEBP_ART.test(stripQueryAndHash(src).replace(/^https?:\/\/[^/]+\//i, './').replace(/^\//, './'));
       if ((mirrorId && mirrorId !== ORIGIN_ID) || isUpgradedWebp) {
         if (applyLocalAssetFallback(target)) {
           ev.stopImmediatePropagation();

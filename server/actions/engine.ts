@@ -6,7 +6,21 @@ import {
 } from '../../shared/festival.ts';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { prepareSaveDualWriteArtifacts, syncLeaderboardScoreRow } from '../db.ts';
-import { RETIRED_SLOT_MESSAGE, retiredSlotVersion } from '../slotVersions.ts';
+import {
+  assertSlotEffect,
+  RETIRED_SLOT_MESSAGE,
+  RetiredSlotError,
+  retiredSlotVersion,
+} from '../slotVersions.ts';
+import {
+  buildMaxedNianshouInstance,
+  computeSaveTutorialStep,
+  getNewYearNianshouPhase,
+  isWithinNewYearQualifyWindow,
+  NEW_YEAR_2027_EVENT_KEY,
+  type ClaimNewYearNianshouRequest,
+  type ClaimNewYearNianshouResult,
+} from '../../shared/newYearNianshou.ts';
 import {
   ALL_SPECIES,
   SPECIES,
@@ -605,6 +619,7 @@ export interface ActionsEngineDeps {
   rawDb: DatabaseSync;
   quotaStore: QuotaStore;
   now?: () => number;
+  eventNow?: () => number;
 }
 
 // ==================== Authoritative Actions Engine ====================
@@ -625,6 +640,7 @@ export class AuthoritativeActionsEngine {
   private readonly rawDb: DatabaseSync;
   private readonly quotaStore: QuotaStore;
   private readonly now: () => number;
+  private readonly eventNow: () => number;
   private activeSessionTokenHash: string | undefined = undefined;
 
   private readonly stmtGetSave: StatementSync;
@@ -639,6 +655,7 @@ export class AuthoritativeActionsEngine {
     this.rawDb = deps.rawDb;
     this.quotaStore = deps.quotaStore;
     this.now = deps.now ?? Date.now;
+    this.eventNow = deps.eventNow ?? this.now;
 
     this.stmtGetSave = this.rawDb.prepare(
       'SELECT version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
@@ -2858,5 +2875,253 @@ export class AuthoritativeActionsEngine {
         newSkills: evoRes.newSkills,
       };
     });
+  }
+
+  /**
+   * 2027 元旦限定神兽「年兽」权威直发端点：`POST /api/actions/event/claim-nianshou`
+   *
+   * 原子校验与防刷保障（单次 BEGIN IMMEDIATE 事务，绝不触碰 player_mails）：
+   * 1. 会话有效 + 目标槽位存在并通过 assertSlotEffect（防已删/替换槽位写入）。
+   * 2. 若账号已领取（holiday_event_grants.claimed_at IS NOT NULL），直接幂等返回
+   *    alreadyClaimed: true 且不修改存档、不重复发宠（含删角重建场景）。
+   * 3. 校验资格已锁定且未超宽限截止时间（2027-01-10 23:59:59.999+08:00）。
+   * 4. 校验目标角色 tutorialStep >= 2 且精灵仓库未达容器上限。
+   * 5. 服务端纯权威构建最高配五品异色年兽，未满 6 入队、满 6 自动入仓，不虚增 wildCaught。
+   */
+  eventClaimNianshou(
+    userId: number,
+    req: ClaimNewYearNianshouRequest,
+    selectedSlotVersion?: number,
+  ): AuthoritativeActionResponse<ClaimNewYearNianshouResult> {
+    const { slotIndex, expectedVersion } = req;
+
+    this.rawDb.exec('BEGIN IMMEDIATE');
+    try {
+      const saveNowMs = this.now();
+      const eventNowMs = this.eventNow();
+      const nowIso = new Date(saveNowMs).toISOString();
+      const serverDate = getShanghaiDateKey(saveNowMs);
+      const serverWeek = getShanghaiWeekKey(saveNowMs);
+
+      this.assertSessionActiveInTx(userId, saveNowMs);
+
+      const row = this.stmtGetSave.get(userId, slotIndex) as SaveRow | undefined;
+      const retired = retiredSlotVersion(this.rawDb, userId, slotIndex);
+      if (selectedSlotVersion !== undefined) {
+        try {
+          assertSlotEffect(this.rawDb, userId, slotIndex, selectedSlotVersion);
+        } catch (err) {
+          if (err instanceof RetiredSlotError) {
+            throw new ActionError(412, 'SLOT_RETIRED', RETIRED_SLOT_MESSAGE);
+          }
+          throw err;
+        }
+      } else if (!row) {
+        if (retired > 0) {
+          throw new ActionError(412, 'SLOT_RETIRED', RETIRED_SLOT_MESSAGE);
+        }
+        throw new ActionError(404, 'SLOT_EMPTY', '这个冒险存档还是空的，请先创建角色哦！');
+      } else {
+        try {
+          assertSlotEffect(
+            this.rawDb,
+            userId,
+            slotIndex,
+            retired > 0 ? expectedVersion : undefined,
+          );
+        } catch (err) {
+          if (err instanceof RetiredSlotError) {
+            throw new ActionError(412, 'SLOT_RETIRED', RETIRED_SLOT_MESSAGE);
+          }
+          throw err;
+        }
+      }
+
+      if (!row) {
+        throw new ActionError(404, 'SLOT_EMPTY', '这个冒险存档还是空的，请先创建角色哦！');
+      }
+
+      if (isWithinNewYearQualifyWindow(eventNowMs)) {
+        this.rawDb
+          .prepare(
+            `INSERT OR IGNORE INTO holiday_event_grants (user_id, event_key, qualified_at)
+             VALUES (?, ?, ?)`,
+          )
+          .run(userId, NEW_YEAR_2027_EVENT_KEY, Math.floor(eventNowMs));
+      }
+
+      const grant = this.rawDb
+        .prepare(
+          `SELECT qualified_at, claimed_at, claimed_slot_index, claimed_pet_uid
+           FROM holiday_event_grants
+           WHERE user_id = ? AND event_key = ?
+           LIMIT 1`,
+        )
+        .get(userId, NEW_YEAR_2027_EVENT_KEY) as
+        | {
+            qualified_at: number;
+            claimed_at: number | null;
+            claimed_slot_index: number | null;
+            claimed_pet_uid: string | null;
+          }
+        | undefined;
+
+      const parsed = JSON.parse(row.payload_json) as SaveSlot;
+      const wallet = this.readWalletInTx(userId);
+      const doubleGrowthActive = isDoubleGrowthActive(wallet.double_growth_until, saveNowMs);
+
+      if (grant && grant.claimed_at !== null) {
+        const existingPet = grant.claimed_pet_uid
+          ? [...parsed.party, ...parsed.storage].find((p) => p.uid === grant.claimed_pet_uid) ?? null
+          : null;
+        const claimedSlot: 0 | 1 | 2 =
+          grant.claimed_slot_index === 0 ||
+          grant.claimed_slot_index === 1 ||
+          grant.claimed_slot_index === 2
+            ? grant.claimed_slot_index
+            : slotIndex;
+        this.rawDb.exec('COMMIT');
+        return {
+          ok: true,
+          slotIndex,
+          version: row.version,
+          updatedAt: row.updated_at,
+          save: parsed,
+          result: {
+            eventKey: NEW_YEAR_2027_EVENT_KEY,
+            alreadyClaimed: true,
+            destination: null,
+            pet: existingPet,
+            claimedAt: grant.claimed_at,
+            claimedSlotIndex: claimedSlot,
+            claimedPetUid: grant.claimed_pet_uid,
+          },
+          doubleGrowthActive,
+        };
+      }
+
+      const phase = getNewYearNianshouPhase(eventNowMs);
+      if (phase === 'before') {
+        throw new ActionError(
+          403,
+          'EVENT_NOT_STARTED',
+          '2027 元旦盛典尚未开启，请于 2027 年 1 月 1 日再来迎回神兽年兽哦！',
+        );
+      }
+      if (!grant) {
+        throw new ActionError(
+          403,
+          'EVENT_NOT_QUALIFIED',
+          '未在 2027 元旦期间（1 月 1 日至 1 月 3 日）登录锁定资格，无法领取本次限定年兽。',
+        );
+      }
+      if (phase === 'ended') {
+        throw new ActionError(
+          410,
+          'EVENT_ENDED',
+          '2027 元旦限定年兽补领期已于 1 月 10 日结束，期待下次庆典再会！',
+        );
+      }
+
+      if (expectedVersion !== undefined && row.version !== expectedVersion) {
+        throw new ActionVersionConflictError({
+          error: 'VERSION_CONFLICT',
+          serverVersion: row.version,
+          updatedAt: row.updated_at,
+          save: parsed,
+        });
+      }
+
+      const save = hydrateSaveForServer(parsed, serverDate, serverWeek);
+      if (computeSaveTutorialStep(save) < 2) {
+        throw new ActionError(
+          409,
+          'TUTORIAL_INCOMPLETE',
+          '请先完成首抓教学，再来迎回满配神兽年兽哦！',
+        );
+      }
+      if (save.party.length >= 6 && save.storage.length >= MAX_SAVE_CONTAINER_ITEMS) {
+        throw new ActionError(
+          409,
+          'STORAGE_FULL',
+          '随身队伍和精灵仓库都已经满啦，请先腾出一个空位再来迎回年兽哦！',
+        );
+      }
+
+      const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+      const pet = buildMaxedNianshouInstance({ nowMs: eventNowMs, costumeBonus });
+      const { destination } = addSpriteToSave(save, pet, false);
+
+      const claimedAtMs = Math.floor(eventNowMs);
+      const claimUpdate = this.rawDb
+        .prepare(
+          `UPDATE holiday_event_grants
+           SET claimed_at = ?, claimed_slot_index = ?, claimed_pet_uid = ?
+           WHERE user_id = ? AND event_key = ? AND claimed_at IS NULL`,
+        )
+        .run(claimedAtMs, slotIndex, pet.uid, userId, NEW_YEAR_2027_EVENT_KEY);
+      if (Number(claimUpdate.changes) !== 1) {
+        throw new ActionError(409, 'ALREADY_CLAIMED', '该账号已经迎回过 2027 元旦限定年兽啦！');
+      }
+
+      save.updatedAt = nowIso;
+      const validated = validateSaveSlotPayload(save, slotIndex);
+      if (!validated.ok) {
+        throw new ActionError(400, 'INVALID_SAVE', validated.error);
+      }
+
+      const nextVersion = row.version + 1;
+      const pearls = Math.max(0, Math.floor(save.pearls));
+      const badgeCount = Array.isArray(save.badges) ? save.badges.length : 0;
+      const payloadJson = JSON.stringify(save);
+      const artifacts = prepareSaveDualWriteArtifacts(
+        userId,
+        slotIndex,
+        nextVersion,
+        nowIso,
+        save,
+        payloadJson,
+      );
+
+      this.stmtUpdateSave.run(
+        nextVersion,
+        pearls,
+        badgeCount,
+        nowIso,
+        payloadJson,
+        artifacts.payloadBin,
+        artifacts.stateHash,
+        artifacts.summaryJson,
+        userId,
+        slotIndex,
+      );
+      syncLeaderboardScoreRow(this.rawDb, userId, slotIndex, nextVersion, save, nowIso);
+      this.rawDb.exec('COMMIT');
+
+      return {
+        ok: true,
+        slotIndex,
+        version: nextVersion,
+        updatedAt: nowIso,
+        save,
+        result: {
+          eventKey: NEW_YEAR_2027_EVENT_KEY,
+          alreadyClaimed: false,
+          destination,
+          pet,
+          claimedAt: claimedAtMs,
+          claimedSlotIndex: slotIndex,
+          claimedPetUid: pet.uid,
+        },
+        doubleGrowthActive,
+      };
+    } catch (err) {
+      try {
+        this.rawDb.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback error if SQLite already aborted
+      }
+      throw err;
+    }
   }
 }

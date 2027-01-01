@@ -386,6 +386,7 @@ export async function mountBattleStage(
     sigPandaFistBlue: null,
     sigSanctionSigil: null,
     sigXialuluBeam: null,
+    sigNianshouBurst: null,
     digits: {
       '0': null,
       '1': null,
@@ -1044,6 +1045,10 @@ export async function mountBattleStage(
     captureAtlas.trailComet = slice('cap_trail_comet');
     return true;
   };
+
+  void loadSlot('./assets/v2/battle/vfx/sig_nianshou_burst.png', (t) => {
+    vfxAtlas.sigNianshouBurst = t;
+  });
 
   void hydrateFromPackedAtlas().then((packedOk) => {
     if (packedOk || destroyed) return;

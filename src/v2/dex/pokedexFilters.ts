@@ -203,6 +203,87 @@ export function filterDexEntries<T extends DexFilterableEntry>(
   });
 }
 
+export interface DexDisplaySummary {
+  standardTotal: number;
+  ownedStandardCount: number;
+  ownedLimitedCount: number;
+  ownedTotalCount: number;
+  visiblePlayableIds: readonly string[];
+  missingShinySummary: MissingShinySummary;
+  counterText: string;
+}
+
+/** 未拥有的活动限定物种对普通玩家隐藏，绝不拉高图鉴总分母或污染缺异色清单 */
+export function isHiddenLimitedSpecies(
+  speciesId: string,
+  sets: DexCollectionSets,
+  limitedSpeciesIds: ReadonlySet<string>,
+): boolean {
+  return limitedSpeciesIds.has(speciesId) && !sets.ownedSpeciesSet.has(speciesId);
+}
+
+/** 过滤掉玩家尚未拥有的限时活动限定条目 */
+export function filterVisibleDexEntries<T extends DexFilterableEntry>(
+  entries: readonly T[],
+  sets: DexCollectionSets,
+  limitedSpeciesIds: ReadonlySet<string>,
+): T[] {
+  if (limitedSpeciesIds.size === 0) return [...entries];
+  return entries.filter((entry) => {
+    if (!entry.species) return true;
+    return !isHiddenLimitedSpecies(entry.species.id, sets, limitedSpeciesIds);
+  });
+}
+
+/**
+ * 计算图鉴分母与纪念收录摘要：
+ * - 常规分母恒定为非限定可玩总数（206），绝不因限定活动宠变成 207；
+ * - 未拥有活动限定宠时，缺五品异色清单也不计入该宠；
+ * - 已拥有活动限定宠时，展示自然清晰的「X / 206 + N 限定」纪念统计。
+ */
+export function computeDexDisplaySummary(
+  playableSpeciesIds: readonly string[],
+  sets: DexCollectionSets,
+  limitedSpeciesIds: ReadonlySet<string>,
+): DexDisplaySummary {
+  let standardTotal = 0;
+  let ownedStandardCount = 0;
+  let ownedLimitedCount = 0;
+  const visiblePlayableIds: string[] = [];
+
+  for (const id of playableSpeciesIds) {
+    const isLimited = limitedSpeciesIds.has(id);
+    const isOwned = sets.ownedSpeciesSet.has(id);
+    if (isLimited) {
+      if (isOwned) {
+        ownedLimitedCount += 1;
+        visiblePlayableIds.push(id);
+      }
+    } else {
+      standardTotal += 1;
+      if (isOwned) ownedStandardCount += 1;
+      visiblePlayableIds.push(id);
+    }
+  }
+
+  const ownedTotalCount = ownedStandardCount + ownedLimitedCount;
+  const missingShinySummary = summarizeMissingShinyCounts(visiblePlayableIds, sets);
+  const counterText =
+    ownedLimitedCount > 0
+      ? `${ownedStandardCount} / ${standardTotal} + ${ownedLimitedCount} 限定`
+      : `${ownedStandardCount} / ${standardTotal} 可玩`;
+
+  return {
+    standardTotal,
+    ownedStandardCount,
+    ownedLimitedCount,
+    ownedTotalCount,
+    visiblePlayableIds,
+    missingShinySummary,
+    counterText,
+  };
+}
+
 export function getMissingShinyHoldCopy(
   state: MissingShinyHoldState,
   heldLocation: HeldLocation = null,

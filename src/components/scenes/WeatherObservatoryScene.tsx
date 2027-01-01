@@ -62,11 +62,12 @@ function Chambers({ event }: { event: WeatherEvent }) {
   </div>;
 }
 
-export function WeatherObservatoryScene({ event, activities, select, onClose }: {
+export function WeatherObservatoryScene({ event, activities, select, onClose, onOpenNewYearModal }: {
   event: WeatherEvent;
   activities: readonly { id: ActivityHubTab; title: string }[];
   select: (id: ActivityHubTab) => void;
   onClose: () => void;
+  onOpenNewYearModal?: () => void;
 }) {
   const { speciesId, weather, weatherName, wins, needsHealing, challenge } = event;
   const species = getSpecies(speciesId);
@@ -74,7 +75,12 @@ export function WeatherObservatoryScene({ event, activities, select, onClose }: 
   const close = () => setPanel(undefined);
   const rules = () => setPanel('rules');
   const content = panel === 'album' ? (
-    <ActivityAlbum activities={activities} current="weather" select={id => { close(); select(id); }} />
+    <ActivityAlbum
+      activities={activities}
+      current="weather"
+      select={id => { close(); select(id); }}
+      onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
+    />
   ) : <>
     <strong>{weatherName} · {WEATHER_META[weather]?.effectTip}</strong>
     <p>本期对手是 {species.types.join('、')} 系的{species.name}，等级 {event.level}。{species.bio}</p>
@@ -85,7 +91,7 @@ export function WeatherObservatoryScene({ event, activities, select, onClose }: 
   return <Scene id="activities_hub" title="绝版气象馆" background="b3-weather-glasshouse" onClose={onClose}
     panel={panel && { title: panel === 'album' ? '切换活动' : '气象馆玩法', content, close, side: 'center' }}>
     <div className="trail-scene wo-hall" data-challenge="weather" aria-label="绝版气象馆操作" role="group">
-      <ActivityHeading title="绝版气象馆" open={() => setPanel('album')} />
+      <ActivityHeading title="绝版气象馆" open={() => setPanel('album')} hasNewYearBonus={Boolean(onOpenNewYearModal)} />
       <div className="wo-score" role="status"><Art path="./assets/v3-scenes/b2-flip-bronze.webp" />本期 {wins} 胜</div>
       <button type="button" className="wo-sky" aria-label={weatherName + '，查看天气规则和精灵说明'} onClick={rules}>
         <span>{weatherName}</span>

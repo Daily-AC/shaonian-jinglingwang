@@ -35,7 +35,7 @@ test('existing saves keep the same species, learnsets, rewards, story and map ru
 
 test('every catalog entry resolves through its public index without ID collisions', () => {
   for (const [list, index, exactIndexSize] of [
-    [ALL_SPECIES, SPECIES, 206], [ALL_SKILLS, SKILLS, 217], [ALL_MAPS, MAPS, 34],
+    [ALL_SPECIES, SPECIES, 207], [ALL_SKILLS, SKILLS, 221], [ALL_MAPS, MAPS, 34],
     [world.ALL_ITEMS, ITEMS, world.ALL_ITEMS.length], [world.ALL_GYMS, world.GYMS, 13],
     [world.CHARMS, world.CHARMS_BY_ID, world.CHARMS.length], [world.COSTUMES, world.COSTUMES_BY_ID, world.COSTUMES.length],
     [dex.FULL_DEX_ARCHIVE, dex.FULL_DEX_BY_ID, dex.FULL_DEX_ARCHIVE.length], [STORY_EPISODES, story.STORY_EPISODE_BY_ID, STORY_EPISODES.length],

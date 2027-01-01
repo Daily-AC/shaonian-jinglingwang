@@ -22,6 +22,7 @@ export type JuiceAudioEventType =
   | 'hit'
   | 'ultimateCharge'
   | 'ultimateRelease'
+  | 'nianshouUltimate'
   | 'ballThrow'
   | 'captureBeam'
   | 'captureShake'
@@ -39,6 +40,7 @@ export interface JuiceAudioPayload {
   isShiny?: boolean;
   isMega?: boolean;
   speciesId?: string;
+  skillId?: string;
   scale?: number;
 }
 
@@ -111,8 +113,17 @@ export function computeSpeciesCrySignature(speciesId: string, scale = 1.0): {
   modRate: number;
   modDepth: number;
 } {
-  const h = hashString32(String(speciesId || 'youyalu'));
   const clampedScale = Math.max(0.75, Math.min(1.25, scale));
+  if (speciesId === 'nianshou') {
+    const baseFreq = 132 / Math.pow(clampedScale, 1.1);
+    return {
+      baseFreq,
+      endFreq: baseFreq * 0.59,
+      modRate: 26,
+      modDepth: 72,
+    };
+  }
+  const h = hashString32(String(speciesId || 'youyalu'));
   const baseFreq = (210 + (h % 360)) / Math.pow(clampedScale, 1.35);
   const bendRatio = 0.72 + ((h >>> 8) % 85) / 100;
   const modRate = 18 + ((h >>> 16) % 42);
@@ -309,10 +320,42 @@ export function scheduleJuiceCue(
     }
 
     case 'ultimateRelease': {
+      if (payload.skillId === 'suiyan_shenpao') {
+        return scheduleJuiceCue(ctx, bus, noiseBuffer, 'nianshouUltimate', payload, baseTime, jitterSeed);
+      }
       oscTone('sine', 165, 28, 0.36, 0.54, 0);
       noiseBurst('lowpass', 2400, 260, 0.8, 0.32, 0.3, 0.01);
       fmZap(960, 140, 160, 580, 0.28, 0.2, 0.015);
       return 0.52;
+    }
+
+    case 'nianshouUltimate': {
+      // 1. 贺岁战鼓重击 + 铜锣泛音震荡
+      oscTone('sine', 132 * microJitter, 34, 0.44, 0.52, 0);
+      oscTone('triangle', 220 * microJitter, 206, 0.56, 0.2, 0.008, 2200);
+      oscTone('sine', 311 * microJitter, 294, 0.5, 0.14, 0.012);
+      fmZap(466 * microJitter, 415, 74, 150, 0.46, 0.13, 0.015);
+      // 2. 岁焰烈火咆哮冲击波
+      noiseBurst('lowpass', 2600, 260, 0.85, 0.38, 0.3, 0.012);
+      oscTone('sawtooth', 168 * microJitter, 68, 0.34, 0.16, 0.02, 1300);
+      // 3. 新春爆竹连环脆响（6 连发高频短促爆裂）
+      const firecrackerSchedule: readonly [number, number, number][] = [
+        [0.04, 3400, 0.24],
+        [0.088, 4200, 0.2],
+        [0.138, 3000, 0.25],
+        [0.192, 4600, 0.22],
+        [0.254, 3600, 0.26],
+        [0.325, 4900, 0.28],
+      ];
+      for (const [delay, freq, vol] of firecrackerSchedule) {
+        noiseBurst('bandpass', freq * microJitter, freq * 0.52, 1.9, 0.044, vol, delay);
+        oscTone('square', freq * 0.28, freq * 0.11, 0.032, vol * 0.32, delay, 3200);
+      }
+      // 4. 瑞光五声音阶收尾和弦
+      [523.25, 659.25, 783.99, 1046.5].forEach((hz, idx) => {
+        oscTone('triangle', hz, hz * 1.006, 0.24, 0.1, 0.12 + idx * 0.045, 4200);
+      });
+      return 0.68;
     }
 
     case 'ballThrow': {
@@ -377,6 +420,14 @@ export function scheduleJuiceCue(
 
     case 'speciesCry': {
       const sig = computeSpeciesCrySignature(payload.speciesId ?? 'youyalu', payload.scale ?? 1.0);
+      if (payload.speciesId === 'nianshou') {
+        // 年兽专属低沉瑞兽咆哮：深沉胸腔共鸣 + 炽焰鼻息 + 圣金余韵
+        oscTone('sawtooth', 118 * microJitter, 62, 0.34, 0.22, 0, 680);
+        fmZap(sig.baseFreq * microJitter, sig.endFreq, sig.modRate, sig.modDepth, 0.34, 0.26, 0.008);
+        noiseBurst('bandpass', 920, 340, 1.3, 0.24, 0.18, 0.02);
+        oscTone('triangle', 523.25, 659.25, 0.22, 0.08, 0.07, 2600);
+        return 0.42;
+      }
       fmZap(sig.baseFreq, sig.endFreq, sig.modRate, sig.modDepth, 0.22, 0.2, 0);
       oscTone('triangle', sig.baseFreq * 1.5, sig.endFreq * 1.48, 0.16, 0.09, 0.03, 2400);
       return 0.26;

@@ -21,13 +21,37 @@ const buds = Array.from({ length: 20 }, (_, index) => ({
 }));
 const vine = '-23,70 ' + buds.map(({ x, y }) => x + ',' + y).join(' ');
 
-export function ActivityAlbum({ activities, current, select }: {
+export function ActivityAlbum({ activities, current, select, onOpenNewYearModal }: {
   activities: readonly { id: ActivityHubTab; title: string }[];
   current: ActivityHubTab;
   select: (id: ActivityHubTab) => void;
+  onOpenNewYearModal?: () => void;
 }) {
   return (
     <div className="grove-album" aria-label="活动页签" role="group">
+      {onOpenNewYearModal && (
+        <button
+          type="button"
+          className="grove-ny27-banner"
+          data-testid="hub-ny27-btn"
+          onClick={onOpenNewYearModal}
+        >
+          <span className="grove-ny27-orb" aria-hidden="true">
+            <Art path="./assets/sprites/nianshou_shiny.png" />
+          </span>
+          <span className="grove-ny27-copy">
+            <strong>
+              <Art path="./assets/v2/battle/hud_star_gold.png" className="grove-ny27-star" />
+              2027 元旦限定 · 满配神兽年兽
+            </strong>
+            <small>黄金三星 · 满级 100 · 五品异色 · 6×31 全满个体</small>
+          </span>
+          <span className="grove-ny27-go">
+            <Art path="./assets/ui/ny27_cta_button.png" className="grove-ny27-go-art" />
+            <span className="grove-ny27-go-label">立即迎回</span>
+          </span>
+        </button>
+      )}
       {activities.map(({ id, title }) => (
         <button type="button" key={id} data-activity-tab={id} aria-pressed={id === current} onClick={() => select(id)}>
           <Art path={albumArt[id]} />{title}
@@ -61,11 +85,12 @@ export interface DeerEvent {
   claim: () => void;
 }
 
-export function MeicaoluScene({ event, activities, select, onClose }: {
+export function MeicaoluScene({ event, activities, select, onClose, onOpenNewYearModal }: {
   event: DeerEvent;
   activities: readonly { id: ActivityHubTab; title: string }[];
   select: (id: ActivityHubTab) => void;
   onClose: () => void;
+  onOpenNewYearModal?: () => void;
 }) {
   const { progress, claimed, stamps, counters, challenge, claim } = event;
   const ready = progress === 20 && !claimed;
@@ -80,7 +105,12 @@ export function MeicaoluScene({ event, activities, select, onClose }: {
   };
   const title = panel === 'stamps' ? '邮票削弱' : panel === 'album' ? '切换活动' : '美草鹿传说';
   const content = panel === 'album' ? (
-    <ActivityAlbum activities={activities} current="meicaolu" select={id => { close(); select(id); }} />
+    <ActivityAlbum
+      activities={activities}
+      current="meicaolu"
+      select={id => { close(); select(id); }}
+      onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
+    />
   ) : panel === 'stamps' ? (
     <>
       <strong className="grove-policy">进入战斗才扣除，开战前全队倒下不扣票</strong>
@@ -112,7 +142,12 @@ export function MeicaoluScene({ event, activities, select, onClose }: {
         {ready ? '领走美草鹿' : '挑战美草鹿'}
       </SceneAction>
       {claimed && <strong className="grove-seal">已领</strong>}
-      <button type="button" className="grove-book" onClick={() => setPanel('album')}>
+      <button
+        type="button"
+        className="grove-book"
+        data-ny27-dot={onOpenNewYearModal ? 'true' : undefined}
+        onClick={() => setPanel('album')}
+      >
         <Art path="./assets/v3-scenes/album.webp" />切换活动
       </button>
       <div className="sc-tools">

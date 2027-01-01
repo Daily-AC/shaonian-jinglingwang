@@ -1,6 +1,27 @@
 import type { StatStages } from '../data/types.ts';
-import { getHurtSpriteAssetPath, getSpecies, SHINY_HURT_SPRITE_IDS } from '../data/sprites.ts';
+import {
+  EVENT_HURT_SPRITE_IDS,
+  EVENT_SHINY_HURT_SPRITE_IDS,
+} from '../data/eventSpecies.ts';
+import {
+  getHurtSpriteAssetPath,
+  getSpecies,
+  HURT_SPRITE_IDS as CORE_HURT_SPRITE_IDS,
+  SHINY_HURT_SPRITE_IDS as CORE_SHINY_HURT_SPRITE_IDS,
+} from '../data/sprites.ts';
 import { createDefaultStages } from './core.ts';
+
+/** 战斗场景可用的独立残血立绘集合（合入活动限定物种如 nianshou，不改动核心 18 只集合） */
+export const HURT_SPRITE_IDS: ReadonlySet<string> = new Set([
+  ...CORE_HURT_SPRITE_IDS,
+  ...EVENT_HURT_SPRITE_IDS,
+]);
+
+/** 战斗场景可用的独立异色残血立绘集合（含 huobaotu 与 nianshou） */
+export const SHINY_HURT_SPRITE_IDS: ReadonlySet<string> = new Set([
+  ...CORE_SHINY_HURT_SPRITE_IDS,
+  ...EVENT_SHINY_HURT_SPRITE_IDS,
+]);
 
 /** Shared player-facing rule note shown on every reachable in-battle switch panel. */
 export const BATTLE_SWITCH_STAGE_RESET_TIP = '精灵下场会重置能力升降，持久异常状态保留';

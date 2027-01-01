@@ -65,6 +65,7 @@ export type ActiveModal =
     }
   | { kind: 'island_calendar' }
   | { kind: 's0_catchup' }
+  | { kind: 'newyear_nianshou' }
   | { kind: 'trainer_card'; quwanId: string; nickname: string }
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
   | { kind: 'leaderboard' };
@@ -114,6 +115,7 @@ export interface HomeHudProps {
   quwanTimesUnread: boolean;
   incomingFriendCount?: number;
   unreadWorldChatCount?: number;
+  newYearNianshouEligible?: boolean;
   onOpenWorldChat?: () => void;
   onOpenModal: (modal: ActiveModal) => void;
   onTravelToMap: (mapId: MapId) => void;
@@ -193,6 +195,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   quwanTimesUnread,
   incomingFriendCount = 0,
   unreadWorldChatCount = 0,
+  newYearNianshouEligible = false,
   onOpenWorldChat,
   onOpenModal,
   onTravelToMap,
@@ -296,6 +299,17 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     id: 'events', label: '活动', image: illustration('icon_top_events'),
     open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }),
   };
+  const newYearNianshou: HomeLink | null =
+    newYearNianshouEligible
+      ? {
+          id: 'newyear_nianshou',
+          label: '年兽',
+          image: './assets/sprites/nianshou_shiny.png',
+          ariaLabel: '2027 元旦限定满配神兽年兽领取',
+          badge: '领',
+          open: modal({ kind: 'newyear_nianshou' }),
+        }
+      : null;
   const quickLinks = early
     ? (tutorialStep > 0 ? [goal, daily] : [daily])
     : isHome ? [activity, daily, arena, friends, mail] : [events];
@@ -356,6 +370,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     id: 'manor', label: '精灵庄园', image: illustration('spot_summon'), gate: 'zhuangyuan',
     badge: hasDailySummonReady ? '新' : undefined, open: () => onTravelToMap('manor'),
   });
+  if (newYearNianshou) townLinks.unshift(newYearNianshou);
   if (!early) {
     townLinks.push(activity, daily, goal, friends,
       { id: 'times', label: '趣丸时报', image: illustration('mini_news'), open: modal({ kind: 'quwan_times' }), badge: quwanTimesUnread ? '新' : undefined },
@@ -389,6 +404,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         { id: 'island_calendar', label: '岛屿日历', image: illustration('mini_daily'), open: modal({ kind: 'island_calendar' }) },
         { id: 'times', label: '趣丸时报', image: illustration('mini_news'), open: modal({ kind: 'quwan_times' }), badge: quwanTimesUnread ? '新' : undefined },
         { id: 'events', label: '精彩活动', image: illustration('icon_top_events'), open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }) },
+        ...(newYearNianshou ? [newYearNianshou] : []),
       ],
     },
     {
@@ -408,6 +424,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     },
   ] : [];
   const toolboxNotices = [activity.badge, goal.badge, mail.badge, quwanTimesUnread, friends.badge,
+    newYearNianshou?.badge,
     authUser && onOpenWorldChat && unreadWorldChatCount].filter(Boolean).length;
 
   const tile = (entry: HomeLink, variant: 'quick' | 'tool') => (

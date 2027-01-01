@@ -757,11 +757,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           } else {
             audio.playSfx('hit');
           }
-          battleJuiceAudio.play(isUltimate ? 'ultimateRelease' : 'hit', {
-            tier: tier.id,
-            element: skill.type,
-            pan: juicePan,
-          });
+          if (skill.id !== 'suiyan_shenpao' || quality.reducedMotionActive) {
+            battleJuiceAudio.play(isUltimate ? 'ultimateRelease' : 'hit', {
+              tier: tier.id,
+              element: skill.type,
+              skillId: skill.id,
+              pan: juicePan,
+            });
+          }
           updateFighterHp(defenderSide, targetHpAfter);
         } else if (healAmt > 0) {
           audio.playSfx('heal');

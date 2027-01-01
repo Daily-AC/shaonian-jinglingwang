@@ -26,11 +26,17 @@ export interface DreamEvent {
 
 export type ActivitySceneProps = Omit<ComponentProps<typeof ActivityAlbum>, 'current'> & { onClose: () => void };
 
-export function ActivityTools({ rules, onRules, onAlbum, disabled }: {
-  rules: string; onRules: () => void; onAlbum: () => void; disabled?: boolean;
+export function ActivityTools({ rules, onRules, onAlbum, disabled, hasNewYearBonus }: {
+  rules: string; onRules: () => void; onAlbum: () => void; disabled?: boolean; hasNewYearBonus?: boolean;
 }) {
   return <>
-    <button type="button" className="festival-book" onClick={onAlbum} disabled={disabled}>
+    <button
+      type="button"
+      className="festival-book"
+      data-ny27-dot={hasNewYearBonus ? 'true' : undefined}
+      onClick={onAlbum}
+      disabled={disabled}
+    >
       <Art path="./assets/v3-scenes/album.webp" />切换活动
     </button>
     <div className="sc-tools festival-tools">
@@ -72,7 +78,7 @@ function MirrorArt({ species, name }: { species: string; name: string }) {
   </>;
 }
 
-export function DreamPortalScene({ event, activities, select, onClose, quota }: ActivitySceneProps & {
+export function DreamPortalScene({ event, activities, select, onClose, onOpenNewYearModal, quota }: ActivitySceneProps & {
   event: DreamEvent; quota?: ReactNode;
 }) {
   const { portal, classic, showClassic, running, busy, action, change, battle, remaining, cap } = event;
@@ -94,7 +100,14 @@ export function DreamPortalScene({ event, activities, select, onClose, quota }: 
   } : action;
   const drawer = panel === 'album' ? {
     title: '切换活动',
-    content: <ActivityAlbum activities={activities} current="dream" select={id => { close(); select(id); }} />,
+    content: (
+      <ActivityAlbum
+        activities={activities}
+        current="dream"
+        select={id => { close(); select(id); }}
+        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
+      />
+    ),
   } : panel === 'refill' && target && exhausted ? {
     title: '补充幻梦次数',
     content: <>
@@ -162,7 +175,13 @@ export function DreamPortalScene({ event, activities, select, onClose, quota }: 
             : <button type="button" disabled={!change} onClick={change}><Art path="./assets/v3-scenes/b2-builder-wing.webp" />换一只精灵</button>}
         </div>
       )}
-      <ActivityTools rules="玩法" onRules={() => setPanel('rules')} onAlbum={() => setPanel('album')} disabled={running || busy || refilling} />
+      <ActivityTools
+        rules="玩法"
+        onRules={() => setPanel('rules')}
+        onAlbum={() => setPanel('album')}
+        disabled={running || busy || refilling}
+        hasNewYearBonus={Boolean(onOpenNewYearModal)}
+      />
       <div className="dream-count" role="status"><Art path="./assets/v3-scenes/b2-flip-bronze.webp" />{count}</div>
       <FestivalAction art="b3-dream-moonkey" {...primary} />
     </div>

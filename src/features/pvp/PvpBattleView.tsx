@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ALL_SKILLS, getSkill, STRUGGLE_SKILL } from '../../data/skills.ts';
+import { getSkill, SKILLS, STRUGGLE_SKILL } from '../../data/skills.ts';
 import {
   getSpecies,
   getSpriteAssetPath,
@@ -81,7 +81,7 @@ const PVP_HIT = {
 } as const;
 
 const SKILL_BY_NAME: ReadonlyMap<string, SkillDef> = new Map(
-  ALL_SKILLS.map((sk) => [sk.name, sk]),
+  Object.values(SKILLS).map((sk) => [sk.name, sk]),
 );
 
 type PvpFighterPose = 'idle' | 'lunge' | 'cast' | 'hit';
