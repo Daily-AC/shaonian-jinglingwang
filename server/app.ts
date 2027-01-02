@@ -56,8 +56,10 @@ import {
   OpsMetricsCollector,
   OpsTelemetrySpooler,
   createAdminOpsSummaryHandler,
+  getOpsMeta,
   measureSql as measureSqlToSqlite,
   normalizeRoute,
+  readPlayerSpoolEvents,
   resolveTelemetrySinkMode,
   startDailyTelemetryPruner,
   verifyInternalAlertsAuth,
@@ -347,6 +349,8 @@ export interface AppServerOptions {
   telemetrySink?: TelemetrySinkMode;
   /** Optional override for compressed spool directory (defaults to `<dirname(dbPath)>/obs-spool` in spool mode). */
   spoolDir?: string | null;
+  /** Optional deterministic hash salt for obs-spool user/session buckets (defaults to persisted `ops_meta` salt). */
+  spoolHashSalt?: string;
   /** Optional FIFO disk cap for spool directory in bytes (default 64 MiB). */
   maxSpoolBytes?: number;
   /** Optional Bearer token override for `GET /api/internal/alerts/poll`. */
@@ -1228,10 +1232,29 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       : telemetrySink === 'spool'
         ? envSpoolDir || (dbPath === ':memory:' ? null : path.resolve(path.dirname(dbPath), 'obs-spool'))
         : null;
+  const envSpoolSalt = (process.env.SNJLW_SPOOL_HASH_SALT ?? '').trim();
+  let resolvedSpoolHashSalt: string | undefined = options.spoolHashSalt || envSpoolSalt || undefined;
+  if (!resolvedSpoolHashSalt && telemetrySink === 'spool' && resolvedSpoolDir) {
+    try {
+      const existingSalt = getOpsMeta(rawDb, 'spool_hash_salt');
+      if (existingSalt && existingSalt.trim().length >= 16) {
+        resolvedSpoolHashSalt = existingSalt.trim();
+      } else {
+        const candidateSalt = crypto.randomBytes(16).toString('hex');
+        rawDb
+          .prepare('INSERT OR IGNORE INTO ops_meta (key, value, updated_at) VALUES (?, ?, ?)')
+          .run('spool_hash_salt', candidateSalt, new Date(now()).toISOString());
+        resolvedSpoolHashSalt = getOpsMeta(rawDb, 'spool_hash_salt') || candidateSalt;
+      }
+    } catch {
+      // Read-only or non-standard DB: fall back to ephemeral in-memory salt without blocking startup.
+    }
+  }
   const opsSpooler = new OpsTelemetrySpooler({
     sinkMode: telemetrySink,
     spoolDir: resolvedSpoolDir,
     maxSpoolBytes: options.maxSpoolBytes,
+    hashSalt: resolvedSpoolHashSalt,
     liveBuildId: buildId,
     now,
   });
@@ -1295,6 +1318,28 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     now,
     getWsOnlineCount: () => hub.getOnlineCount(),
     getBuildId: () => buildId,
+    readPlayerSpoolEvents:
+      telemetrySink === 'spool'
+        ? async ({ userId, sinceMs, untilMs, limit }) => {
+            const snap = opsSpooler.getReadOnlySnapshot();
+            const userBucket = opsSpooler.getUserBucket(userId);
+            if (!userBucket) return null;
+            return readPlayerSpoolEvents({
+              spoolDir: snap.spoolDir,
+              userBucket,
+              sinceMs,
+              untilMs,
+              limit,
+              pendingText: snap.pendingText,
+              activeSegmentPath: snap.activeSegmentPath,
+              activeSegmentBytes: snap.activeSegmentBytes,
+            });
+          }
+        : undefined,
+    getSpoolRecentErrors15m:
+      telemetrySink === 'spool'
+        ? (nowMs) => opsSpooler.getRecentClientErrors15m(nowMs)
+        : undefined,
   });
 
   const quotaStore = new QuotaStore(rawDb, { now });
@@ -2556,7 +2601,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       } catch {
         searchParams = new URLSearchParams();
       }
-      if (handleBotDiagRoute(req, res, method, pathname, searchParams)) {
+      if (await handleBotDiagRoute(req, res, method, pathname, searchParams)) {
         return;
       }
     }

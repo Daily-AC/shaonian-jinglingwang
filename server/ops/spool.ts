@@ -126,6 +126,14 @@ export interface TelemetryV2IngestResult {
   legacyMirror: TelemetryV2MirrorItem[];
 }
 
+export interface SpoolReadOnlySnapshot {
+  spoolDir: string | null;
+  pendingText: string;
+  activeSegmentPath: string | null;
+  activeSegmentBytes: number;
+  flushEpoch: number;
+}
+
 export interface OpsSpoolerOptions {
   sinkMode?: TelemetrySinkMode;
   spoolDir?: string | null;
@@ -290,6 +298,9 @@ export class OpsTelemetrySpooler {
   private readonly bufB = Buffer.allocUnsafe(DOUBLE_BUF_BYTES);
   private activeBuf: Buffer;
   private activeLen = 0;
+  private inFlightBuf: Buffer | null = null;
+  private inFlightLen = 0;
+  private flushEpoch = 0;
   private flushing = false;
   private flushPromise: Promise<void> | null = null;
   private segSeq = 0;
@@ -305,6 +316,7 @@ export class OpsTelemetrySpooler {
   private readonly fpWindow = new Map<string, FpWindowState>();
   private readonly seenBuildsFp = new Set<string>();
   private readonly alertRing: TelemetryAlertEnvelopeV1[] = [];
+  private readonly recentClientErrors15m: Array<{ ts: number; sid: string }> = [];
   private alertSeq = 0;
   private lastOomAlertAtMs = 0;
 
@@ -361,6 +373,72 @@ export class OpsTelemetrySpooler {
 
   getOomThresholdsMb(): { p1Mb: number; p0Mb: number } {
     return this.memLimitMb <= 256 ? { p1Mb: 180, p0Mb: 220 } : { p1Mb: 280, p0Mb: 330 };
+  }
+
+  /** Deterministically compute the opaque 12-hex `userBucket` written to obs-spool for `userId`. */
+  getUserBucket(userId: number): string {
+    if (!Number.isSafeInteger(userId) || userId <= 0) return '';
+    return hashShort(this.salt, `u:${userId}`);
+  }
+
+  /**
+   * Capture a strictly read-only snapshot of buffered lines not yet persisted to `active-*.ndjson`,
+   * alongside the exact byte offset already persisted to the active segment.
+   * Never mutates buffers, triggers flushes, rotates files, or touches disk.
+   */
+  getReadOnlySnapshot(): SpoolReadOnlySnapshot {
+    const inFlightText =
+      this.inFlightBuf && this.inFlightLen > 0
+        ? this.inFlightBuf.subarray(0, this.inFlightLen).toString('utf8')
+        : '';
+    const activeText =
+      this.activeLen > 0 ? this.activeBuf.subarray(0, this.activeLen).toString('utf8') : '';
+    return {
+      spoolDir: this.spoolDir,
+      pendingText: inFlightText && activeText ? `${inFlightText}${activeText}` : inFlightText || activeText,
+      activeSegmentPath: this.segPath,
+      activeSegmentBytes: this.segBytes,
+      flushEpoch: this.flushEpoch,
+    };
+  }
+
+  private recordRecentClientError15m(ts: number, sidHash: string): void {
+    const cutoff = ts - 15 * 60_000;
+    this.pruneRecentClientErrors15m(cutoff);
+    this.recentClientErrors15m.push({ ts, sid: sidHash });
+    if (this.recentClientErrors15m.length > 4096) {
+      this.recentClientErrors15m.splice(0, this.recentClientErrors15m.length - 4096);
+    }
+  }
+
+  private pruneRecentClientErrors15m(cutoffMs: number): void {
+    let dropCount = 0;
+    while (
+      dropCount < this.recentClientErrors15m.length &&
+      this.recentClientErrors15m[dropCount]!.ts < cutoffMs
+    ) {
+      dropCount += 1;
+    }
+    if (dropCount > 0) {
+      this.recentClientErrors15m.splice(0, dropCount);
+    }
+  }
+
+  /** Read-only O(k) in-memory count of `client_error` events received in the last 15 minutes. */
+  getRecentClientErrors15m(nowMs?: number): { count: number; affectedSessions: number } {
+    const cutoff = (nowMs ?? this.now()) - 15 * 60_000;
+    this.pruneRecentClientErrors15m(cutoff);
+    if (this.recentClientErrors15m.length === 0) {
+      return { count: 0, affectedSessions: 0 };
+    }
+    const sessions = new Set<string>();
+    for (const item of this.recentClientErrors15m) {
+      if (item.sid) sessions.add(item.sid);
+    }
+    return {
+      count: this.recentClientErrors15m.length,
+      affectedSessions: sessions.size,
+    };
   }
 
   private appendLine(line: string): boolean {
@@ -428,6 +506,7 @@ export class OpsTelemetrySpooler {
         this.liveBuildId;
 
       if (ev.eventName === 'client_error') {
+        this.recordRecentClientError15m(ts, sidHash);
         this.observeClientError({
           ts,
           sidHash,
@@ -498,6 +577,9 @@ export class OpsTelemetrySpooler {
       const ext = typeof rawTup[6] === 'string' ? scrubOpsText(rawTup[6], extCap, code === 600) : null;
       const ts = t0 + dt;
 
+      if (code === 600) {
+        this.recordRecentClientError15m(nowMs, sidHash);
+      }
       if (code >= 600 && code < 610) {
         this.observeV2ErrorCandidate({
           ts,
@@ -1132,6 +1214,8 @@ export class OpsTelemetrySpooler {
     const frozen = this.activeBuf;
     this.activeBuf = this.activeBuf === this.bufA ? this.bufB : this.bufA;
     this.activeLen = 0;
+    this.inFlightBuf = bytesToWrite > 0 ? frozen : null;
+    this.inFlightLen = bytesToWrite;
     this.flushing = true;
 
     this.flushPromise = (async () => {
@@ -1148,13 +1232,19 @@ export class OpsTelemetrySpooler {
           }
           await fsp.appendFile(this.segPath, frozen.subarray(0, bytesToWrite));
           this.segBytes += bytesToWrite;
+          this.inFlightBuf = null;
+          this.inFlightLen = 0;
+          this.flushEpoch += 1;
         }
         if (this.segPath && (forceRotate || this.segBytes >= this.segmentMaxBytes)) {
           await this.rotateAndCompressSegment();
+          this.flushEpoch += 1;
         }
       } catch {
         // Never crash game server due to spool disk error
       } finally {
+        this.inFlightBuf = null;
+        this.inFlightLen = 0;
         this.flushing = false;
         this.flushPromise = null;
       }

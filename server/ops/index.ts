@@ -64,4 +64,14 @@ export {
   type OpsSpoolerOptions,
   type TelemetryAlertEnvelopeV1,
   type TelemetrySinkMode,
+  type SpoolReadOnlySnapshot,
 } from './spool.ts';
+
+export {
+  readPlayerSpoolEvents,
+  type ReadPlayerSpoolEventsOptions,
+  type SpoolDegradedReason,
+  type SpoolPlayerEventRecord,
+  type SpoolPlayerEventsResult,
+  type SpoolTruncatedReason,
+} from './spoolReader.ts';
