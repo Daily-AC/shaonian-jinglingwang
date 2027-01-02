@@ -168,6 +168,6 @@
 
 [class~="game-stage"]:has(.desk-content) { overflow: clip; }
 @media (min-aspect-ratio: 16/9) and (max-height: 540px) {
-  [class~="game-stage"]:has(.desk-content) { width: calc(720px * tan(atan2(100vw, 100dvh))); }
+  [class~="game-stage"]:has(.desk-content) { width: var(--desk-stage-width, var(--stage-w, 1280px)); }
   .desk-axis .desk-instrument { max-width: 180px; }
 }
