@@ -64,6 +64,10 @@ import {
   type DexScopeMode,
   type DexTierFilter,
 } from './pokedexFilters.ts';
+import {
+  buildSpeciesEvoChain,
+  formatRoute19PokedexGuide,
+} from '../../engine/route19Awakening.ts';
 import './PokedexV2.css';
 
 export type PokedexV2Tab = 'wiki' | 'archive' | 'helper' | 'milestones' | 'combos';
@@ -226,20 +230,7 @@ const PLAYABLE_SPECIES_IDS: readonly string[] = PLAYABLE_DEX_CATALOG.map(
 );
 
 function buildEvoChain(sp: SpeciesDef): SpeciesDef[] {
-  const group = ALL_SPECIES.filter((s) => s.baseStageId === sp.baseStageId);
-  if (group.length <= 1) return [sp];
-  const out: SpeciesDef[] = [];
-  const seen = new Set<string>();
-  const walk = (node: SpeciesDef | undefined) => {
-    if (!node || seen.has(node.id)) return;
-    seen.add(node.id);
-    out.push(node);
-    if (node.evolvesTo && SPECIES[node.evolvesTo]) walk(SPECIES[node.evolvesTo]);
-    if (node.megaTo && SPECIES[node.megaTo]) walk(SPECIES[node.megaTo]);
-  };
-  walk(SPECIES[sp.baseStageId] ?? group[0]);
-  for (const r of group) if (!seen.has(r.id)) out.push(r);
-  return out;
+  return buildSpeciesEvoChain(sp);
 }
 
 function hasHurtArt(sp: SpeciesDef): boolean {
@@ -653,6 +644,10 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
   const evoChain = useMemo(
     () => (activeSpecies ? buildEvoChain(activeSpecies) : []),
+    [activeSpecies],
+  );
+  const activeRoute19Guide = useMemo(
+    () => (activeSpecies ? formatRoute19PokedexGuide(activeSpecies.id) : null),
     [activeSpecies],
   );
 
@@ -1227,7 +1222,9 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             </div>
 
             {/* RIGHT COLUMN (~33%): 3 Sunlit Painted Sections (简介 / 获得途径 / 特色技能) */}
-            <div className="v2-dx-col-right">
+            <div
+              className={`v2-dx-col-right${activeRoute19Guide ? ' v2-dx-col-right--route19' : ''}${activeRoute19Guide && isUnshinyView && activeMissingShinyState && !activeRoute19Guide.replaceBaseObtainTip ? ' v2-dx-col-right--route19-stacked' : ''}`}
+            >
               <div className="v2-dx-rsec v2-dx-rsec--bio" style={getSunnyTile9SliceStyle(10, 6)}>
                 <div className="v2-dx-rsec-rail">精灵简介</div>
                 <div className="v2-dx-rsec-body">
@@ -1251,11 +1248,22 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                       <span className="v2-dx-hold-hint">{activeMissingShinyCopy.detailHint}</span>
                     </div>
                   )}
-                  <p className="v2-dx-rsec-text v2-dx-rsec-text--obtain">
-                    {activeSpecies
-                      ? activeSpecies.obtainTip
-                      : `现在还不能获得${activeEntry.name}。`}
-                  </p>
+                  {(!activeRoute19Guide || !activeRoute19Guide.replaceBaseObtainTip) && (
+                    <p className="v2-dx-rsec-text v2-dx-rsec-text--obtain">
+                      {activeSpecies
+                        ? activeSpecies.obtainTip
+                        : `现在还不能获得${activeEntry.name}。`}
+                    </p>
+                  )}
+                  {activeRoute19Guide && (
+                    <div
+                      className="v2-dx-route19-banner"
+                      data-v2-dex-route19-guide={activeRoute19Guide.role}
+                    >
+                      <span className="v2-dx-route19-pill">{activeRoute19Guide.badgeLabel}</span>
+                      <span className="v2-dx-route19-txt">{activeRoute19Guide.text}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 

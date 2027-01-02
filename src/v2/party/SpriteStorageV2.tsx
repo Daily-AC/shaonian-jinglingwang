@@ -41,6 +41,7 @@ import {
   resolveV2PedestalPath,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
+import { formatRoute19StorageGuide } from '../../engine/route19Awakening.ts';
 import './PartyV2.css';
 
 export interface SpriteStorageV2Props {
@@ -748,9 +749,12 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   const cp = calcPetCp(inst, costumeBonus);
                   const protection = evaluateReleaseProtection(inst);
                   const protectReason = protection.reason;
+                  const route19StorageGuide = formatRoute19StorageGuide(save, inst, selectedPet.zone);
 
                   return (
-                    <div className="v2-pt-st-insp-inner">
+                    <div
+                      className={`v2-pt-st-insp-inner${route19StorageGuide ? ' v2-pt-st-insp-inner--route19' : ''}`}
+                    >
                       <div className="v2-pt-st-insp-head">
                         <div className="v2-pt-st-insp-title-wrap">
                           <div className="v2-pt-st-insp-name">
@@ -784,8 +788,8 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                           speciesId={dispId}
                           isShiny={shiny}
                           alt={getV2PetName(inst)}
-                          targetHeight={116}
-                          maxCanvasHeight={132}
+                          targetHeight={route19StorageGuide ? 96 : 116}
+                          maxCanvasHeight={route19StorageGuide ? 108 : 132}
                         />
                       </div>
 
@@ -809,6 +813,13 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                           速度 <strong>{stats.spd}</strong>
                         </span>
                       </div>
+
+                      {route19StorageGuide && (
+                        <div className="v2-pt-st-route19-tip" data-v2-storage-route19-tip="true">
+                          <span className="v2-pt-st-route19-head">{route19StorageGuide.headline}</span>
+                          <span className="v2-pt-st-route19-detail">{route19StorageGuide.detail}</span>
+                        </div>
+                      )}
 
                       <div className="v2-pt-st-insp-actions">
                         {selectedPet.zone === 'storage' ? (

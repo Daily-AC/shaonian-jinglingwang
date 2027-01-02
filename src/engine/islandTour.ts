@@ -138,11 +138,17 @@ export type TourResult = {
   vouchersSpent?: number;
   evolved?: string;
 };
+export const ROUTE19_AWAKENING_LEVEL = 100;
+export const ROUTE19_AWAKENING_FRIENDSHIP = 5;
+
 export const sequenceFor = (i: number) => [i % 3, (i + 1) % 3, (i + 2) % 3, (i + 1) % 3].join('');
 export function eligible(save: SaveSlot, uid: string) {
   const p = save.party.find((p) => p.uid === uid);
   const i = AWAKENINGS.findIndex(([base]) => base === p?.speciesId);
-  return p && i >= 0 && tourRank(save.badges) > i && (p.level >= 100 || (p.friendship ?? 0) >= 5) ? i : -1;
+  return p && i >= 0 && tourRank(save.badges) > i &&
+      (p.level >= ROUTE19_AWAKENING_LEVEL || (p.friendship ?? 0) >= ROUTE19_AWAKENING_FRIENDSHIP)
+    ? i
+    : -1;
 }
 export function roadRemaining(map: MapId, p: IslandProgress, now: number) {
   switch (map) {
