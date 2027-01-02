@@ -153,31 +153,31 @@ test('privacy view, retry, sound, mobile fullscreen and the three services have 
   assert.equal(all('.home-hd-services button').length, 3);
   const view = label('切换显示模式');
   assert.equal(src(view.querySelector('img')), art('sunny_story_badge'));
-  assert.equal(view.title, '同图在线 3 位训练师 · 点击切换视野显示');
+  assert.equal(view.hasAttribute('title'), false);
   assert.equal(view.querySelector('svg').getAttribute('width'), '21');
   await click(view);
   assert.equal(b.calls.pop(), 'cycle');
   assert.equal(b.sounds.pop(), 'cardSnap');
   b.change({ hideMode: 1, mpConnected: false });
-  assert.equal(view.title, '切换视野显示');
+  assert.equal(view.hasAttribute('title'), false);
   b.change({ hideMode: 2 });
   assert.ok(view.querySelector('path[stroke="#FF5A4E"]'));
   const mute = label('静音');
-  assert.equal(mute.title, '点击静音');
+  assert.equal(mute.hasAttribute('title'), false);
   assert.equal(src(mute.querySelector('img')), art('icon_sound_on'));
   await click(mute);
   assert.equal(b.calls.pop(), 'mute');
   b.change({ muted: true });
-  assert.equal(label('开启声音').title, '点击开启音乐与音效');
+  assert.equal(label('开启声音').hasAttribute('title'), false);
   assert.equal(src(label('开启声音').querySelector('img')), art('icon_sound_muted'));
   assert.equal(all('.home-hd-sync').length, 0);
-  for (const [syncStatus, name, hint] of [
-    ['offline','暂未联网保存','网络有点波动，点这里重新保存进度'],
-    ['conflict','存档保存提醒','冒险进度在另一处有更新，点这里重新保存'],
+  for (const [syncStatus, name] of [
+    ['offline','暂未联网保存'],
+    ['conflict','存档保存提醒'],
   ]) {
     b.change({ syncStatus });
     const retry = label(name);
-    assert.equal(retry.title, hint);
+    assert.equal(retry.hasAttribute('title'), false);
     assert.ok(retry.matches('.hud-sync-warn-btn.home-hd-sync'));
     await click(retry);
     assert.equal(b.calls.pop(), 'retry');
@@ -189,7 +189,7 @@ test('privacy view, retry, sound, mobile fullscreen and the three services have 
     ['updates','更新公告','mini_news'], ['feedback','意见信箱','mini_feedback'], ['settings','游戏设置','mini_settings'],
   ]) {
     const button = label(title, one('.h13-pill-sats.home-hd-services'));
-    assert.equal(button.title, title);
+    assert.equal(button.hasAttribute('title'), false);
     assert.equal(src(button.querySelector('img')), art(icon));
     await click(button);
     assert.deepEqual(b.calls.pop(), { kind });
@@ -200,7 +200,7 @@ test('privacy view, retry, sound, mobile fullscreen and the three services have 
   ]) {
     b.change({ isFullscreen, mobileFullscreen });
     const fs = label(name);
-    assert.equal(fs.title, name);
+    assert.equal(fs.hasAttribute('title'), false);
     assert.ok(fs.querySelector('path').getAttribute('d').startsWith(path));
     await click(fs);
     assert.equal(b.calls.pop(), 'fullscreen');
@@ -210,19 +210,22 @@ test('privacy view, retry, sound, mobile fullscreen and the three services have 
 test('quick links, invitation counts and unread totals use thresholds without leaking sender names', async t => {
   const b = home(t);
   const bar = one('.hud-top-right-icons.home-hd-quick[aria-label="小屋常用入口"]');
-  assert.deepEqual(buttonNames('.home-hd-quick'), ['活跃','签到','竞技','好友','精灵邮箱']);
+  assert.equal(bar.dataset.homeGrid, 'true');
+  assert.deepEqual(buttonNames('.home-hd-quick'), ['活动大厅','活跃','签到','竞技','好友','精灵邮箱']);
   assert.deepEqual(all('.home-hd-quick-btn .home-hd-ticket > span').map(n => n.textContent),
-    ['活跃','签到','竞技','好友','邮箱']);
+    ['活动大厅','活跃','签到','竞技','好友','邮箱']);
+  assert.equal(label('活动大厅', bar).dataset.quickWide, 'true');
   const expected = [
-    ['活跃',ui('hud_blessing_star'),{kind:'daily_activity',initialTab:'activity'}, '每日活跃度（当前 36/100）与荣誉 VIP'],
-    ['签到',art('icon_top_events'),{kind:'home',tab:'daily'},'每日签到与温度计福利'],
-    ['竞技',ui('icon_challenge'),{kind:'pvp'},'趣丸竞技场 · 在线对战'],
-    ['好友',art('mini_friends'),{kind:'friends'},'好友列表与小屋串门'],
-    ['精灵邮箱',art('mini_mail'),{kind:'mailbox'},'精灵邮箱'],
+    ['活动大厅',art('icon_top_events'),{kind:'activities_hub',initialTab:'meicaolu'}],
+    ['活跃',ui('hud_blessing_star'),{kind:'daily_activity',initialTab:'activity'}],
+    ['签到',ui('icon_thermo'),{kind:'home',tab:'daily'}],
+    ['竞技',ui('icon_challenge'),{kind:'pvp'}],
+    ['好友',art('mini_friends'),{kind:'friends'}],
+    ['精灵邮箱',art('mini_mail'),{kind:'mailbox'}],
   ];
-  for (const [name, image, action, title] of expected) {
+  for (const [name, image, action] of expected) {
     const btn = label(name, bar);
-    assert.equal(btn.title, title);
+    assert.equal(btn.hasAttribute('title'), false);
     assert.deepEqual(images(btn), [image, ticket]);
     assert.equal(btn.hasAttribute('aria-description'), false);
     await click(btn);
@@ -245,7 +248,7 @@ test('quick links, invitation counts and unread totals use thresholds without le
   assert.equal(badge(label('好友')), '9+');
   assert.equal(badge(label('世界聊天')), '9+');
   const mailbox = label('精灵信箱，有 100 封未读新信', bar);
-  assert.equal(mailbox.title, '精灵邮箱（100 封未读）');
+  assert.equal(mailbox.hasAttribute('title'), false);
   assert.equal(mailbox.textContent, '新信99+');
   b.change({ authUser: false });
   assert.equal(all('[data-home-shortcut=world_chat]').length, 0);
@@ -288,7 +291,7 @@ test('all drawer tiles dispatch their exact actions and restore the compact layo
     ['goal','成长目标',art('mini_rank'),{kind:'goals'}],
     ['island_calendar','岛屿日历',art('mini_daily'),{kind:'island_calendar'}],
     ['times','趣丸时报',art('mini_news'),{kind:'quwan_times'}],
-    ['events','精彩活动',art('icon_top_events'),{kind:'activities_hub',initialTab:'meicaolu'}],
+    ['events','活动大厅',art('icon_top_events'),{kind:'activities_hub',initialTab:'meicaolu'}],
     ['story','冒险故事',art('icon_story_scroll'),{kind:'story'}],
     ['costume','服装换装',art('dock_costume'),{kind:'shop',tab:'costume'},'costume_person'],
     ['pvp','竞技场',ui('icon_challenge'),{kind:'pvp'}],
@@ -363,7 +366,7 @@ test('the manor uses its gate and an unavailable picture triggers the real local
   const b = home(t);
   const manor = label('前往精灵庄园（每日召唤）');
   assert.ok(manor.matches('.hud-float-icon-btn.h13-room-manor-btn.home-hd-manor-btn'));
-  assert.equal(manor.title, '前往精灵庄园（召唤阵 / 果园 / 烹饪）');
+  assert.equal(manor.hasAttribute('title'), false);
   assert.deepEqual(images(manor), [art('spot_summon'), ticket]);
   assert.equal(badge(manor), undefined);
   b.fresh.add('zhuangyuan');

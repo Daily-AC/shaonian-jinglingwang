@@ -50,25 +50,6 @@
 }
 .sc-back { position: absolute; z-index: 2; left: 23px; top: 21px; width: 59px; height: 59px; filter: var(--sc-shadow); }
 .sc-back img { width: 100%; }
-[data-scene="activities_hub"] [data-ny27-dot="true"]::after {
-  content: "领";
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 21px;
-  height: 21px;
-  padding: 0 4px;
-  border-radius: 999px;
-  border: 2px solid #fff3b0;
-  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-  color: #fffbe6;
-  font: 900 11px/17px "PingFang SC", sans-serif;
-  text-align: center;
-  -webkit-text-stroke: 0;
-  text-shadow: none;
-  box-shadow: 0 2px 5px rgba(42, 8, 4, 0.55);
-  pointer-events: none;
-}
 .sc-tools { position: absolute; top: 16px; right: 23px; display: flex; gap: 3px; }
 .sc-tools .sc-badge {
   flex-direction: column;

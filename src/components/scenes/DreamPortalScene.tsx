@@ -5,7 +5,7 @@ import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { MAPS, PLAYABLE_GYMS } from '../../data/world.ts';
 import { DREAM_MS, dreamAt, dreamCap, dreamRemaining, progressAt } from '../../engine/islandTour.ts';
 import type { DreamPortal } from '../../v2/island/DreamPortal.tsx';
-import { ActivityAlbum } from './MeicaoluScene.tsx';
+import { ActivityHallBar, type ActivityHallNavProps } from './ActivityHallBar.tsx';
 import { Art, Badge, Scene } from './Scene.tsx';
 import './DreamPortalScene.css';
 
@@ -24,25 +24,16 @@ export interface DreamEvent {
   battle?: { disabled: boolean; start: () => Promise<void> };
 }
 
-export type ActivitySceneProps = Omit<ComponentProps<typeof ActivityAlbum>, 'current'> & { onClose: () => void };
+export type ActivitySceneProps = Omit<ActivityHallNavProps, 'current' | 'disabled'> & { onClose: () => void };
 
-export function ActivityTools({ rules, onRules, onAlbum, disabled, hasNewYearBonus }: {
-  rules: string; onRules: () => void; onAlbum: () => void; disabled?: boolean; hasNewYearBonus?: boolean;
+export function ActivityTools({ rules, onRules, disabled }: {
+  rules: string; onRules: () => void; disabled?: boolean;
 }) {
-  return <>
-    <button
-      type="button"
-      className="festival-book"
-      data-ny27-dot={hasNewYearBonus ? 'true' : undefined}
-      onClick={onAlbum}
-      disabled={disabled}
-    >
-      <Art path="./assets/v3-scenes/album.webp" />切换活动
-    </button>
+  return (
     <div className="sc-tools festival-tools">
       <Badge icon="./assets/ui/icon_guide.png" onClick={onRules} disabled={disabled}>{rules}</Badge>
     </div>
-  </>;
+  );
 }
 
 export function FestivalAction({ art, label, disabled, onClick }: {
@@ -82,7 +73,7 @@ export function DreamPortalScene({ event, activities, select, onClose, onOpenNew
   event: DreamEvent; quota?: ReactNode;
 }) {
   const { portal, classic, showClassic, running, busy, action, change, battle, remaining, cap } = event;
-  const [panel, setPanel] = useState<'album' | 'rules' | 'route' | 'refill'>();
+  const [panel, setPanel] = useState<'rules' | 'route' | 'refill'>();
   const close = () => setPanel(undefined);
   const target = portal && !classic ? destination(portal) : null;
   const next = target?.next;
@@ -98,17 +89,7 @@ export function DreamPortalScene({ event, activities, select, onClose, onOpenNew
     disabled: refilling,
     onClick: next ? () => setPanel('route') : exhausted ? () => setPanel('refill') : target.visit,
   } : action;
-  const drawer = panel === 'album' ? {
-    title: '切换活动',
-    content: (
-      <ActivityAlbum
-        activities={activities}
-        current="dream"
-        select={id => { close(); select(id); }}
-        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
-      />
-    ),
-  } : panel === 'refill' && target && exhausted ? {
+  const drawer = panel === 'refill' && target && exhausted ? {
     title: '补充幻梦次数',
     content: <>
       <p>今天已挑战 {target.cap} 次。用 1 张活动重置券再挑战一次吗？</p>
@@ -139,8 +120,9 @@ export function DreamPortalScene({ event, activities, select, onClose, onOpenNew
   const back = classic && portal && !running && !busy && !battle ? () => showClassic(false) : onClose;
 
   return <Scene id="activities_hub" title={target ? '幻梦空间' : '怀旧试炼'} background="b3-dream-portal" onClose={back}
-    panel={drawer && { ...drawer, close, side: panel === 'album' ? 'center' : 'right' }}>
+    panel={drawer && { ...drawer, close, side: 'right' }}>
     <div className="festival-stage dream-portal" data-classic={classic}>
+      <ActivityHallBar activities={activities} current="dream" select={select} onOpenNewYearModal={onOpenNewYearModal} disabled={running || busy || refilling} />
       <div className="dream-gate">
         <Art className="dream-mobile-art" path="./assets/v3-scenes/b3-dream-portal.webp" />
         {target ? (
@@ -175,13 +157,7 @@ export function DreamPortalScene({ event, activities, select, onClose, onOpenNew
             : <button type="button" disabled={!change} onClick={change}><Art path="./assets/v3-scenes/b2-builder-wing.webp" />换一只精灵</button>}
         </div>
       )}
-      <ActivityTools
-        rules="玩法"
-        onRules={() => setPanel('rules')}
-        onAlbum={() => setPanel('album')}
-        disabled={running || busy || refilling}
-        hasNewYearBonus={Boolean(onOpenNewYearModal)}
-      />
+      <ActivityTools rules="玩法" onRules={() => setPanel('rules')} disabled={running || busy || refilling} />
       <div className="dream-count" role="status"><Art path="./assets/v3-scenes/b2-flip-bronze.webp" />{count}</div>
       <FestivalAction art="b3-dream-moonkey" {...primary} />
     </div>

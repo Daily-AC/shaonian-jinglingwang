@@ -538,7 +538,7 @@ const ITEM_LIST: ItemDef[] = [
     stackCap: 77,
     bagCategory: 'special',
     dragonOrb: true,
-    description: '流转着星辰光芒的神秘龙珠，集齐 7 颗即可在活动大厅兑换黄金 2 星仙女龙！',
+    description: '流转着星辰光芒的神秘龙珠，集齐 7 颗即可在活动大厅「七星神龙」兑换黄金 2 星仙女龙！',
     accentColor: '#FB923C',
     usableInBattle: false,
     usableInBag: false,

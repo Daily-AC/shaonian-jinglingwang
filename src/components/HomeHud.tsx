@@ -143,7 +143,6 @@ type HomeLink = {
   id: string;
   label: string;
   image: string;
-  title?: string;
   ariaLabel?: string;
   open: () => void;
   gate?: string;
@@ -264,39 +263,38 @@ export const HomeHud: React.FC<HomeHudProps> = ({
 
   const book: HomeLink = {
     id: 'pokedex', label: '图鉴', image: illustration('dock_dex'),
-    title: '精灵图鉴 (K)', ariaLabel: '精灵图鉴', gate: 'pokedex', open: modal({ kind: 'pokedex' }),
+    ariaLabel: '精灵图鉴', gate: 'pokedex', open: modal({ kind: 'pokedex' }),
   };
   const goal: HomeLink = {
     id: 'goal', label: '目标', image: illustration('mini_rank'),
-    title: '训练师目标', open: modal({ kind: 'goals' }), badge: claimableGoals,
+    open: modal({ kind: 'goals' }), badge: claimableGoals,
   };
   const daily: HomeLink = {
-    id: 'thermo', label: early ? '福利' : '签到', image: illustration('icon_top_events'),
-    title: '每日签到与温度计福利', open: modal({ kind: 'home', tab: 'daily' }),
+    id: 'thermo', label: early ? '福利' : '签到',
+    image: early ? illustration('icon_top_events') : UI_ICONS.thermo,
+    open: modal({ kind: 'home', tab: 'daily' }),
   };
   const activity: HomeLink = {
     id: 'activity', label: '活跃', image: UI_ICONS.blessingStar,
-    title: `每日活跃度（当前 ${activityScore}/100）与荣誉 VIP`,
     open: modal({ kind: 'daily_activity', initialTab: 'activity' }),
     badge: hasClaimableActivityChest ? activityScore : undefined,
   };
   const arena: HomeLink = {
     id: 'pvp', label: '竞技', image: UI_ICONS.challenge,
-    title: '趣丸竞技场 · 在线对战', open: modal({ kind: 'pvp' }),
+    open: modal({ kind: 'pvp' }),
   };
   const friends: HomeLink = {
     id: 'friends', label: '好友', image: illustration('mini_friends'),
-    title: '好友列表与小屋串门', open: modal({ kind: 'friends' }),
+    open: modal({ kind: 'friends' }),
     badge: incomingFriendCount > 9 ? '9+' : incomingFriendCount,
   };
   const mail: HomeLink = {
     id: 'mailbox', label: unreadMailCount ? '新信' : '邮箱', image: illustration('mini_mail'),
-    title: unreadMailCount ? `精灵邮箱（${unreadMailCount} 封未读）` : '精灵邮箱',
     ariaLabel: unreadMailCount ? `精灵信箱，有 ${unreadMailCount} 封未读新信` : '精灵邮箱',
     badge: unreadMailCount > 99 ? '99+' : unreadMailCount, open: modal({ kind: 'mailbox' }),
   };
   const events: HomeLink = {
-    id: 'events', label: '活动', image: illustration('icon_top_events'),
+    id: 'events', label: '活动大厅', ariaLabel: '活动大厅', image: illustration('icon_top_events'),
     open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }),
   };
   const newYearNianshou: HomeLink | null =
@@ -312,25 +310,25 @@ export const HomeHud: React.FC<HomeHudProps> = ({
       : null;
   const quickLinks = early
     ? (tutorialStep > 0 ? [goal, daily] : [daily])
-    : isHome ? [activity, daily, arena, friends, mail] : [events];
+    : isHome ? [events, activity, daily, arena, friends, mail] : [events];
   if (!isHome && (early || unreadMailCount)) quickLinks.push(mail);
   const party: HomeLink = {
     id: 'party', label: '精灵', image: illustration('dock_party'),
-    title: '精灵背包 (P)', ariaLabel: '精灵背包', gate: 'bag_sprite', open: modal({ kind: 'party' }),
+    ariaLabel: '精灵背包', gate: 'bag_sprite', open: modal({ kind: 'party' }),
   };
   const dock: HomeLink[] = [];
   if (unlockedSet.has('bag_sprite')) dock.push(party);
   if ((!isHome || tutorialStep >= 2) && unlockedSet.has('bag_sprite')) {
     dock.push({
       id: 'bag', label: '背包', image: illustration('dock_bag'),
-      title: '我的背包 (B)', ariaLabel: '我的背包', open: modal({ kind: 'shop', tab: 'bag' }),
+      ariaLabel: '我的背包', open: modal({ kind: 'shop', tab: 'bag' }),
     });
   }
   if ((!isHome || tutorialStep >= 2) && unlockedSet.has('pokedex')) dock.push(book);
   if (unlockedSet.has('shop')) {
     dock.push({
       id: 'shop', label: '商城', image: illustration('dock_shop'),
-      title: '道具商城', ariaLabel: '道具商城', gate: 'shop', open: modal({ kind: 'shop', tab: 'shop' }),
+      ariaLabel: '道具商城', gate: 'shop', open: modal({ kind: 'shop', tab: 'shop' }),
     });
   }
 
@@ -403,7 +401,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         { ...goal, label: '成长目标' },
         { id: 'island_calendar', label: '岛屿日历', image: illustration('mini_daily'), open: modal({ kind: 'island_calendar' }) },
         { id: 'times', label: '趣丸时报', image: illustration('mini_news'), open: modal({ kind: 'quwan_times' }), badge: quwanTimesUnread ? '新' : undefined },
-        { id: 'events', label: '精彩活动', image: illustration('icon_top_events'), open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }) },
+        { id: 'events', label: '活动大厅', image: illustration('icon_top_events'), open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }) },
         ...(newYearNianshou ? [newYearNianshou] : []),
       ],
     },
@@ -435,8 +433,8 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         ? 'home-hd-toolbox-item'
         : 'hud-float-icon-btn home-hd-quick-btn'}
       data-home-shortcut={isHome && variant === 'tool' ? entry.id : undefined}
+      data-quick-wide={variant === 'quick' && entry.label.length >= 4 ? 'true' : undefined}
       aria-label={entry.ariaLabel ?? entry.label}
-      title={entry.title ?? entry.label}
       aria-description={entry.badge ? `提醒 ${entry.badge}` : undefined}
       onMouseEnter={() => audio.playSfx('uiHover')}
       onClick={() => enter(entry)}
@@ -456,7 +454,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
       aria-label="小屋百宝箱"
       aria-expanded={toolboxOpen}
       aria-controls={toolboxOpen ? 'home-toolbox' : undefined}
-      title="小屋百宝箱 · 日常福利与精灵培养"
       onMouseEnter={() => audio.playSfx('uiHover')}
       onClick={() => {
         audio.playSfx(toolboxOpen ? 'uiClose' : 'uiOpen');
@@ -498,7 +495,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
             type="button"
             className="home-hd-orb"
             aria-label="切换显示模式"
-            title={mpConnected ? `同图在线 ${onlineHereCount} 位训练师 · 点击切换视野显示` : '切换视野显示'}
             onClick={() => {
               audio.playSfx('cardSnap');
               onCycleHideMode();
@@ -517,7 +513,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
               type="button"
               className="hud-sync-warn-btn home-hd-sync"
               aria-label={syncStatus === 'conflict' ? '存档保存提醒' : '暂未联网保存'}
-              title={syncStatus === 'conflict' ? '冒险进度在另一处有更新，点这里重新保存' : '网络有点波动，点这里重新保存进度'}
               onClick={() => {
                 audio.playSfx('click');
                 onRetrySync();
@@ -531,7 +526,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
             className="home-hd-orb"
             onClick={onToggleMute}
             aria-label={muted ? '开启声音' : '静音'}
-            title={muted ? '点击开启音乐与音效' : '点击静音'}
           >
             <Art src={illustration(muted ? 'icon_sound_muted' : 'icon_sound_on')} />
           </button>
@@ -554,7 +548,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                   onOpenModal({ kind });
                 }}
                 aria-label={label}
-                title={label}
               >
                 <Art src={illustration(image)} />
               </button>
@@ -565,7 +558,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                 className="home-hd-service"
                 onClick={onToggleFullscreen}
                 aria-label={isFullscreen ? '退出全屏' : '全屏游玩'}
-                title={isFullscreen ? '退出全屏' : '全屏游玩'}
               >
                 <HandPaintedIcon name={isFullscreen ? 'fullscreenExit' : 'fullscreenEnter'} size={23} color="var(--gh-parch-ink)" />
               </button>
@@ -580,7 +572,8 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                 onOpenModal({ kind: 'trainer_card', quwanId: trainerId, nickname: playerName });
               }} />
             {!isHome && (
-              <button type="button" className="h13-cp-ribbon v2-ow-energy" title={calendar}
+              <button type="button" className="h13-cp-ribbon v2-ow-energy"
+                aria-label={`${calendar}，行动力 ${stamina}/${maxStamina}，战斗力 ${trainerCp.toLocaleString()}`}
                 onClick={() => onOpenModal({ kind: 'daily_activity', initialTab: 'vip' })}>
                 <Art src={labelArt} className="home-hd-plate" />
                 <span className="hud-stamina-strip v2-ow-energy-strip">
@@ -609,7 +602,11 @@ export const HomeHud: React.FC<HomeHudProps> = ({
           </div>
         </div>
 
-        <div className="hud-top-right-icons home-hd-quick v2-ow-live-links" aria-label={isHome ? '小屋常用入口' : '冒险常用入口'}>
+        <div
+          className="hud-top-right-icons home-hd-quick v2-ow-live-links"
+          data-home-grid={isHome && !early ? 'true' : undefined}
+          aria-label={isHome ? '小屋常用入口' : '冒险常用入口'}
+        >
           {quickLinks.map((entry) => tile(entry, 'quick'))}
           {!isHome && townLinks.length > 0 && (
             <button type="button" ref={satchelBtnRef} className="hud-float-icon-btn home-hd-quick-btn"
@@ -649,7 +646,6 @@ export const HomeHud: React.FC<HomeHudProps> = ({
             onMouseEnter={() => audio.playSfx('uiHover')}
             onClick={() => openLockedOrModal('zhuangyuan', () => onTravelToMap('manor'))}
             aria-label="前往精灵庄园（每日召唤）"
-            title="前往精灵庄园（召唤阵 / 果园 / 烹饪）"
           >
             <Art src={illustration('spot_summon')} className="home-hd-link-art" />
             <Ticket>庄园</Ticket>

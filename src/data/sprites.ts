@@ -1582,7 +1582,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     weightKg: 64,
     heightM: 2.1,
     bio: '崔丝特觉醒进化而成的七星神龙！樱粉水晶鹿角洒落治愈星辉，优雅而强大。',
-    obtainTip: '活动大厅「七星神龙许愿坛」集齐 7 颗龙珠召唤、由崔丝特 Lv.38 升级进化，或孵化黄金精灵蛋获得。',
+    obtainTip: '活动大厅「七星神龙」集齐 7 颗龙珠召唤、由崔丝特 Lv.38 升级进化，或孵化黄金精灵蛋获得。',
     recommendedNature: '谨慎',
     hasShinyAsset: false,
     shinyTintFilter: 'hue-rotate(118deg) saturate(1.3) brightness(1.06)',

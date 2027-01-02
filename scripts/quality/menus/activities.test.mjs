@@ -14,7 +14,6 @@ test('legend, weather and road challenges route the corresponding opponent and s
     onStartKingRoadBattle:b.action('road'),
   });
   await choose('挑战美草鹿');
-  await choose('切换活动');
   await choose('绝版气象馆');
   await settle('挑战蘑菇大师');
   await b.update(s => ({
@@ -23,7 +22,6 @@ test('legend, weather and road challenges route the corresponding opponent and s
   }));
   await settle(/^9 胜/);
   await settle('挑战浮空翼');
-  await choose('切换活动');
   await choose('精灵王之路');
   await settle(/^出战 /);
   assert.deepEqual(b.events, [
@@ -39,7 +37,6 @@ test('the third distinct star ball grants a milestone once and prevents another 
   const b = game(t);
   const start = structuredClone(b.save);
   b.open(ActivitiesHubModal);
-  await choose('切换活动');
   await choose('经验翻翻乐');
   for (let i = 0; i < 3; ++i) {
     await settle(new RegExp(`^星牌 ${i + 1}，`));

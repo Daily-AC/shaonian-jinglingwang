@@ -1,4 +1,4 @@
-.wo-hall h2 { left: 478px; top: 47px; --ink: #184256; --aura: #1842567f; }
+.wo-hall h2 { left: 392px; top: 100px; font-size: 42px; --ink: #184256; --aura: #1842567f; }
 .wo-score, .wo-plate {
   position: absolute;
   isolation: isolate;
@@ -34,8 +34,8 @@
   -webkit-text-stroke: 4px #763510;
   text-shadow: 0 2px #763510, 0 3px 5px #2b0b0866;
 }
-.wo-sky span { position: absolute; top: 37px; left: 316px; }
-.wo-hall .wo-star { position: absolute; width: 360px; height: 253px; left: 50%; translate: -50%; top: 97px; }
+.wo-sky span { position: absolute; top: 80px; left: 326px; }
+.wo-hall .wo-star { position: absolute; width: 360px; height: 253px; left: 50%; translate: -50%; top: 110px; }
 .wo-star i { bottom: 2.6%; }
 .wo-rack, .wo-rack > img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wo-rack .wo-floor, .wo-rack .wo-table { display: none; }
@@ -134,20 +134,23 @@
   }
 }
 @media (orientation: portrait) {
-  .wo-hall h2 { top: max(14%,85px); left: 50%; }
-  .wo-hall .wo-score { left: 75%; top: max(37px,calc(env(safe-area-inset-top) + 23px)); width: 46%; height: 44px; font-size: min(4.4vw,20px); }
-  .wo-hall .wo-sky { left: 15%; top: 17%; width: 70%; height: 9%; font-size: min(6vw,3dvh); }
+  .wo-hall h2 { top: max(24.5%,174px); left: 50%; font-size: min(8.2vw,4.2dvh); }
+  .wo-hall .wo-score { left: 75%; top: max(36px,calc(env(safe-area-inset-top) + 22px)); width: min(44%, 172px); height: 42px; font-size: min(4vw,19px); }
+  .wo-hall .wo-sky { left: 15%; top: max(29.2%,194px); width: 70%; height: 4.6%; font-size: min(5vw,2.4dvh); z-index: 2; }
   .wo-sky span { position: static; }
   [data-scene] .sc-art-b3-weather-glasshouse { height: 121%; }
-  .wo-hall .wo-star { top: 25%; width: 72%; height: 30%; z-index: 1; }
+  .wo-hall .wo-star { top: max(33.5%, 222px); width: 60%; height: 24%; z-index: 1; }
   .wo-chamber[data-wins="9"] .wo-reward { width: 63%; }
-  .wo-rack { top: 29%; left: -9%; width: 116%; height: 56%; }
+  .wo-rack { top: 37%; left: -9%; width: 116%; height: 47%; }
   .wo-rack .wo-table { display: block; top: auto; bottom: -27%; height: 270%; object-fit: cover; object-position: bottom; mask-image: linear-gradient(transparent 88%,black 89%); }
   .wo-rack .wo-floor { display: block; mask-image: linear-gradient(transparent 35%,#000 45%,#000 96%,transparent); }
   .wo-rack .wo-chamber { width: 22.6%; }
   .wo-chamber .wo-plate { width: 83%; font-size: min(4vw,2.4dvh); height: 20%; }
   .wo-chamber[data-ready="true"] .wo-plate, .wo-chamber:disabled .wo-plate { width: 104%; font-size: min(3.65vw,2.2dvh); }
   .wo-reward, .wo-chamber[data-ready="true"]:not([data-wins="9"]) .wo-reward { width: 52%; height: auto; aspect-ratio: 1.15; }
-  .wo-hall .wo-action { left: 61%; top: auto; height: auto; width: min(69vw,40dvh); font-size: min(5.8vw,3.4dvh); bottom: max(6dvh, var(--sc-bottom)); }
+  .wo-hall .wo-action { left: 61%; top: auto; height: auto; width: min(69vw,40dvh); font-size: min(5.8vw,3.4dvh); bottom: max(4dvh, var(--sc-bottom)); }
   .wo-reward svg { width: 3vw; }
+  .wo-hall:has([data-has-festival="true"]) h2 { top: max(25.5%, 192px); font-size: min(7.6vw, 3.9dvh); }
+  .wo-hall:has([data-has-festival="true"]) .wo-sky { top: max(30.6%, 209px); }
+  .wo-hall:has([data-has-festival="true"]) .wo-star { top: max(35%, 234px); height: 22.5%; }
 }

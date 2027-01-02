@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Sparkle } from 'lucide-react';
 import { useV2ActionLock } from '../../v2/runtime/interactionGuards.ts';
-import { ActivityAlbum } from './MeicaoluScene.tsx';
+import { ActivityHallBar } from './ActivityHallBar.tsx';
 import { ActivityTools, FestivalAction, type ActivitySceneProps } from './DreamPortalScene.tsx';
 import { Art, Scene } from './Scene.tsx';
 import './SevenStarDragonScene.css';
@@ -40,7 +40,7 @@ function Socket({ stars, lit }: { stars: number; lit: boolean }) {
 
 export function SevenStarDragonScene({ event, activities, select, onClose, onOpenNewYearModal }: ActivitySceneProps & { event: DragonEvent }) {
   const { orbs, balance, cost, misses, summons, record, collect, summon } = event;
-  const [panel, setPanel] = useState<'album' | 'rules' | 'collect' | 'summon'>();
+  const [panel, setPanel] = useState<'rules' | 'collect' | 'summon'>();
   const { busy, runLocked } = useV2ActionLock();
   const locked = busy || event.busy;
   const close = () => setPanel(undefined);
@@ -49,17 +49,7 @@ export function SevenStarDragonScene({ event, activities, select, onClose, onOpe
   const pity = misses >= 2 ? '下次必得龙珠' : `最多再寻 ${3 - misses} 次必得龙珠`;
   const status = ready ? '七星齐聚 · 可以召唤了' : short ? `还差 ${digits(cost - balance)} 珍珠`
     : misses ? pity : '集齐 7 颗召唤仙女龙';
-  const drawer = panel === 'album' ? {
-    title: '切换活动',
-    content: (
-      <ActivityAlbum
-        activities={activities}
-        current="dragon"
-        select={id => { close(); select(id); }}
-        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
-      />
-    ),
-  } : panel === 'rules' ? {
+  const drawer = panel === 'rules' ? {
     title: '规则与记录',
     content: <>
       <p>已收集 {orbs} 颗龙珠，累计召唤 {summons} 次。</p>
@@ -87,13 +77,8 @@ export function SevenStarDragonScene({ event, activities, select, onClose, onOpe
   return <Scene id="activities_hub" title="七星神龙" background="b3-dragon-altar" onClose={onClose}
     panel={drawer && { ...drawer, close, side: panel === 'rules' ? 'right' : 'center' }}>
     <div className="festival-stage dragon-altar" data-ready={ready}>
-      <ActivityTools
-        rules="规则与记录"
-        onRules={() => setPanel('rules')}
-        onAlbum={() => setPanel('album')}
-        disabled={locked}
-        hasNewYearBonus={Boolean(onOpenNewYearModal)}
-      />
+      <ActivityHallBar activities={activities} current="dragon" select={select} onOpenNewYearModal={onOpenNewYearModal} disabled={locked} />
+      <ActivityTools rules="规则与记录" onRules={() => setPanel('rules')} disabled={locked} />
       <h2>七星神龙<Sparkle aria-hidden className="sc-glint" size={16} /><Sparkle aria-hidden className="sc-glint" size={13} /></h2>
       <strong className="dragon-status" role="status">{status}</strong>
       <div className="dragon-sockets" role="group" aria-label={`已收集 ${orbs} / 7`}>

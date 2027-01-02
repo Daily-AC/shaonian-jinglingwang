@@ -1,7 +1,8 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { HuntKind, QuwanTimesIssueDef, ZodiacSignDef, ZodiacStarNode } from '../data/types.ts';
 import type { ActivityHubTab } from './V3DailyModals.tsx';
+import { ACTIVITY_HALL_TABS } from './scenes/ActivityHallBar.tsx';
 import { MeicaoluScene, type DeerEvent } from './scenes/MeicaoluScene.tsx';
 import { ExpFlipScene, type FlipEvent } from './scenes/ExpFlipScene.tsx';
 import { DreamPortalScene, type DreamEvent } from './scenes/DreamPortalScene.tsx';
@@ -36,18 +37,31 @@ export function W3Disclosure({ children, label = '玩法说明', refill = false 
   );
 }
 
-const activityTabs = [
-  { id: 'meicaolu', title: '美草鹿传说' },
-  { id: 'dream', title: '幻梦空间' },
-  { id: 'dragon', title: '七星神龙' },
-  { id: 'king_road', title: '精灵王之路' },
-  { id: 'flip', title: '经验翻翻乐' },
-  { id: 'weather', title: '绝版气象馆' },
-] as const;
+function captureActivityHubOpener(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (!active || active === document.body || active === document.documentElement) return null;
+  if (active.closest('[data-modal="activities_hub"]')) return null;
+  if (active.closest('#home-toolbox')) {
+    return document.querySelector<HTMLElement>('button[aria-label="小屋百宝箱"]');
+  }
+  if (active.closest('#world-menu')) {
+    return document.querySelector<HTMLElement>('button[aria-label="冒险菜单"]');
+  }
+  return active;
+}
+
+function canRestoreActivityHubFocus(el: HTMLElement | null): el is HTMLElement {
+  if (!el || typeof document === 'undefined') return false;
+  if (!document.contains(el) || el.hasAttribute('disabled') || el.closest('[inert]')) return false;
+  if (document.querySelector('[role="dialog"], .v2-bat-root')) return false;
+  return true;
+}
 
 export function W3ActivityHubView({
-  tab, onTabChange, quota, onClose, onOpenNewYearModal, meicaolu, dragon, weather, flip, dream, kingRoad,
+  openerEl, tab, onTabChange, quota, onClose, onOpenNewYearModal, meicaolu, dragon, weather, flip, dream, kingRoad,
 }: DailyProps & {
+  openerEl?: HTMLElement | null;
   tab: ActivityHubTab;
   onTabChange: (tab: ActivityHubTab) => void;
   onOpenNewYearModal?: () => void;
@@ -58,7 +72,36 @@ export function W3ActivityHubView({
   dream: DreamEvent;
   kingRoad: KingRoadEvent;
 }) {
-  const sceneProps = { activities: activityTabs, select: onTabChange, onClose, onOpenNewYearModal };
+  // Capture the external trigger synchronously on first render (preferring the opener captured
+  // by App before React.lazy suspends and HomeHud turns inert, falling back to activeElement).
+  const openerRef = useRef<HTMLElement | null | undefined>(undefined);
+  if (openerRef.current === undefined) {
+    openerRef.current = openerEl ?? captureActivityHubOpener();
+  }
+
+  useEffect(() => {
+    const opener = openerRef.current ?? null;
+    return () => {
+      if (!opener) return;
+      const restoreIfLost = () => {
+        const active = document.activeElement;
+        if ((!active || active === document.body || active === document.documentElement) && canRestoreActivityHubFocus(opener)) {
+          opener.focus({ preventScroll: true });
+        }
+      };
+      if (canRestoreActivityHubFocus(opener)) {
+        opener.focus({ preventScroll: true });
+      }
+      queueMicrotask(() => {
+        restoreIfLost();
+        if (typeof requestAnimationFrame === 'function' && document.activeElement !== opener) {
+          requestAnimationFrame(restoreIfLost);
+        }
+      });
+    };
+  }, []);
+
+  const sceneProps = { activities: ACTIVITY_HALL_TABS, select: onTabChange, onClose, onOpenNewYearModal };
   if (tab === 'meicaolu') {
     return <MeicaoluScene event={meicaolu} {...sceneProps} />;
   }

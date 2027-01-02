@@ -16,17 +16,17 @@
 }
 .festival-stage h2 {
   position: absolute;
-  top: 82px;
+  top: 108px;
   left: 70.39%;
   translate: -50% -50%;
   margin: 0;
-  font: 900 61px/1 var(--sc-serif);
+  font: 900 56px/1 var(--sc-serif);
   letter-spacing: 1px;
   -webkit-text-stroke: 6px var(--title-ink);
   text-shadow: 0 4px var(--title-ink), 0 5px 5px #2b0b0866;
   pointer-events: none;
 }
-.festival-stage h2::before, .festival-book::before, .dream-watch::before, .dream-watch::after,
+.festival-stage h2::before, .dream-watch::before, .dream-watch::after,
 .dream-pet::before, .dream-pet::after {
   content: "";
   position: absolute;
@@ -41,22 +41,6 @@
 .festival-stage :is(h2,.dream-mirror,.dream-watch) svg { translate: -50% -50%; pointer-events: none; }
 .festival-stage h2 svg:first-child { left: -5%; top: 52%; }
 .festival-stage h2 svg:last-child { left: 103%; top: 25%; }
-.festival-stage .festival-book {
-  position: absolute;
-  left: 95.5px;
-  top: 17px;
-  width: 169px;
-  height: 64px;
-  justify-content: flex-start;
-  padding-left: 1.5px;
-  gap: 7.5px;
-  isolation: isolate;
-  color: #fff5c7;
-  -webkit-text-stroke: 4.5px #180f36;
-  text-shadow: 0 2px #180f36, 0 3px 5px #2b0b0866;
-}
-.festival-book::before { inset: -41% -20%; background: radial-gradient(closest-side,#0e153aba,transparent); }
-.festival-book img { width: 63px; height: 47px; filter: var(--lift-art); }
 .festival-stage .festival-tools { top: 12px; right: 10px; }
 .festival-stage .festival-tools button { width: 118px; height: 83px; font-size: 20px; }
 .festival-stage .festival-tools button img { width: 53px; height: 53px; }
@@ -217,33 +201,23 @@
   }
 }
 @media (orientation: portrait) {
-  .festival-stage .festival-book {
-    left: max(61px, 16vw);
-    top: max(14px, env(safe-area-inset-top));
-    width: 33vw;
-    height: 46px;
-    font-size: min(4vw, 20px);
-    gap: 1vw;
-    -webkit-text-stroke-width: 3px;
-  }
-  .festival-book img { width: min(13vw, 60px); height: auto; }
   .festival-stage .festival-tools { top: max(9px, env(safe-area-inset-top)); right: 2px; }
   .festival-stage .festival-tools button { height: 62px; width: 84px; font-size: 14px; -webkit-text-stroke-width: 3px; }
   .festival-stage .festival-tools button img { width: 42px; height: 40px; }
-  .festival-stage h2 { top: max(12%, 86px); left: 50%; font-size: min(10vw, 5dvh); -webkit-text-stroke-width: 4px; }
+  .festival-stage h2 { top: max(24.5%, 176px); left: 50%; font-size: min(8.2vw, 4.2dvh); -webkit-text-stroke-width: 4px; }
   .festival-stage .festival-action {
     top: 92%; width: min(87vw, 50dvh); height: auto; aspect-ratio: 4.1;
     font-size: min(6.1vw, 3.6dvh); -webkit-text-stroke-width: 3.5px;
   }
   .dream-count {
-    left: 50%; top: max(17.5%, 109px); translate: -50% -50%;
-    width: min(45vw, 23dvh); height: min(11vw, 5.8dvh);
-    font-size: min(4.3vw, 2.2dvh); -webkit-text-stroke-width: 3px;
+    left: 50%; top: max(29.8%, 212px); translate: -50% -50%;
+    width: min(45vw, 23dvh); height: min(9.5vw, 5dvh);
+    font-size: min(4vw, 2dvh); -webkit-text-stroke-width: 3px;
   }
   .sc-art-b3-dream-portal { object-position: 89% center; height: 127%; top: 0; }
   .dream-gate {
-    inset: 43% auto auto 50%;
-    width: min(204vw, 107dvh);
+    inset: 50.5% auto auto 50%;
+    width: min(180vw, 90dvh);
     height: auto;
     aspect-ratio: 16 / 9;
     translate: -36.25% -40%;
@@ -256,10 +230,12 @@
       linear-gradient(transparent,black 7%,black 69%,transparent 88%);
     mask-composite: intersect;
   }
-  .dream-caption, .dream-lock { font-size: min(4.2vw, 2.35dvh); -webkit-text-stroke-width: 3px; }
-  .dream-portal .dream-watch { left: 50%; top: 73.5%; width: min(51vw, 17dvh); height: 20dvh; }
-  .dream-watch span { font-size: min(4.4vw, 1.9dvh); }
-  .dream-watch small { top: 97%; font-size: min(3.9vw, 1.85dvh); }
-  .dream-trial { top: 74%; left: 50%; gap: 2.5dvh; font-size: min(5.4vw, 2.7dvh); width: min(96vw, 48dvh); }
-  .dream-trial button { width: min(50vw, 25dvh); height: min(13vw, 6.5dvh); }
+  .dream-caption, .dream-lock { font-size: min(4.1vw, 2.25dvh); -webkit-text-stroke-width: 3px; }
+  .dream-portal .dream-watch { left: 50%; top: 75.5%; width: min(48vw, 16dvh); height: 18.5dvh; }
+  .dream-watch span { font-size: min(4.3vw, 1.85dvh); }
+  .dream-watch small { top: 97%; font-size: min(3.8vw, 1.8dvh); }
+  .dream-trial { top: 75.5%; left: 50%; gap: 2.2dvh; font-size: min(5.2vw, 2.6dvh); width: min(96vw, 48dvh); }
+  .dream-trial button { width: min(50vw, 25dvh); height: min(12.5vw, 6dvh); }
+  .dream-portal:has([data-has-festival="true"]) h2 { top: max(25.5%, 192px); font-size: min(7.6vw, 3.9dvh); }
+  .dream-portal:has([data-has-festival="true"]) .dream-count { top: max(31.2%, 222px); }
 }

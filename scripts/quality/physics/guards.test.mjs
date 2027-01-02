@@ -238,6 +238,87 @@ test('any supported single control can receive focus and wrap Tab without select
   }
 });
 
+test('stacked focus traps arbitrate Tab/Shift+Tab in LIFO order and restore control when top or lower layers close', () => {
+  const opener = external();
+  function Dialog({ id, ids, active = true }) {
+    const ref = useRef(null);
+    useV2FocusTrap(ref, active);
+    return h(
+      'div',
+      { ref, id, role: 'dialog', 'aria-modal': 'true' },
+      ids.map((btnId) => h('button', { key: btnId, id: btnId, type: 'button' }, btnId)),
+    );
+  }
+  function Stacked({ showBase = true, showTop = false, showCover = false }) {
+    return h(
+      'div',
+      null,
+      showBase && h(Dialog, { id: 'base-dlg', ids: ['base-1', 'base-2'] }),
+      showTop && h(Dialog, { id: 'top-dlg', ids: ['top-1', 'top-2', 'top-3'] }),
+      showCover && h('div', { id: 'cover-dlg', role: 'dialog', 'aria-modal': 'true' },
+        h('button', { id: 'cover-1', type: 'button' }, 'cover1'),
+        h('button', { id: 'cover-2', type: 'button' }, 'cover2'),
+      ),
+    );
+  }
+  const showIn = (parentSel, ...ids) => {
+    const parent = one(parentSel);
+    for (const id of ids) {
+      Object.defineProperty(one('#' + id), 'offsetParent', { configurable: true, value: parent });
+    }
+  };
+
+  const update = mount(Stacked, { showBase: true, showTop: false });
+  showIn('#base-dlg', 'base-1', 'base-2');
+  focused('base-1');
+
+  // Open stacked top modal while base modal stays mounted underneath.
+  one('#base-2').focus();
+  update({ showBase: true, showTop: true });
+  showIn('#base-dlg', 'base-1', 'base-2');
+  showIn('#top-dlg', 'top-1', 'top-2', 'top-3');
+  focused('top-1');
+
+  // Base trap must NOT intercept Tab while top trap is active: middle button top-2 is reachable!
+  assert.equal(key('Tab'), false, 'Tab from top-1 must let browser advance to top-2');
+  one('#top-2').focus();
+  assert.equal(key('Tab'), false, 'Tab from top-2 must let browser advance to top-3');
+  one('#top-3').focus();
+  assert.equal(key('Tab'), true, 'Tab from last control top-3 wraps to top-1');
+  focused('top-1');
+  assert.equal(key('Tab', { shiftKey: true }), true, 'Shift+Tab from top-1 wraps to top-3');
+  focused('top-3');
+  assert.equal(key('Tab', { shiftKey: true }), false, 'Shift+Tab from top-3 lets browser move to top-2');
+
+  // Close top modal -> focus returns to base-2 and base trap immediately resumes LIFO control.
+  update({ showBase: true, showTop: false });
+  focused('base-2');
+  assert.equal(key('Tab'), true, 'Base trap wraps base-2 -> base-1 once top modal unmounts');
+  focused('base-1');
+
+  // Covering untrapped aria-modal dialog (e.g. RewardCelebrationV2) scopes Tab cleanly inside the covering dialog.
+  update({ showBase: true, showTop: false, showCover: true });
+  showIn('#cover-dlg', 'cover-1', 'cover-2');
+  document.body.focus();
+  assert.equal(key('Tab'), true, 'Tab from outside covering dialog lands inside covering dialog instead of leaking');
+  focused('cover-1');
+  assert.equal(key('Tab'), false, 'Tab advances naturally within covering dialog');
+  one('#cover-2').focus();
+  assert.equal(key('Tab'), true, 'Tab wraps at end of covering dialog');
+  focused('cover-1');
+  update({ showBase: true, showTop: false, showCover: false });
+
+  // Unmounting a non-top base layer must NOT steal focus away from a still-open top layer.
+  update({ showBase: true, showTop: true });
+  showIn('#top-dlg', 'top-1', 'top-2', 'top-3');
+  focused('top-1');
+  update({ showBase: false, showTop: true });
+  focused('top-1');
+
+  unmount();
+  opener.remove();
+});
+
 test('an action is locked synchronously through a delayed request, including repeated clicks and rejected submissions', async () => {
   let api;
   function Modal() {
