@@ -1,65 +1,16 @@
 import { useState } from 'react';
 import { Sparkle } from 'lucide-react';
 import { MEICAOLU_WEAKEN_STAMPS } from '../../engine/core.ts';
-import { getSpriteAssetPath } from '../../data/sprites.ts';
 import type { ActivityHubTab } from '../V3DailyModals.tsx';
+import { ACTIVITY_HALL_ART, ActivityHallBar } from './ActivityHallBar.tsx';
 import { Art, Badge, Scene, SceneAction } from './Scene.tsx';
 import './MeicaoluScene.css';
-
-const albumArt: Record<ActivityHubTab, string> = {
-  meicaolu: getSpriteAssetPath('meicaolu'),
-  dream: getSpriteAssetPath('shuiyuehu'),
-  dragon: getSpriteAssetPath('xiannvlong'),
-  king_road: './assets/v2/badges/badge_victory.png',
-  flip: './assets/ui/hud_blessing_star.png',
-  weather: getSpriteAssetPath('mogudashi'),
-};
 
 const buds = Array.from({ length: 20 }, (_, index) => ({
   x: 29 + 26.3 * index, y: 56 + 19 * Math.sin(index / 4.3 - .8) + 3 * Math.sin(index / 1.77),
   above: index % 2 === 0,
 }));
 const vine = '-23,70 ' + buds.map(({ x, y }) => x + ',' + y).join(' ');
-
-export function ActivityAlbum({ activities, current, select, onOpenNewYearModal }: {
-  activities: readonly { id: ActivityHubTab; title: string }[];
-  current: ActivityHubTab;
-  select: (id: ActivityHubTab) => void;
-  onOpenNewYearModal?: () => void;
-}) {
-  return (
-    <div className="grove-album" aria-label="活动页签" role="group">
-      {onOpenNewYearModal && (
-        <button
-          type="button"
-          className="grove-ny27-banner"
-          data-testid="hub-ny27-btn"
-          onClick={onOpenNewYearModal}
-        >
-          <span className="grove-ny27-orb" aria-hidden="true">
-            <Art path="./assets/sprites/nianshou_shiny.png" />
-          </span>
-          <span className="grove-ny27-copy">
-            <strong>
-              <Art path="./assets/v2/battle/hud_star_gold.png" className="grove-ny27-star" />
-              2027 元旦限定 · 满配神兽年兽
-            </strong>
-            <small>黄金三星 · 满级 100 · 五品异色 · 6×31 全满个体</small>
-          </span>
-          <span className="grove-ny27-go">
-            <Art path="./assets/ui/ny27_cta_button.png" className="grove-ny27-go-art" />
-            <span className="grove-ny27-go-label">立即迎回</span>
-          </span>
-        </button>
-      )}
-      {activities.map(({ id, title }) => (
-        <button type="button" key={id} data-activity-tab={id} aria-pressed={id === current} onClick={() => select(id)}>
-          <Art path={albumArt[id]} />{title}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Vine({ progress, onClick }: { progress: number; onClick: () => void }) {
   return <button className="grove-vine" type="button" aria-label={`幸运蓄力 ${progress} / 20，查看玩法`} onClick={onClick}>
@@ -94,7 +45,7 @@ export function MeicaoluScene({ event, activities, select, onClose, onOpenNewYea
 }) {
   const { progress, claimed, stamps, counters, challenge, claim } = event;
   const ready = progress === 20 && !claimed;
-  const [panel, setPanel] = useState<'album' | 'rules' | 'stamps'>();
+  const [panel, setPanel] = useState<'rules' | 'stamps'>();
   const close = () => setPanel(undefined);
   const rules = () => setPanel('rules');
   const cost = MEICAOLU_WEAKEN_STAMPS;
@@ -103,15 +54,8 @@ export function MeicaoluScene({ event, activities, select, onClose, onOpenNewYea
     if (ready) claim();
     else challenge(false);
   };
-  const title = panel === 'stamps' ? '邮票削弱' : panel === 'album' ? '切换活动' : '美草鹿传说';
-  const content = panel === 'album' ? (
-    <ActivityAlbum
-      activities={activities}
-      current="meicaolu"
-      select={id => { close(); select(id); }}
-      onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
-    />
-  ) : panel === 'stamps' ? (
+  const title = panel === 'stamps' ? '邮票削弱' : '美草鹿传说';
+  const content = panel === 'stamps' ? (
     <>
       <strong className="grove-policy">进入战斗才扣除，开战前全队倒下不扣票</strong>
       <p>本次美草鹿从 Lv.60 降到 Lv.48。<br />持有 {stamps.toLocaleString()} 张邮票{stamps < cost && `，还差 ${cost - stamps} 张`}</p>
@@ -128,10 +72,11 @@ export function MeicaoluScene({ event, activities, select, onClose, onOpenNewYea
   );
 
   return <Scene id="activities_hub" title="美草鹿传说" background="forest" onClose={onClose}
-    panel={panel && { title, close, content, side: panel === 'album' ? 'center' : 'right' }}>
+    panel={panel && { title, close, content, side: 'right' }}>
     <div className="grove" data-ready={ready}>
+      <ActivityHallBar activities={activities} current="meicaolu" select={select} onOpenNewYearModal={onOpenNewYearModal} />
       <div className="grove-deer">
-        <Art path={albumArt.meicaolu} alt="美草鹿" />
+        <Art path={ACTIVITY_HALL_ART.meicaolu} alt="美草鹿" />
         <Sparkle aria-hidden className="sc-glint" size={16} /><Sparkle aria-hidden className="sc-glint" size={11} />
       </div>
       <h2>美草鹿传说</h2>
@@ -142,14 +87,6 @@ export function MeicaoluScene({ event, activities, select, onClose, onOpenNewYea
         {ready ? '领走美草鹿' : '挑战美草鹿'}
       </SceneAction>
       {claimed && <strong className="grove-seal">已领</strong>}
-      <button
-        type="button"
-        className="grove-book"
-        data-ny27-dot={onOpenNewYearModal ? 'true' : undefined}
-        onClick={() => setPanel('album')}
-      >
-        <Art path="./assets/v3-scenes/album.webp" />切换活动
-      </button>
       <div className="sc-tools">
         <Badge icon="./assets/ui/icon_guide.png" onClick={rules}>玩法</Badge>
         <Badge icon="./assets/v2/overworld/icon_stamp_reward.png" onClick={() => setPanel('stamps')}>邮票削弱</Badge>

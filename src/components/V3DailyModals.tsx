@@ -1480,6 +1480,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
 export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream' | 'king_road';
 
 export interface ActivitiesHubModalProps extends V3ModalBaseProps {
+  openerEl?: HTMLElement | null;
   initialTab?: ActivityHubTab;
   initialClassicDream?: boolean;
   now?: number;
@@ -1520,6 +1521,7 @@ const DRAGON_ORB_COST = 1500;
 
 export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   save,
+  openerEl,
   onUpdateSave,
   onToast,
   onClose,
@@ -2535,15 +2537,17 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   return (
     <W3ActivityHubView
+      openerEl={openerEl}
       tab={tab}
       onOpenNewYearModal={onOpenNewYearModal}
       onTabChange={(next) => {
+        if (next === tab) return;
         if (anyAuthoritativeBusy) {
           audio.playSfx('errorBuzz');
           onToast('正在等待服务器确认，请稍候片刻…');
           return;
         }
-        audio.playSfx('click');
+        audio.playSfx('cardSnap');
         setDreamRunning(false);
         if (!dreamBusy && dreamResult !== 'weakened') setClassicDream(false);
         setTab(next);

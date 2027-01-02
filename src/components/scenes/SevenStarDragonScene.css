@@ -79,8 +79,8 @@
 .dragon-altar[data-ready="true"] [data-art="b3-dragon-jadekey"] { font-size: 32px; }
 
 @media (orientation: portrait) {
-  .dragon-altar h2 { top: max(12%,84px); left: 50%; font-size: min(10vw,5dvh); }
-  .dragon-status { left: 50%; top: max(17%,115px); font-size: min(5vw,2.6dvh); -webkit-text-stroke-width: 3px; }
+  .dragon-altar h2 { top: max(24.5%,176px); left: 50%; font-size: min(8.2vw,4.3dvh); }
+  .dragon-status { left: 50%; top: max(29.5%,208px); font-size: min(4.4vw,2.3dvh); -webkit-text-stroke-width: 3px; }
   .sc-art-b3-dragon-altar {
     width: 260%;
     height: 100%;
@@ -89,12 +89,12 @@
   }
   .dragon-sockets {
     left: 0;
-    top: 48.5%;
+    top: 54%;
     width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.5dvh;
+    gap: 1.4dvh;
   }
   .dragon-row {
     display: grid;
@@ -157,4 +157,6 @@
   .dragon-altar[data-ready="true"] [data-art="b3-dragon-jadekey"] { font-size: min(6.8vw,3.35dvh); }
   .dragon-record > div { gap: 2px; }
   .dragon-record svg { max-width: 9vw; }
+  .dragon-altar:has([data-has-festival="true"]) h2 { top: max(25.5%, 192px); font-size: min(7.6vw, 3.9dvh); }
+  .dragon-altar:has([data-has-festival="true"]) .dragon-status { top: max(31%, 222px); }
 }

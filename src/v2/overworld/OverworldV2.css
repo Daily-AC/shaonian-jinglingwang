@@ -1490,7 +1490,18 @@
 }
 .v2-ow-services [class~="home-hd-services"]:has(svg) { gap: 2px; }
 .v2-ow-live .v2-ow-live-links > button { width: 56px; }
-.v2-ow-live .v2-ow-live-links [class~="home-hd-ticket"] { width: 57px; }
+.v2-ow-live .v2-ow-live-links > button[data-quick-wide="true"] { width: 78px; }
+.v2-ow-live .v2-ow-live-links [class~="home-hd-ticket"] { width: 57px; white-space: nowrap; }
+.v2-ow-live .v2-ow-live-links > button[data-quick-wide="true"] [class~="home-hd-ticket"] {
+  width: 78px;
+  font-size: 13px;
+}
 .v2-ow-live .v2-ow-live-links { gap: 4px; }
+.v2-ow-live .v2-ow-live-links[data-home-grid="true"] {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-items: center;
+  gap: 6px 5px;
+}
 .v2-ow-live .v2-ow-live-controls button { width: 35px; height: 35px; }
 .v2-ow-live .v2-ow-live-controls img { width: 31px; height: 31px; }

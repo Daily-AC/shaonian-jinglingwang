@@ -220,8 +220,7 @@ async function portraitRooms(page) {
   }
   await tap('返回我的小屋');
   await tap('小屋百宝箱');
-  await tap('精彩活动');
-  await tap('切换活动');
+  await tap('活动大厅');
   await page.locator('[data-activity-tab="dragon"]').tap();
   await page.locator('.dragon-altar').waitFor();
   await full('.sc-scene');
@@ -544,7 +543,6 @@ async function dream(page, classic) {
     window.__SNJLW__.getSave().badges = badges;
     window.__SNJLW__.openModal('activities_hub', 'flip');
   }, TOUR_BADGES);
-  await page.getByRole('button', { name: '切换活动' }).click();
   await page.locator('[data-activity-tab=dream]').click();
   if (classic) {
     await page.getByRole('button', { name: '进入怀旧试炼' }).click();
@@ -617,7 +615,6 @@ async function activity(page, tab, outcome) {
     window.__SNJLW__.getSave().party = [p];
     window.__SNJLW__.openModal('activities_hub', 'dragon');
   }, pet);
-  await page.getByRole('button', { name: '切换活动' }).click();
   await page.locator('[data-activity-tab="' + tab + '"]').click();
   const legend = tab === 'meicaolu';
   const start = legend

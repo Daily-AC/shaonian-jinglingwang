@@ -944,6 +944,24 @@ export default function App() {
 
   const mapPage = useRef<{epoch:number; tour:boolean} | null>(null);
   const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
+  const activityHubOpenerRef = useRef<HTMLElement | null>(null);
+  const prevActiveModalKindRef = useRef<string | null>(null);
+  const curActiveModalKind = activeModal?.kind ?? null;
+  if (curActiveModalKind === 'activities_hub' && prevActiveModalKindRef.current !== 'activities_hub') {
+    const active = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    if (active && active !== document.body && active !== document.documentElement && !active.closest('[data-modal="activities_hub"]')) {
+      activityHubOpenerRef.current = active.closest('#home-toolbox')
+        ? document.querySelector<HTMLElement>('button[aria-label="小屋百宝箱"]')
+        : active.closest('#world-menu')
+          ? document.querySelector<HTMLElement>('button[aria-label="冒险菜单"]')
+          : active;
+    } else {
+      activityHubOpenerRef.current = null;
+    }
+  }
+  prevActiveModalKindRef.current = curActiveModalKind;
   const [activityReturn, setActivityReturn] = useState<{ page: ActivityPage; epoch: number } | null>(null);
   const [invitation, setInvitation] = useState<{ guest: Invitation; epoch: number } | null>(null);
   const finishInvite = useCallback(() => setInvitation(null), []);
@@ -3026,6 +3044,7 @@ export default function App() {
 
   const [catchupStatusMsg, setCatchupStatusMsg] = useState<string | null>(null);
   const [newYearEvent, setNewYearEvent] = useState<NewYearNianshouStatusResponse | null>(null);
+  const [newYearOverlayOpen, setNewYearOverlayOpen] = useState(false);
   const [newYearClaimBusy, setNewYearClaimBusy] = useState(false);
   const [newYearErrorText, setNewYearErrorText] = useState<string | null>(null);
   const newYearDismissedSessionRef = useRef<Set<string>>(new Set());
@@ -3061,20 +3080,27 @@ export default function App() {
   }, [authUser, screen, sessionLock, refreshNewYearEvent]);
 
   useEffect(() => {
+    if (screen !== 'world' || activeModal?.kind !== 'activities_hub') {
+      setNewYearOverlayOpen(false);
+    }
+  }, [screen, activeModal?.kind]);
+
+  useEffect(() => {
     if (
-      (activeModal?.kind === 'mailbox' || activeModal?.kind === 'newyear_nianshou') &&
+      (activeModal?.kind === 'mailbox' || activeModal?.kind === 'newyear_nianshou' || newYearOverlayOpen) &&
       authUser &&
       !sessionLock
     ) {
       void refreshNewYearEvent();
     }
-  }, [activeModal?.kind, authUser, sessionLock, refreshNewYearEvent]);
+  }, [activeModal?.kind, newYearOverlayOpen, authUser, sessionLock, refreshNewYearEvent]);
 
   const handleDismissNewYearModal = useCallback(() => {
     if (authUserRef.current) {
       newYearDismissedSessionRef.current.add(String(authUserRef.current.id));
     }
     setNewYearErrorText(null);
+    setNewYearOverlayOpen(false);
     setActiveModal((cur) => (cur?.kind === 'newyear_nianshou' ? null : cur));
   }, []);
 
@@ -3110,6 +3136,7 @@ export default function App() {
       if (authUserRef.current) {
         newYearDismissedSessionRef.current.add(String(authUserRef.current.id));
       }
+      setNewYearOverlayOpen(false);
       setActiveModal((cur) => (cur?.kind === 'newyear_nianshou' ? null : cur));
       if (res.result.alreadyClaimed) {
         showToast('该账号已迎回过 2027 元旦限定神兽年兽啦！', 2800);
@@ -4479,7 +4506,7 @@ export default function App() {
               id: `mail_weather_${nextWins}_${Date.now()}`,
               title: `新消息：气象馆达成 ${nextWins} 胜里程碑！`,
               date: todayDateLabel,
-              body: `太厉害啦！你在绝版精灵气象馆已累计获胜 ${nextWins} 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 ${bonusPearls.toLocaleString()} 珍珠贺礼！`,
+              body: `太厉害啦！你在绝版精灵气象馆已累计获胜 ${nextWins} 场！快前往「活动大厅 → 绝版气象馆」领取阶段好礼，这里先送上 ${bonusPearls.toLocaleString()} 珍珠贺礼！`,
               read: false,
               rewardPearls: bonusPearls,
               rewardClaimed: false,
@@ -8691,6 +8718,7 @@ export default function App() {
               {activeModal?.kind === 'activities_hub' && (
                 <ActivitiesHubModal
                   save={save}
+                  openerEl={activityHubOpenerRef.current}
                   initialClassicDream={activeModal.classicDream}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
@@ -8707,8 +8735,9 @@ export default function App() {
                   onOpenNewYearModal={
                     newYearNianshouEligible
                       ? () => {
+                          audio.playSfx('click');
                           setNewYearErrorText(null);
-                          setActiveModal({ kind: 'newyear_nianshou' });
+                          setNewYearOverlayOpen(true);
                         }
                       : undefined
                   }
@@ -9027,7 +9056,7 @@ export default function App() {
                 />
               )}
 
-              {activeModal?.kind === 'newyear_nianshou' && newYearEvent && (
+              {(activeModal?.kind === 'newyear_nianshou' || newYearOverlayOpen) && newYearEvent && (
                 <NewYearNianshouModal
                   status={newYearEvent}
                   tutorialStep={tutorialStep}

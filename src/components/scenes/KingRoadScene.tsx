@@ -10,7 +10,7 @@ import '../../features/pvp/FairBuilderScene.css';
 import { QUOTA_BATCH_OPTIONS } from '../../features/quota/quotaMeta.ts';
 import { useV2ActionLock } from '../../v2/runtime/interactionGuards.ts';
 import type { ActivityHubTab } from '../V3DailyModals.tsx';
-import { ActivityAlbum } from './MeicaoluScene.tsx';
+import { ActivityHallBar } from './ActivityHallBar.tsx';
 import { Art, Scene, SceneAction } from './Scene.tsx';
 import './KingRoadScene.css';
 
@@ -40,24 +40,14 @@ const rounds = [
   { name: '决赛', trainer: '罗克', team: ['huaguanlu', 'cilijuxie', 'yagusi'] },
 ];
 
-export function ActivityHeading({ title, open, hasNewYearBonus }: {
-  title: string; open: () => void; hasNewYearBonus?: boolean;
-}) {
-  return <>
-    <button
-      type="button"
-      className="trail-book"
-      data-ny27-dot={hasNewYearBonus ? 'true' : undefined}
-      onClick={open}
-    >
-      <Art path="./assets/v3-scenes/album.webp" />切换活动
-    </button>
+export function ActivityHeading({ title }: { title: string }) {
+  return (
     <h2>{title}
       <Sparkle aria-hidden className="sc-glint" size={16} />
       <Sparkle aria-hidden className="sc-glint" size={13} />
       <Sparkle aria-hidden className="sc-glint" size={6} />
     </h2>
-  </>;
+  );
 }
 
 const road = './assets/v3-scenes/b3-king-road.webp';
@@ -92,7 +82,7 @@ function Gates({ stage, crowned, open }: { stage: number; crowned: boolean; open
   </div>;
 }
 
-type Panel = 'album' | number | { count: QuotaBatchCount; week: string; cost: number };
+type Panel = number | { count: QuotaBatchCount; week: string; cost: number };
 
 export function KingRoadScene({ event, activities, select, onClose, onOpenNewYearModal }: {
   event: KingRoadEvent;
@@ -122,17 +112,7 @@ export function KingRoadScene({ event, activities, select, onClose, onOpenNewYea
       : { label: '本周已用完', run: () => setPanel(stage) };
     return { label: (crowned ? '再战 ' : '出战 ') + rounds[stage].name, run: () => runLocked(challenge) };
   })();
-  const drawer = panel === 'album' ? {
-    title: '切换活动',
-    content: (
-      <ActivityAlbum
-        activities={activities}
-        current="king_road"
-        select={id => { close(); select(id); }}
-        onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
-      />
-    ),
-  } : typeof panel === 'number' ? {
+  const drawer = typeof panel === 'number' ? {
     title: rounds[panel].name + ' · ' + rounds[panel].trainer,
     content: <>
       <p>对手将派出{rounds[panel].team.map(id => getSpecies(id).name).join('、')}。胜利可得 {calcKingWarRewardPearls(panel, titles).toLocaleString()} 珍珠。</p>
@@ -164,7 +144,8 @@ export function KingRoadScene({ event, activities, select, onClose, onOpenNewYea
   return <Scene id="activities_hub" title="精灵王之路" background="b3-king-road" onClose={onClose}
     panel={drawer && { ...drawer, close, side: 'center' }}>
     <div className="trail-scene kr-road" data-challenge="king_road" aria-label="精灵王之路操作" role="group">
-      <ActivityHeading title="精灵王之路" open={() => setPanel('album')} hasNewYearBonus={Boolean(onOpenNewYearModal)} />
+      <ActivityHallBar activities={activities} current="king_road" select={select} onOpenNewYearModal={onOpenNewYearModal} disabled={locked} />
+      <ActivityHeading title="精灵王之路" />
       <Gates stage={stage} crowned={crowned} open={setPanel} />
       {lead && <div className="kr-lead" data-actor><BuilderPet id={lead.speciesId} shiny={isSpriteShiny(lead)} /></div>}
       <button type="button" className="kr-flag" data-stage={stage} data-long={remaining !== null && remaining > 99} onClick={() => setPanel(stage)}

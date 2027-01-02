@@ -13,36 +13,20 @@
   -webkit-font-smoothing: antialiased;
   --trail-lift: drop-shadow(0 3px 1px #552409bb) drop-shadow(1px 5px 4px #3f1a0b86);
 }
-.trail-scene .trail-book {
-  position: absolute;
-  z-index: 1;
-  left: 95.5px;
-  top: 17px;
-  width: 169px;
-  height: 64px;
-  padding-left: 1.5px;
-  justify-content: flex-start;
-  gap: 7.5px;
-  color: #fff5c7;
-  -webkit-text-stroke: 4.5px #180f36;
-  text-shadow: 0 2px #180f36, 0 3px 5px #2b0b0866;
-}
-.trail-book img { width: 63px; height: 47px; filter: var(--trail-lift); }
-.trail-book::before, .trail-scene h2::before, .kr-medal::before {
+.trail-scene h2::before, .kr-medal::before {
   content: "";
   position: absolute;
   z-index: -1;
   pointer-events: none;
 }
-.trail-book::before { inset: -41% -20%; background: radial-gradient(closest-side,#0e153aba,transparent); }
 .trail-scene h2 {
   position: absolute;
   z-index: 1;
-  left: 436px;
-  top: 60px;
+  left: 360px;
+  top: 112px;
   translate: -50% -50%;
   margin: 0;
-  font: 900 48px/1 var(--sc-serif);
+  font: 900 44px/1 var(--sc-serif);
   letter-spacing: 1px;
   color: #fff5bd;
   --ink: #391537;
@@ -75,7 +59,7 @@
 }
 .kr-gate[data-round="1"] {
   left: 45.94%; top: 28.9%; width: 8.9%; height: 25%;
-  --w: 202px; --h: 51px; --y: -32px; --size: 25px; --medal: 68px;
+  --w: 202px; --h: 48px; --y: -24px; --size: 25px; --medal: 58px;
 }
 .kr-gate[data-round="2"] {
   left: 70.32%; top: 30.3%; width: 5.05%; height: 11.65%;
@@ -165,23 +149,18 @@
   }
 }
 @media (orientation: portrait) {
-  .trail-scene .trail-book {
-    top: max(14px, env(safe-area-inset-top)); left: 16%; width: 34%; height: 46px;
-    gap: 1vw; font-size: min(4vw, 20px); -webkit-text-stroke-width: 3px;
-  }
-  .trail-book img { width: min(13vw,60px); height: auto; }
-  .trail-scene h2 { left: 50%; top: max(13%,88px); font-size: min(9vw,5dvh); -webkit-text-stroke-width: 4px; }
+  .trail-scene h2 { left: 50%; top: max(24.2%,172px); font-size: min(7.8vw,4dvh); -webkit-text-stroke-width: 4px; }
   .trail-scene [data-plate] {
     top: auto; bottom: max(4%,env(safe-area-inset-bottom)); translate: -50%;
     width: min(76vw,44dvh); height: auto; aspect-ratio: 3.75; font-size: min(6.9vw,4dvh);
   }
   [data-scene] .sc-art-b3-king-road { object-position: 52% 50%; }
-  .kr-path { width: 110%; height: 52%; top: 16%; left: -7%; }
+  .kr-path { width: 110%; height: 42%; top: max(29.5%, 198px); left: -7%; }
   .kr-path .kr-landscape { display: block; mask-image: linear-gradient(transparent,#000 6%,#000 86%,transparent); }
-  .kr-path .kr-gate { --w: 24vw; --h: 7.6vw; --size: 3.82vw; --medal: min(9vw,5dvh); --y: -1.7dvh; }
-  .kr-gate[data-round="1"] { --y: -2.4dvh; }
+  .kr-path .kr-gate { --w: 24vw; --h: 7.6vw; --size: 3.82vw; --medal: min(7.8vw,4.2dvh); --y: -1.4dvh; }
+  .kr-gate[data-round="1"] { --y: -1.6dvh; }
   .kr-gate[data-round="2"] { --w: 22vw; --y: 1.1dvh; }
-  .kr-gate[data-round="3"] { --w: 19vw; --y: -2dvh; }
+  .kr-gate[data-round="3"] { --w: 19vw; --y: -1.5dvh; }
   .kr-label { -webkit-text-stroke-width: 2px; }
   .kr-lead { width: 51%; left: 1%; height: 31%; bottom: 15%; }
   .kr-road .kr-flag {
@@ -189,4 +168,6 @@
     font-size: 4.35vw;
   }
   .kr-flag span { translate: -2vw -.6vw; }
+  .kr-road:has([data-has-festival="true"]) h2 { top: max(25.2%, 191px); font-size: min(7.4vw, 3.8dvh); }
+  .kr-road:has([data-has-festival="true"]) .kr-path { top: max(30.5%, 206px); height: 41%; }
 }

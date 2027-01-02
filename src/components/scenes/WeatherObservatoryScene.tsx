@@ -5,8 +5,8 @@ import { WEATHER_META } from '../../data/typeChart.ts';
 import type { WeatherType } from '../../data/types.ts';
 import { BuilderPet } from '../../features/pvp/FairBuilderStage.tsx';
 import type { ActivityHubTab } from '../V3DailyModals.tsx';
+import { ActivityHallBar } from './ActivityHallBar.tsx';
 import { ActivityHeading } from './KingRoadScene.tsx';
-import { ActivityAlbum } from './MeicaoluScene.tsx';
 import { Art, Scene } from './Scene.tsx';
 import './WeatherObservatoryScene.css';
 
@@ -71,17 +71,10 @@ export function WeatherObservatoryScene({ event, activities, select, onClose, on
 }) {
   const { speciesId, weather, weatherName, wins, needsHealing, challenge } = event;
   const species = getSpecies(speciesId);
-  const [panel, setPanel] = useState<'album' | 'rules'>();
+  const [panel, setPanel] = useState<'rules'>();
   const close = () => setPanel(undefined);
   const rules = () => setPanel('rules');
-  const content = panel === 'album' ? (
-    <ActivityAlbum
-      activities={activities}
-      current="weather"
-      select={id => { close(); select(id); }}
-      onOpenNewYearModal={onOpenNewYearModal ? () => { close(); onOpenNewYearModal(); } : undefined}
-    />
-  ) : <>
+  const content = <>
     <strong>{weatherName} · {WEATHER_META[weather]?.effectTip}</strong>
     <p>本期对手是 {species.types.join('、')} 系的{species.name}，等级 {event.level}。{species.bio}</p>
     <p>赢满 3 场、6 场，各领 5 个中甜甜圈。赢满 9 场，领走 30 级的{species.name}。队伍满了会送到仓库。</p>
@@ -89,9 +82,10 @@ export function WeatherObservatoryScene({ event, activities, select, onClose, on
   </>;
 
   return <Scene id="activities_hub" title="绝版气象馆" background="b3-weather-glasshouse" onClose={onClose}
-    panel={panel && { title: panel === 'album' ? '切换活动' : '气象馆玩法', content, close, side: 'center' }}>
+    panel={panel && { title: '气象馆玩法', content, close, side: 'center' }}>
     <div className="trail-scene wo-hall" data-challenge="weather" aria-label="绝版气象馆操作" role="group">
-      <ActivityHeading title="绝版气象馆" open={() => setPanel('album')} hasNewYearBonus={Boolean(onOpenNewYearModal)} />
+      <ActivityHallBar activities={activities} current="weather" select={select} onOpenNewYearModal={onOpenNewYearModal} />
+      <ActivityHeading title="绝版气象馆" />
       <div className="wo-score" role="status"><Art path="./assets/v3-scenes/b2-flip-bronze.webp" />本期 {wins} 胜</div>
       <button type="button" className="wo-sky" aria-label={weatherName + '，查看天气规则和精灵说明'} onClick={rules}>
         <span>{weatherName}</span>
