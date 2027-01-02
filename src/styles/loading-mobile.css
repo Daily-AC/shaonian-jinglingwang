@@ -92,6 +92,7 @@ body:has([data-scene]) .mob-gh-portrait-wrap { display: none; }
   width: min(calc(100vw - 20px), 440px);
   margin: 0 auto;
   padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  color-scheme: only light;
   z-index: 35;
   flex-shrink: 0;
 }
@@ -202,7 +203,8 @@ body:has([data-scene]) .mob-gh-portrait-wrap { display: none; }
   padding: 6px 12px;
   border-radius: 8px;
   border: 2px solid var(--gh-ink, #1E0B03);
-  background: linear-gradient(
+  background-color: var(--gh-brass-mid, #F5B82E);
+  background-image: linear-gradient(
     180deg,
     var(--gh-brass-hi, #FFF3A8) 0%,
     var(--gh-brass-mid, #F5B82E) 58%,
@@ -549,6 +551,8 @@ body,
 html[data-mobile="1"],
 html[data-mobile="1"] body,
 html[data-mobile="1"] #root {
+  height: 100%;
+  height: 100vh;
   height: 100dvh;
   overscroll-behavior: none;
   touch-action: manipulation;

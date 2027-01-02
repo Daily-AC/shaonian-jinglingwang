@@ -5,6 +5,8 @@
    ============================================================================ */
 .viewport-shell {
   width: 100vw;
+  height: 100%;
+  height: 100vh;
   height: 100dvh;
   box-sizing: border-box;
   padding:
@@ -132,6 +134,7 @@
   html[data-mobile="1"] #root > div:first-child:has([data-scene]) { padding: 0; }
   .stage-scaler:has([data-scene]), .game-stage:has([data-scene]) {
     width: 100vw !important;
+    height: 100vh !important;
     height: 100dvh !important;
     transform: none !important;
   }

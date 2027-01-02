@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NewYearNianshouStatusResponse } from '../../shared/newYearNianshou.ts';
 import { audio } from '../engine/audio.ts';
-import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl, getNextAssetFallback } from '../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../v2/runtime/interactionGuards.ts';
 import { InlineSpinner } from './InlineSpinner.tsx';
 import './NewYearNianshouModal.css';
@@ -17,6 +17,11 @@ export interface NewYearNianshouModalProps {
 }
 
 const CROWN_STAR_INDICES = [0, 1, 2, 3, 4] as const;
+
+/** Must stay strictly identical to the portrait `@media` breakpoint in `NewYearNianshouModal.css`. */
+export const NY27_PORTRAIT_MEDIA_QUERY = '(max-width: 680px) and (orientation: portrait)';
+const NY27_FRAME_LANDSCAPE_PATH = './assets/ui/ny27_frame_ornament.png';
+const NY27_FRAME_PORTRAIT_PATH = './assets/ui/ny27_frame_ornament_portrait.png';
 
 export const NewYearNianshouModal: React.FC<NewYearNianshouModalProps> = ({
   status,
@@ -45,6 +50,20 @@ export const NewYearNianshouModal: React.FC<NewYearNianshouModalProps> = ({
     if (!canSubmit) return;
     audio.playSfx('click');
     void onClaim();
+  };
+
+  const handleFrameError = (ev: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = ev.currentTarget;
+    const failingUrl = img.currentSrc || img.getAttribute('src') || '';
+    const sourceEl = img.parentElement?.querySelector('source');
+    if (sourceEl && failingUrl.includes('ny27_frame_ornament_portrait')) {
+      const next = getNextAssetFallback(failingUrl, NY27_FRAME_PORTRAIT_PATH);
+      if (next && sourceEl.srcset !== next) {
+        sourceEl.srcset = next;
+        return;
+      }
+    }
+    applyLocalAssetFallback(img);
   };
 
   const laterText =
@@ -87,23 +106,21 @@ export const NewYearNianshouModal: React.FC<NewYearNianshouModalProps> = ({
           <div className="ny27-canvas-mist" />
         </div>
 
-        {/* Ornate Hand-Painted Frame Overlay (landscape 16:9 & lossless portrait 900x1560) */}
-        <img
-          src={assetUrl('./assets/ui/ny27_frame_ornament.png')}
-          alt=""
-          className="ny27-frame-overlay ny27-frame-overlay--land"
-          draggable={false}
-          aria-hidden="true"
-          onError={(ev) => applyLocalAssetFallback(ev.currentTarget)}
-        />
-        <img
-          src={assetUrl('./assets/ui/ny27_frame_ornament_portrait.png')}
-          alt=""
-          className="ny27-frame-overlay ny27-frame-overlay--port"
-          draggable={false}
-          aria-hidden="true"
-          onError={(ev) => applyLocalAssetFallback(ev.currentTarget)}
-        />
+        {/* Ornate Hand-Painted Frame Overlay (single fetch via <picture>: 900x1560 portrait vs 16:9 landscape) */}
+        <picture className="ny27-frame-picture" aria-hidden="true">
+          <source
+            media={NY27_PORTRAIT_MEDIA_QUERY}
+            srcSet={assetUrl(NY27_FRAME_PORTRAIT_PATH)}
+          />
+          <img
+            src={assetUrl(NY27_FRAME_LANDSCAPE_PATH)}
+            alt=""
+            className="ny27-frame-overlay"
+            draggable={false}
+            aria-hidden="true"
+            onError={handleFrameError}
+          />
+        </picture>
 
         {/* Floating Hand-Painted Blue-Gold Close Medallion */}
         <button
