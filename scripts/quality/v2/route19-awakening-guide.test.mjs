@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { all, click, flush, input, mount, one, prepare } from './support.mjs';
 import { preview } from './game.mjs';
+import { EVENT_LIMITED_SPECIES_IDS } from '../../../src/data/eventSpecies.ts';
 import { AWAKENINGS } from '../../../src/data/exp1Species.ts';
 import { TOUR_BADGES } from '../../../src/data/exp1World.ts';
 import { PLAYABLE_SPECIES, SPECIES } from '../../../src/data/sprites.ts';
@@ -570,7 +571,7 @@ test('rendered PartyV2, SpriteStorageV2 and PokedexV2 show unified Route 19 guid
   assert.equal(all('[title]').length, 0);
 });
 
-test('all 206 playable species evo-chain invariant: non-Route-19 matches baseline byte-for-byte & all 12 Route-19 chains are node-invariant', () => {
+test('all playable species (including event-limited nianshou) evo-chain invariant: non-Route-19 matches baseline byte-for-byte & all 12 Route-19 chains are node-invariant', () => {
   const baselineBuildEvoChain = (sp) => {
     const group = PLAYABLE_SPECIES.filter((s) => s.baseStageId === sp.baseStageId);
     if (group.length <= 1) return [sp];
@@ -622,8 +623,21 @@ test('all 206 playable species evo-chain invariant: non-Route-19 matches baselin
     );
   }
 
-  // All 206 playable species: valid non-empty acyclic chains, AND every non-Route-19 species matches baseline 100%
-  assert.equal(PLAYABLE_SPECIES.length, 206);
+  // Event-limited species (#544 nianshou) must remain standalone (length 1) and untouched by Route 19 guides
+  assert.deepEqual(
+    buildSpeciesEvoChain(SPECIES.nianshou).map((s) => s.id),
+    ['nianshou'],
+    'nianshou must remain standalone so PokedexV2 renders the limited tag branch',
+  );
+  assert.equal(getRoute19AwakeningForSpecies('nianshou'), null);
+  assert.equal(formatRoute19PokedexGuide('nianshou'), null);
+
+  // All playable species (206 standard + event-limited): valid acyclic chains, non-Route-19 matches baseline 100%
+  const standardPlayableCount = PLAYABLE_SPECIES.filter(
+    (s) => !EVENT_LIMITED_SPECIES_IDS.has(s.id),
+  ).length;
+  assert.equal(standardPlayableCount, 206);
+  assert.equal(PLAYABLE_SPECIES.length, standardPlayableCount + EVENT_LIMITED_SPECIES_IDS.size);
   for (const sp of PLAYABLE_SPECIES) {
     const chain = buildSpeciesEvoChain(sp);
     const ids = chain.map((s) => s.id);
@@ -655,4 +669,35 @@ test('all 206 playable species evo-chain invariant: non-Route-19 matches baselin
       }
     }
   }
+});
+
+test('PokedexV2 coexistence with v0.8.2 event-limited #544 nianshou (hidden when unowned; limited tag preserved when owned)', (t) => {
+  // Unowned nianshou stays hidden and denominator stays 206
+  const uiUnowned = preview(t, (s) => {
+    s.party = [createSpriteInstance('huobaotu', 65, { isStarter: true })];
+    s.storage = [];
+    s.caughtSpecies = ['huobaotu'];
+    s.seenSpecies = ['huobaotu'];
+  });
+  uiUnowned.draw(PokedexV2);
+  assert.match(textOf(one('.v2-dx-counter-v')), /\/ 206 可玩/);
+  input(one('.v2-dx-search-input'), '年兽');
+  assert.equal(all('[data-v2-dex-species="nianshou"]').length, 0);
+});
+
+test('PokedexV2 owned #544 nianshou renders standalone evo-note with 元旦限定 tag and zero Route 19 interference', (t) => {
+  const nianshou = createSpriteInstance('nianshou', 100, { crownGrade: 5, isShiny: true });
+  const uiOwned = preview(t, (s) => {
+    s.party = [createSpriteInstance('huobaotu', 65, { isStarter: true }), nianshou];
+    s.storage = [];
+    s.caughtSpecies = ['huobaotu', 'nianshou'];
+    s.seenSpecies = ['huobaotu', 'nianshou'];
+  });
+  uiOwned.draw(PokedexV2);
+  input(one('.v2-dx-search-input'), '年兽');
+  click(one('[data-v2-dex-species="nianshou"]'));
+  assert.equal(all('.v2-dx-evo-strip').length, 0);
+  assert.match(textOf(one('[data-v2-dex-limited="true"]')), /元旦限定 · 纪念收录/);
+  assert.equal(all('[data-v2-dex-route19-guide]').length, 0);
+  assert.equal(all('[title]').length, 0);
 });
