@@ -471,13 +471,57 @@ test('v0.8.2 New Year Nianshou coexists cleanly inside HomeHud and ActivityHallB
   const nyBtn = one('[data-testid="hub-ny27-btn"]');
   act(() => { nyBtn.focus(); });
   await click(nyBtn);
-  assert.ok(one('[data-testid="ny27-nianshou-modal"]'), 'NewYear overlay should open above Activity Hall');
+  const nyModal = one('[data-testid="ny27-nianshou-modal"]');
+  assert.ok(nyModal, 'NewYear overlay should open above Activity Hall');
 
-  // First ESC closes ONLY NewYear overlay; Activity Hall remains on 绝版气象馆!
+  // Make all buttons visible in JSDOM (offsetParent !== null) so both traps evaluate real focusables.
+  for (const btn of document.querySelectorAll('button')) {
+    Object.defineProperty(btn, 'offsetParent', { configurable: true, value: document.body });
+  }
+  const nyOrder = [
+    one('[data-testid="ny27-close-btn"]'),
+    one('[data-testid="ny27-claim-btn"]'),
+    one('[data-testid="ny27-later-btn"]'),
+  ];
+  // Simulate native browser Tab / Shift+Tab progression when not defaultPrevented by focus trap.
+  const pressTab = (shiftKey = false) => {
+    const prevented = key('Tab', { shiftKey });
+    if (!prevented) {
+      const idx = nyOrder.indexOf(document.activeElement);
+      assert.ok(idx >= 0, 'activeElement must stay inside NewYear overlay');
+      const nextIdx = shiftKey ? (idx - 1 + nyOrder.length) % nyOrder.length : (idx + 1) % nyOrder.length;
+      act(() => { nyOrder[nextIdx].focus(); });
+    }
+    return document.activeElement?.getAttribute?.('data-testid');
+  };
+
+  assert.equal(document.activeElement?.getAttribute?.('data-testid'), 'ny27-close-btn');
+  // Forward Tab must reach ny27-claim-btn without underlying Scene trap deadlocking focus!
+  assert.deepEqual(
+    [pressTab(false), pressTab(false), pressTab(false)],
+    ['ny27-claim-btn', 'ny27-later-btn', 'ny27-close-btn'],
+    'forward Tab ring must visit close -> claim -> later -> close',
+  );
+  // Reverse Shift+Tab must visit later -> claim -> close!
+  assert.deepEqual(
+    [pressTab(true), pressTab(true), pressTab(true)],
+    ['ny27-later-btn', 'ny27-claim-btn', 'ny27-close-btn'],
+    'reverse Shift+Tab ring must visit later -> claim -> close',
+  );
+
+  // First ESC closes ONLY NewYear overlay; Activity Hall remains on 绝版气象馆 and regains Tab focus ring!
   key('Escape');
   assert.equal(document.querySelector('[data-testid="ny27-nianshou-modal"]'), null);
   assert.equal(one('[data-modal="activities_hub"]').getAttribute('aria-label'), '绝版气象馆');
   assert.equal(document.activeElement, one('[data-testid="hub-ny27-btn"]'), 'focus returns to hub-ny27-btn');
+  // Underlying Scene trap is back at the top of the LIFO stack: Tab from last control wraps to .sc-back!
+  const sceneFocusables = [...one('[data-modal="activities_hub"]').querySelectorAll('button:not([disabled])')];
+  for (const btn of sceneFocusables) {
+    Object.defineProperty(btn, 'offsetParent', { configurable: true, value: document.body });
+  }
+  act(() => { sceneFocusables[sceneFocusables.length - 1].focus(); });
+  assert.equal(key('Tab'), true, 'Scene trap resumes wrapping Tab after overlay closes');
+  assert.equal(document.activeElement, sceneFocusables[0]);
 
   // Switch tab and press ESC to close Activity Hall -> focus returns to external opener!
   await choose('七星神龙');

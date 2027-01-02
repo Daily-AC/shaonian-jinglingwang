@@ -76,37 +76,68 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-/** Trap Tab / Shift+Tab inside an open dialog and restore focus on close. */
+interface FocusTrapEntry {
+  containerRef: RefObject<HTMLElement | null>;
+}
+
+const focusTrapStack: FocusTrapEntry[] = [];
+
+function findCoveringUntrappedModal(container: HTMLElement): HTMLElement | null {
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]');
+  let topCovering: HTMLElement | null = null;
+  for (const dlg of dialogs) {
+    if (dlg === container || container.contains(dlg) || dlg.contains(container)) continue;
+    if (dlg.closest('[inert]') || dlg.getAttribute('aria-hidden') === 'true') continue;
+    if ((container.compareDocumentPosition(dlg) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) continue;
+    const managedByStack = focusTrapStack.some((item) => {
+      const node = item.containerRef.current;
+      return node !== null && (node === dlg || node.contains(dlg) || dlg.contains(node));
+    });
+    if (!managedByStack) topCovering = dlg;
+  }
+  return topCovering;
+}
+
+/** Trap Tab / Shift+Tab inside the top-most active dialog (LIFO) and restore focus on close. */
 export function useV2FocusTrap(
   containerRef: RefObject<HTMLElement | null>,
   active: boolean,
 ): void {
   useEffect(() => {
     if (!active || typeof document === 'undefined') return undefined;
+    const entry: FocusTrapEntry = { containerRef };
+    focusTrapStack.push(entry);
     const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const root = containerRef.current;
 
     if (root) {
       const autoEl = root.querySelector<HTMLElement>('[data-v2-autofocus="true"]');
-      const firstEl = autoEl ?? root.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      const firstEl = autoEl && !autoEl.closest('[inert]')
+        ? autoEl
+        : Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+            .find((el) => !el.closest('[inert]'));
       firstEl?.focus();
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !containerRef.current) return;
+      if (e.key !== 'Tab') return;
+      if (focusTrapStack[focusTrapStack.length - 1] !== entry) return;
+      const container = containerRef.current;
+      if (!container) return;
+      const scope = findCoveringUntrappedModal(container) ?? container;
       const focusables = Array.from(
-        containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ).filter((el) => el.offsetParent !== null);
+        scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null && !el.closest('[inert]'));
       if (focusables.length === 0) return;
 
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
       if (e.shiftKey) {
-        if (document.activeElement === first || !containerRef.current.contains(document.activeElement)) {
+        if (document.activeElement === first || !scope.contains(document.activeElement)) {
           e.preventDefault();
           last.focus();
         }
-      } else if (document.activeElement === last || !containerRef.current.contains(document.activeElement)) {
+      } else if (document.activeElement === last || !scope.contains(document.activeElement)) {
         e.preventDefault();
         first.focus();
       }
@@ -115,7 +146,10 @@ export function useV2FocusTrap(
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      if (prevFocused && document.contains(prevFocused)) {
+      const idx = focusTrapStack.indexOf(entry);
+      const wasTop = idx === focusTrapStack.length - 1;
+      if (idx >= 0) focusTrapStack.splice(idx, 1);
+      if (wasTop && prevFocused && document.contains(prevFocused) && !prevFocused.closest('[inert]')) {
         prevFocused.focus();
       }
     };
