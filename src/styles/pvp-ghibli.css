@@ -116,15 +116,62 @@
   background: radial-gradient(circle at 35% 30%, #FDE68A, #D97706 70%, #78350F);
 }
 
+/* Cross-engine text outline tokens (zero -webkit-text-stroke / HTML paint-order for Chromium <123 TBS X5) */
+:root {
+  --pvp-gh-outline-sm:
+    1px 0 0 #1E0B03,
+    -1px 0 0 #1E0B03,
+    0 1px 0 #1E0B03,
+    0 -1px 0 #1E0B03,
+    0.8px 0.8px 0 #1E0B03,
+    -0.8px 0.8px 0 #1E0B03,
+    0.8px -0.8px 0 #1E0B03,
+    -0.8px -0.8px 0 #1E0B03,
+    0 1.4px 1.2px rgba(30, 11, 3, 0.72);
+  --pvp-gh-outline-md:
+    1.35px 0 0 #1E0B03,
+    -1.35px 0 0 #1E0B03,
+    0 1.35px 0 #1E0B03,
+    0 -1.35px 0 #1E0B03,
+    1.15px 0.7px 0 #1E0B03,
+    -1.15px 0.7px 0 #1E0B03,
+    1.15px -0.7px 0 #1E0B03,
+    -1.15px -0.7px 0 #1E0B03,
+    0.7px 1.15px 0 #1E0B03,
+    -0.7px 1.15px 0 #1E0B03,
+    0.7px -1.15px 0 #1E0B03,
+    -0.7px -1.15px 0 #1E0B03,
+    0.65px 0 0 #1E0B03,
+    -0.65px 0 0 #1E0B03,
+    0 0.65px 0 #1E0B03,
+    0 -0.65px 0 #1E0B03,
+    0 1.8px 1.5px rgba(30, 11, 3, 0.76);
+  --pvp-gh-outline-lg:
+    1.65px 0 0 #1E0B03,
+    -1.65px 0 0 #1E0B03,
+    0 1.65px 0 #1E0B03,
+    0 -1.65px 0 #1E0B03,
+    1.4px 0.85px 0 #1E0B03,
+    -1.4px 0.85px 0 #1E0B03,
+    1.4px -0.85px 0 #1E0B03,
+    -1.4px -0.85px 0 #1E0B03,
+    0.85px 1.4px 0 #1E0B03,
+    -0.85px 1.4px 0 #1E0B03,
+    0.85px -1.4px 0 #1E0B03,
+    -0.85px -1.4px 0 #1E0B03,
+    0.85px 0 0 #1E0B03,
+    -0.85px 0 0 #1E0B03,
+    0 0.85px 0 #1E0B03,
+    0 -0.85px 0 #1E0B03,
+    0 2px 0 rgba(30, 11, 3, 0.85);
+}
+
 .pvp-gh-stroke {
-  -webkit-text-stroke: 2.8px #1E0B03;
-  paint-order: stroke fill;
-  text-shadow: 0 2px 0 rgba(30, 11, 3, 0.72);
+  text-shadow: var(--pvp-gh-outline-md), 0 2px 0 rgba(30, 11, 3, 0.72);
 }
 
 .pvp-gh-stroke-sm {
-  -webkit-text-stroke: 2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 .pvp-gh-num {
@@ -142,8 +189,7 @@
   color: #FFFFFF;
   line-height: 1;
   flex-shrink: 0;
-  -webkit-text-stroke: 1.8px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 /* ==================== Hero Banner Strip ==================== */
@@ -222,9 +268,7 @@
   color: #FFFDF0;
   line-height: 1.15;
   letter-spacing: 0.03em;
-  -webkit-text-stroke: 3.4px #1E0B03;
-  paint-order: stroke fill;
-  text-shadow: 0 2px 0 rgba(30, 11, 3, 0.85);
+  text-shadow: var(--pvp-gh-outline-lg);
 }
 
 .pvp-gh-hero-sub {
@@ -232,8 +276,7 @@
   font-size: 14px;
   font-weight: 800;
   color: #FFF3CC;
-  -webkit-text-stroke: 2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 .pvp-gh-hero-badge {
@@ -466,9 +509,7 @@
   font-weight: 900;
   color: #FFFDF0;
   line-height: 1.15;
-  -webkit-text-stroke: 2.6px #1E0B03;
-  paint-order: stroke fill;
-  text-shadow: 0 2px 0 rgba(20, 6, 2, 0.72);
+  text-shadow: var(--pvp-gh-outline-md), 0 2px 0 rgba(20, 6, 2, 0.72);
 }
 
 .pvp-gh-mode-pill {
@@ -1666,8 +1707,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.15;
-  -webkit-text-stroke: 2.2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 .pvp-gh-skill-chip-meta {
@@ -1675,8 +1715,7 @@
   font-weight: 900;
   color: #FFF7D6;
   line-height: 1.1;
-  -webkit-text-stroke: 1.5px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 .pvp-gh-skill-chip-swap {
@@ -2050,8 +2089,7 @@
   font-size: 15.5px;
   font-weight: 900;
   color: #FFE96B;
-  -webkit-text-stroke: 2.6px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-md);
 }
 
 .pvp-gh-shiny-pill {
@@ -2098,8 +2136,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  -webkit-text-stroke: 2.4px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-md);
 }
 
 .pvp-gh-wood-rail {
@@ -2167,8 +2204,7 @@
   font-weight: 900;
   font-style: italic;
   color: #FFFFFF;
-  -webkit-text-stroke: 3.2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-md);
 }
 
 .pvp-gh-hud-foot {
@@ -2291,8 +2327,7 @@
   font-size: 13px;
   font-weight: 900;
   color: #FFFFFF;
-  -webkit-text-stroke: 2.2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
   white-space: nowrap;
 }
 
@@ -2665,8 +2700,7 @@
   font-weight: 900;
   color: #FFF7E0;
   line-height: 1;
-  -webkit-text-stroke: 1.8px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 .pvp-gh-skill-body {
@@ -2687,9 +2721,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  -webkit-text-stroke: 3px #1E0B03;
-  paint-order: stroke fill;
-  text-shadow: 0 2px 0 #1E0B03;
+  text-shadow: var(--pvp-gh-outline-md), 0 2px 0 #1E0B03;
 }
 
 .pvp-gh-skill-stat {
@@ -2697,8 +2729,7 @@
   font-weight: 900;
   color: #FFF5CC;
   line-height: 1.15;
-  -webkit-text-stroke: 2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 .pvp-gh-skill-pp {
@@ -2706,8 +2737,7 @@
   font-weight: 900;
   color: #E8F8FF;
   line-height: 1.15;
-  -webkit-text-stroke: 2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 .pvp-gh-skill-pp--low {
   color: #FFA4A4;
@@ -2721,8 +2751,7 @@
   font-size: 12px;
   font-weight: 900;
   color: rgba(255, 250, 224, 0.88);
-  -webkit-text-stroke: 1.6px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 /* Effectiveness Shields (强 / 弱 / 1伤) */
@@ -2758,8 +2787,7 @@
   font-weight: 900;
   color: #FFFFFF;
   line-height: 1;
-  -webkit-text-stroke: 2px #1E0B03;
-  paint-order: stroke fill;
+  text-shadow: var(--pvp-gh-outline-sm);
 }
 
 /* Bench 6-Slot Switch Strip */

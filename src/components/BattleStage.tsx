@@ -520,10 +520,10 @@ const BuffChipColumn: React.FC<{
         zIndex: 18,
       }}
     >
-      {blessed && <span className="sn-stat-pill is-buff" role="status" aria-label="大善人的祝福">大善人比尔祝福</span>}
+      {blessed && <span className="battle-hd-stat-pill battle-hd-stat-pill--buff" role="status" aria-label="大善人的祝福">大善人比尔祝福</span>}
       {status !== 'none' && (
         <span
-          className="sn-stat-pill"
+          className="battle-hd-stat-pill"
           data-status={status}
           title={STATUS_META[status].tip}
           style={{
@@ -538,12 +538,12 @@ const BuffChipColumn: React.FC<{
       )}
       {hasRainDef && (
         <span
-          className="sn-stat-pill"
+          className="battle-hd-stat-pill"
           data-rain-def="true"
           title="雨天：水、虫、钢系防御与特防翻倍"
           style={{
             background: 'linear-gradient(180deg, #38BDF8 0%, #0284C7 100%)',
-            WebkitTextStroke: '2px #062847',
+            textShadow: '1px 0 0 #062847, -1px 0 0 #062847, 0 1px 0 #062847, 0 -1px 0 #062847, 0.8px 0.8px 0 #062847, -0.8px 0.8px 0 #062847, 0.8px -0.8px 0 #062847, -0.8px -0.8px 0 #062847',
             fontSize: 13,
           }}
         >
@@ -552,10 +552,10 @@ const BuffChipColumn: React.FC<{
       )}
       {shield && (
         <span
-          className="sn-stat-pill"
+          className="battle-hd-stat-pill"
           style={{
             background: 'linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%)',
-            WebkitTextStroke: '2px #0B1F4A',
+            textShadow: '1px 0 0 #0B1F4A, -1px 0 0 #0B1F4A, 0 1px 0 #0B1F4A, 0 -1px 0 #0B1F4A, 0.8px 0.8px 0 #0B1F4A, -0.8px 0.8px 0 #0B1F4A, 0.8px -0.8px 0 #0B1F4A, -0.8px -0.8px 0 #0B1F4A',
             fontSize: 13,
           }}
         >
@@ -565,7 +565,7 @@ const BuffChipColumn: React.FC<{
       {entries.map(([k, v]) => (
         <span
           key={k}
-          className={`sn-stat-pill ${v > 0 ? 'is-buff' : 'is-debuff'}`}
+          className={`battle-hd-stat-pill ${v > 0 ? 'battle-hd-stat-pill--buff' : 'battle-hd-stat-pill--debuff'}`}
           title={`${BATTLE_STAT_LABELS[k]}${v > 0 ? '提升' : '下降'} ${Math.abs(v)} 级`}
         >
           {SHORT_STAT_LABELS[k]}
@@ -3680,7 +3680,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             </span>
             <button
               type="button"
-              className="sn-btn-slant"
+              className="battle-hd-btn-slant"
               onClick={() => void handleThrowBall(ITEMS.ball_master)}
               style={{ padding: '4px 14px', minHeight: 28, fontSize: 13 }}
             >
@@ -3688,7 +3688,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             </button>
             <button
               type="button"
-              className="sn-btn-slant sn-btn-slant--bronze"
+              className="battle-hd-btn-slant battle-hd-btn-slant--bronze"
               onClick={() => {
                 audio.playSfx('click');
                 setConfirmMasterBall(false);
@@ -3885,7 +3885,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             />
             <div>
               <div style={{ fontSize: 13, fontWeight: 900, color: '#06324A', letterSpacing: '0.06em' }}>训练师出战</div>
-              <div style={{ fontSize: 34, fontWeight: 900, color: '#FFF', WebkitTextStroke: '3.5px #072940', paintOrder: 'stroke fill' }}>
+              <div style={{ fontSize: 34, fontWeight: 900, color: '#FFF', textShadow: '1.75px 0 0 #072940, -1.75px 0 0 #072940, 0 1.75px 0 #072940, 0 -1.75px 0 #072940, 1.4px 1px 0 #072940, -1.4px 1px 0 #072940, 1.4px -1px 0 #072940, -1.4px -1px 0 #072940, 0 2px 3px rgba(7,41,64,0.75)' }}>
                 {playerName}
               </div>
               <div style={{ fontSize: 15, fontWeight: 900, color: '#FFF6B8', textShadow: '0 2px 0 #072940' }}>
@@ -3925,7 +3925,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       ? '野生遭遇'
                       : '竞技对决'}
               </div>
-              <div style={{ fontSize: 32, fontWeight: 900, color: '#FFF', WebkitTextStroke: '3.5px #420B02', paintOrder: 'stroke fill' }}>
+              <div style={{ fontSize: 32, fontWeight: 900, color: '#FFF', textShadow: '1.75px 0 0 #420B02, -1.75px 0 0 #420B02, 0 1.75px 0 #420B02, 0 -1.75px 0 #420B02, 1.4px 1px 0 #420B02, -1.4px 1px 0 #420B02, 1.4px -1px 0 #420B02, -1.4px -1px 0 #420B02, 0 2px 3px rgba(66,11,2,0.75)' }}>
                 {config.enemyTrainerName ?? spriteLabel(activeEnemy)}
               </div>
               <div style={{ fontSize: 15, fontWeight: 900, color: '#FFF2A8', textShadow: '0 2px 0 #420B02' }}>
@@ -4152,8 +4152,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             fontWeight: 900,
                             fontStyle: 'italic',
                             color: '#FFE65E',
-                            WebkitTextStroke: '3.2px #4A1002',
-                            paintOrder: 'stroke fill',
+                            textShadow: '1.6px 0 0 #4A1002, -1.6px 0 0 #4A1002, 0 1.6px 0 #4A1002, 0 -1.6px 0 #4A1002, 1.2px 0.9px 0 #4A1002, -1.2px 0.9px 0 #4A1002, 1.2px -0.9px 0 #4A1002, -1.2px -0.9px 0 #4A1002',
                             filter: 'drop-shadow(0 0 10px rgba(255,168,28,0.88))',
                             whiteSpace: 'nowrap',
                           }}
@@ -4244,7 +4243,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                     <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
                       <button
                         type="button"
-                        className="sn-btn-slant"
+                        className="battle-hd-btn-slant"
                         onClick={() => commitFinish()}
                         style={{ padding: '7px 28px', minHeight: 38, fontSize: 15 }}
                       >
@@ -4252,7 +4251,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       </button>
                       <button
                         type="button"
-                        className="sn-btn-slant sn-btn-slant--bronze"
+                        className="battle-hd-btn-slant battle-hd-btn-slant--bronze"
                         onClick={() => commitFinish()}
                         style={{ padding: '7px 20px', minHeight: 38, fontSize: 14 }}
                       >
@@ -4379,16 +4378,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       />
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        <span className="stroke-text" style={{ fontSize: 22, fontWeight: 900, color: '#FFE885' }}>
+                        <span className="battle-hd-stroke" style={{ fontSize: 22, fontWeight: 900, color: '#FFE885' }}>
                           {spriteLabel(caughtSprite)}
                         </span>
                         <span
-                          className="stroke-text"
+                          className="battle-hd-stroke"
                           style={{ fontSize: 18, fontWeight: 900, color: caughtSprite.gender === 'M' ? '#4CE3FF' : '#FF78A8' }}
                         >
                           {caughtSprite.gender === 'M' ? '♂' : '♀'}
                         </span>
-                        <span className="stroke-text tabular" style={{ fontSize: 18, fontWeight: 900, color: '#46B4FF' }}>
+                        <span className="battle-hd-stroke tabular" style={{ fontSize: 18, fontWeight: 900, color: '#46B4FF' }}>
                           Lv.{caughtSprite.level}
                         </span>
                         <CrownStrip quality={caughtSprite.crownGrade} isShiny={caughtIsShiny} size={18} />
@@ -4429,8 +4428,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                           fontSize: 13,
                           fontWeight: 900,
                           color: '#FFFFFF',
-                          WebkitTextStroke: '1.6px #07284A',
-                          paintOrder: 'stroke fill',
+                          textShadow: '1px 0 0 #07284A, -1px 0 0 #07284A, 0 1px 0 #07284A, 0 -1px 0 #07284A, 0.8px 0.8px 0 #07284A, -0.8px 0.8px 0 #07284A, 0.8px -0.8px 0 #07284A, -0.8px -0.8px 0 #07284A',
                         }}
                       >
                         性格 {caughtSprite.nature}（{natDelta}）
@@ -4485,7 +4483,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         {mergedGains.length > 0 && (
                           <button
                             type="button"
-                            className="sn-btn-slant sn-btn-slant--bronze"
+                            className="battle-hd-btn-slant battle-hd-btn-slant--bronze"
                             onClick={() => {
                               audio.playSfx('pageTurn');
                               setCaptureView('exp');
@@ -4497,7 +4495,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         )}
                         <button
                           type="button"
-                          className="sn-btn-slant"
+                          className="battle-hd-btn-slant"
                           onClick={advanceFromSummary}
                           style={{ padding: '6px 22px', minHeight: 34, fontSize: 14.5 }}
                         >
@@ -4633,7 +4631,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', justifyContent: 'center' }}>
-                            <span className="stroke-text" style={{ fontSize: 17.5, fontWeight: 900, color: '#FFE885' }}>
+                            <span className="battle-hd-stroke" style={{ fontSize: 17.5, fontWeight: 900, color: '#FFE885' }}>
                               {selectedGain?.name ?? spriteLabel(livePet)}
                             </span>
                             <CrownStrip quality={livePet.crownGrade} isShiny={victoryIsShiny} size={14} showEmpty={false} />
@@ -4664,7 +4662,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                                 }}
                               >
                                 <div
-                                  className="sn-new-skill-ribbon"
+                                  className="battle-hd-new-skill-ribbon"
                                   style={{
                                     fontSize: 14,
                                     padding: '4px 18px',
@@ -4728,8 +4726,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                               fontStyle: 'italic',
                               lineHeight: 1.1,
                               color: '#52EAFF',
-                              WebkitTextStroke: '2.8px #052248',
-                              paintOrder: 'stroke fill',
+                              textShadow: '1.4px 0 0 #052248, -1.4px 0 0 #052248, 0 1.4px 0 #052248, 0 -1.4px 0 #052248, 1.1px 0.8px 0 #052248, -1.1px 0.8px 0 #052248, 1.1px -0.8px 0 #052248, -1.1px -0.8px 0 #052248',
                               filter: 'drop-shadow(0 0 6px rgba(56, 216, 255, 0.7))',
                             }}
                           >
@@ -4861,7 +4858,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                           {outcome === 'caught' && caughtSprite && (
                             <button
                               type="button"
-                              className="sn-btn-slant sn-btn-slant--bronze"
+                              className="battle-hd-btn-slant battle-hd-btn-slant--bronze"
                               onClick={() => {
                                 audio.playSfx('pageTurn');
                                 setCaptureView('spotlight');
@@ -4873,7 +4870,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                           )}
                           <button
                             type="button"
-                            className="sn-btn-slant"
+                            className="battle-hd-btn-slant"
                             onClick={advanceFromSummary}
                             style={{ padding: '6px 24px', minHeight: 36, fontSize: 15 }}
                           >
@@ -4885,7 +4882,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                   </GhibliFrame>
                 </div>
 
-                <div className="sn-flame-cp-banner" data-testid="victory-cp-banner" style={{ fontSize: 18, padding: '3px 32px 4px' }}>
+                <div className="battle-hd-flame-cp-banner" data-testid="victory-cp-banner" style={{ fontSize: 18, padding: '3px 32px 4px' }}>
                   战斗力: {displayCp.toLocaleString()}
                 </div>
               </div>
@@ -4913,7 +4910,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             >
               <GhibliFrame variant="crimson_gold" className="battle-hd-overlay-card" style={{ width: '100%' }}>
                 <div style={{ position: 'absolute', top: -22, left: '50%', transform: 'translateX(-50%)', zIndex: 5 }}>
-                  <div className="sn-new-skill-ribbon" style={{ fontSize: 19, padding: '6px 34px', minWidth: 256 }}>
+                  <div className="battle-hd-new-skill-ribbon" style={{ fontSize: 19, padding: '6px 34px', minWidth: 256 }}>
                     精灵学会新技能！
                   </div>
                 </div>
@@ -4945,10 +4942,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       <ElementBadge type={newSk.type} size={42} fontSize={22} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <span className="stroke-text" style={{ fontSize: 19, fontWeight: 900, color: '#FFF' }}>
+                          <span className="battle-hd-stroke" style={{ fontSize: 19, fontWeight: 900, color: '#FFF' }}>
                             {newSk.name}
                           </span>
-                          <span className="stroke-text tabular" style={{ fontSize: 13, fontWeight: 800, color: '#FFF4C2' }}>
+                          <span className="battle-hd-stroke tabular" style={{ fontSize: 13, fontWeight: 800, color: '#FFF4C2' }}>
                             {newSk.category} · 威力{' '}
                             {newSk.power > 0 ? newSk.power : newSk.halfHp ? '半血' : newSk.fixedDamage ? newSk.fixedDamage : '无'} · 命中{' '}
                             {newSk.accuracy >= 999 || newSk.accuracy <= 0 ? '必中' : `${newSk.accuracy}%`} · PP {newSk.pp}
@@ -5043,8 +5040,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                               fontSize: 13,
                               fontWeight: 900,
                               color: '#FFFFFF',
-                              WebkitTextStroke: '1.8px #2A0E04',
-                              paintOrder: 'stroke fill',
+                              textShadow: '1px 0 0 #2A0E04, -1px 0 0 #2A0E04, 0 1px 0 #2A0E04, 0 -1px 0 #2A0E04, 0.8px 0.8px 0 #2A0E04, -0.8px 0.8px 0 #2A0E04, 0.8px -0.8px 0 #2A0E04, -0.8px -0.8px 0 #2A0E04',
                               whiteSpace: 'nowrap',
                             }}
                           >
@@ -5058,7 +5054,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'center', marginTop: 2 }}>
                     <button
                       type="button"
-                      className="sn-btn-slant sn-btn-slant--bronze"
+                      className="battle-hd-btn-slant battle-hd-btn-slant--bronze"
                       onClick={() => popSkillPrompt(null)}
                       style={{ padding: '6px 24px', minHeight: 34, fontSize: 13.5 }}
                     >
@@ -5122,7 +5118,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 gap: 16,
               }}
             >
-            <div className="flash-title-crown" style={{ fontSize: 24, padding: '7px 42px' }}>
+            <div className="battle-hd-title-crown" style={{ fontSize: 24, padding: '7px 42px' }}>
               <span>{activeEvo.stage === 'done' ? '进化成功！' : '进化之光觉醒！'}</span>
             </div>
             <div style={{ position: 'relative', width: 280, height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

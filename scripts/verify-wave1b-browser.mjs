@@ -369,7 +369,7 @@ async function main() {
       const root = document.querySelector('[data-evo-ceremony="1"]');
       const bg = document.querySelector('[data-evo-grid-bg="1"]');
       const fg = document.querySelector('[data-evo-foreground="1"]');
-      const title = root?.querySelector('.flash-title-crown');
+      const title = root?.querySelector('.battle-hd-title-crown, .flash-title-crown');
       const parchment = root?.querySelector('.parchment-box');
       const btn = root?.querySelector('button');
       const rectOf = (el) => {
